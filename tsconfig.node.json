@@ -1,10 +1,11 @@
 {
-  // Tooling run by Node: Vite and Vitest configuration.
+  // Run by Node: Vite and Vitest configuration, and the scripts (which import
+  // the API adapter: Node 24 strips the types, so only erasable syntax).
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2024"],
     "types": ["node"],
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo"
   },
-  "include": ["vite.config.ts"]
+  "include": ["vite.config.ts", "scripts"]
 }

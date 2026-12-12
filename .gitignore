@@ -1,6 +1,8 @@
 node_modules/
 dist/
 coverage/
+# Output of scripts/try-api.ts: generated audio, never committed.
+tmp/
 *.tsbuildinfo
 
 # Secrets: the API key lives in .env, never in git.
