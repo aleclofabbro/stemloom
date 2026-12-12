@@ -1,0 +1,13 @@
+{
+  // The domain is pure: no DOM, no Node, no JSX. Checked on its own so that a
+  // browser or Node global used in src/domain fails the typecheck.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024"],
+    "types": [],
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.domain.tsbuildinfo"
+  },
+  "include": ["src/domain"],
+  // Tests import vitest, whose types pull in Node's: they are checked with the app.
+  "exclude": ["src/**/*.test.ts"]
+}

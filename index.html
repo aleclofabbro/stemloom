@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!--
+      Content Security Policy. The app talks to one host only, ElevenLabs' API,
+      with the user's own key: no third-party script, no other connection.
+      - script-src 'wasm-unsafe-eval': Signalsmith Stretch compiles WebAssembly.
+      - img-src / media-src blob: and data:: waveforms and decoded audio.
+      - style-src 'unsafe-inline': Vite injects styles as <style> tags in dev.
+      - worker-src blob:: workers built from blobs (e.g. audio decoding off the main thread).
+      AudioWorklet modules fall under script-src, not worker-src: Signalsmith
+      Stretch loads its worklet from a blob: URL by default, which this policy
+      blocks (verified in Chrome). Step 5 sets SignalsmithStretch.moduleUrl to a
+      same-origin file instead of adding blob: to script-src.
+      In dev, Vite's HMR websocket is same-origin and covered by 'self'.
+      A meta CSP cannot set frame-ancestors, report-uri or sandbox (GitHub Pages
+      sets no headers): this is the strongest policy a static page can declare.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://api.elevenlabs.io; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <title>stemloom</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
