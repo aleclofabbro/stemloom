@@ -3,11 +3,12 @@ import { positionAfterChange } from './playPosition.ts'
 import type { GridPlan, SectionPlan } from './renderPlan.ts'
 
 // Sections of 4/4 bars at a tempo: what the position follows.
-const section = (sectionId: string, bars: number, bpm: number): SectionPlan => ({
+const section = (sectionId: string, bars: number, bpm: number, repeat = 1): SectionPlan => ({
   sectionId,
   name: sectionId,
   bars,
   seconds: (bars * 4 * 60) / bpm,
+  repeat,
   tracks: [],
 })
 
@@ -44,5 +45,31 @@ describe('positionAfterChange', () => {
     expect(positionAfterChange({ before: song, after: [song[0]] as GridPlan, seconds: 30 })).toEqual({ type: 'ended' })
     expect(positionAfterChange({ before: song, after: [], seconds: 1 })).toEqual({ type: 'ended' })
     expect(positionAfterChange({ before: song, after: song, seconds: 40 })).toEqual({ type: 'ended' })
+  })
+
+  describe('with a section that repeats', () => {
+    // Intro 8 s, then the verse three times (16 s each, from 8, 24 and 40), then the outro at 56.
+    const repeated: GridPlan = [section('intro', 4, 120), section('verse', 8, 120, 3), section('outro', 4, 120)]
+
+    it('keeps the pass, the bar and the beat when its tempo changes', () => {
+      // 5 s into the second pass is bar 2.5; at 60 BPM a pass lasts 32 s, and the second starts at 40.
+      const slower = [repeated[0], section('verse', 8, 60, 3), repeated[2]] as GridPlan
+      expect(positionAfterChange({ before: repeated, after: slower, seconds: 29 })).toEqual({ type: 'at', seconds: 50 })
+    })
+
+    it('goes on with the next pass when the bar is gone from this one', () => {
+      const shorter = [repeated[0], section('verse', 2, 120, 3), repeated[2]] as GridPlan
+      expect(positionAfterChange({ before: repeated, after: shorter, seconds: 29 })).toEqual({ type: 'at', seconds: 16 })
+    })
+
+    it('goes on with the next section when the pass it was in is no longer played', () => {
+      const once = [repeated[0], section('verse', 8, 120), repeated[2]] as GridPlan
+      expect(positionAfterChange({ before: repeated, after: once, seconds: 45 })).toEqual({ type: 'at', seconds: 24 })
+    })
+
+    it('stays in its pass when the section is told to play more times', () => {
+      const more = [repeated[0], section('verse', 8, 120, 5), repeated[2]] as GridPlan
+      expect(positionAfterChange({ before: repeated, after: more, seconds: 45 })).toEqual({ type: 'at', seconds: 45 })
+    })
   })
 })

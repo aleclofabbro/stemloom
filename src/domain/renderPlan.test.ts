@@ -6,6 +6,8 @@ import { applyGridEdit, emptyGrid, type Grid, type GridEdit, type SectionParams 
 import { declaredKey, unknownKey, type KeyState } from './key.ts'
 import {
   fitLoop,
+  passesOf,
+  planBars,
   planGrid,
   planSeconds,
   playsAnything,
@@ -250,8 +252,8 @@ describe('what is played, and when', () => {
 
   it('lines the sections up one after the other', () => {
     expect(timelineOf(plan)).toEqual([
-      { sectionId: 'chorus', startSeconds: 0, seconds: 16 },
-      { sectionId: 'outro', startSeconds: 16, seconds: fourBarsAt90 },
+      { sectionId: 'chorus', pass: 0, passes: 1, startSeconds: 0, seconds: 16 },
+      { sectionId: 'outro', pass: 0, passes: 1, startSeconds: 16, seconds: fourBarsAt90 },
     ])
     expect(planSeconds(plan)).toBeCloseTo(16 + fourBarsAt90, 12)
   })
@@ -279,5 +281,82 @@ describe('soundOf', () => {
 
   it('differs when what is heard does', () => {
     expect(soundOf(planGrid({ grid: grid('Verse', 90), library }))).not.toBe(soundOf(planGrid({ grid: grid('Verse', 100), library })))
+  })
+})
+
+describe('a section that repeats', () => {
+  const verse: SectionParams = { name: 'Verse', bars: 4, tempo: { bpm: 120 }, key: cMinor }
+  const repeated = build([
+    { type: 'add_track', path: [], track: { id: 'a', name: 'A' } },
+    { type: 'add_section', path: [], sectionId: 'verse', params: verse },
+    { type: 'add_section', path: [], sectionId: 'chorus', params: chorus },
+    { type: 'set_section_repeat', path: [], sectionId: 'verse', repeat: 3 },
+    loopIn('drums', 'a', 'verse'),
+    loopIn('drums', 'a'),
+  ])
+  const plan = planGrid({ grid: repeated, library })
+
+  it('is planned once, as one pass, with how many times it plays', () => {
+    expect(plan.map(({ sectionId, bars, seconds, repeat }) => ({ sectionId, bars, seconds, repeat }))).toEqual([
+      { sectionId: 'verse', bars: 4, seconds: 8, repeat: 3 },
+      { sectionId: 'chorus', bars: 8, seconds: 16, repeat: 1 },
+    ])
+    // The loop is fitted to one pass: the cell shows it once, however many times the section plays.
+    expect(fitOf(plan, 'a')?.repetitions).toEqual([{ startSeconds: 0, seconds: 8 }])
+  })
+
+  it('counts every pass in the length of the song', () => {
+    expect(planSeconds(plan)).toBe(3 * 8 + 16)
+    expect(planBars(plan)).toBe(3 * 4 + 8)
+  })
+
+  it('is heard as many passes in a row, each one a place in the timeline', () => {
+    expect(passesOf(plan).map(({ section, pass }) => `${section.sectionId} ${String(pass)}`)).toEqual([
+      'verse 0',
+      'verse 1',
+      'verse 2',
+      'chorus 0',
+    ])
+    expect(timelineOf(plan)).toEqual([
+      { sectionId: 'verse', pass: 0, passes: 3, startSeconds: 0, seconds: 8 },
+      { sectionId: 'verse', pass: 1, passes: 3, startSeconds: 8, seconds: 8 },
+      { sectionId: 'verse', pass: 2, passes: 3, startSeconds: 16, seconds: 8 },
+      { sectionId: 'chorus', pass: 0, passes: 1, startSeconds: 24, seconds: 16 },
+    ])
+  })
+
+  it('plays one pass when the section is played or exported on its own', () => {
+    const alone = sectionsInScope({ plan, scope: { type: 'section', sectionId: 'verse' } })
+    expect(alone.map(({ sectionId, repeat }) => ({ sectionId, repeat }))).toEqual([{ sectionId: 'verse', repeat: 1 }])
+    expect(planSeconds(alone)).toBe(8)
+    expect(sectionsInScope({ plan, scope: { type: 'song' } })).toBe(plan)
+  })
+
+  it('sounds different from the same song played once', () => {
+    const once = plan.map((section) => ({ ...section, repeat: 1 }))
+    expect(soundOf(plan)).not.toBe(soundOf(once))
+  })
+
+  it('makes a nested grid as long as all its passes: more bars at the same tempo', () => {
+    const nesting = build([
+      { type: 'add_track', path: [], track: { id: 'a', name: 'A' } },
+      { type: 'add_section', path: [], sectionId: 'out', params: { ...chorus, bars: 16 } },
+      { type: 'set_cell', path: [], sectionId: 'out', trackId: 'a', content: { type: 'section' } },
+      { type: 'add_track', path: [{ sectionId: 'out', trackId: 'a' }], track: { id: 'in', name: 'In' } },
+      { type: 'add_section', path: [{ sectionId: 'out', trackId: 'a' }], sectionId: 'riff', params: { ...chorus, bars: 2 } },
+      { type: 'set_section_repeat', path: [{ sectionId: 'out', trackId: 'a' }], sectionId: 'riff', repeat: 4 },
+      {
+        type: 'set_cell',
+        path: [{ sectionId: 'out', trackId: 'a' }],
+        sectionId: 'riff',
+        trackId: 'in',
+        content: { type: 'loop', fragmentId: 'drums' },
+      },
+    ])
+    const fit = fitOf(planGrid({ grid: nesting, library }), 'a')
+    // Four passes of 2 bars at 120: an 8-bar loop at its own tempo, twice in the 16 bars around it.
+    expect(fit?.periodBars).toBe(8)
+    expect(fit?.rate).toBeCloseTo(1)
+    expect(fit?.repetitions).toHaveLength(2)
   })
 })

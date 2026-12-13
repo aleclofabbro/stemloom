@@ -1731,9 +1731,45 @@ select.input--inline {
   gap: 2px;
 }
 
+/* The end of the head's first line: how many times the section plays, once that is more than one, and its menu. */
+.section-head__end {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* In the accent: it changes the length of the song. */
+.param--repeat {
+  gap: 0;
+  padding: 0 3px;
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-soft);
+  font-size: var(--text-xs);
+}
+
+.param--repeat .param__unit,
+.param--repeat .input {
+  color: var(--color-accent-strong);
+}
+
+.param--repeat .input {
+  width: 2ch;
+  min-width: 0;
+  height: var(--control-size-mini);
+  padding: 0;
+  text-align: center;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.param--repeat .input::-webkit-inner-spin-button {
+  display: none;
+}
+
 /* Secondary controls of a header or a cell: shown when it is pointed at or holds the focus. */
 .track-head__remove,
 .cell__clear,
+.cell__title .menu__opener,
 .cell__nest {
   opacity: 0;
   transition: opacity var(--duration-fast) var(--easing-standard);
@@ -1743,6 +1779,9 @@ select.input--inline {
 .track-head:focus-within .track-head__remove,
 .cell:hover .cell__clear,
 .cell:focus-within .cell__clear,
+.cell:hover .cell__title .menu__opener,
+.cell:focus-within .cell__title .menu__opener,
+.cell__title .menu.is-open .menu__opener,
 .cell:hover .cell__nest,
 .cell:focus-within .cell__nest {
   opacity: 1;
@@ -1751,6 +1790,7 @@ select.input--inline {
 @media (hover: none) {
   .track-head__remove,
   .cell__clear,
+  .cell__title .menu__opener,
   .cell__nest {
     opacity: 1;
   }
@@ -1907,19 +1947,87 @@ select.input--inline {
   background: var(--color-accent-soft);
 }
 
-.cell__hint {
-  color: var(--color-text-subtle);
-  font-size: var(--text-xs);
+/* The way in without dragging: always in sight on an empty cell, quiet until wanted. */
+.cell__add {
+  color: var(--color-text-muted);
 }
 
-.cell.is-dropping .cell__hint {
-  color: var(--color-accent);
+.cell--empty:hover .cell__add,
+.cell--empty:focus-within .cell__add {
+  color: var(--color-text);
+}
+
+/* Its menu, open, lies over the cells around it. */
+.cell {
+  position: relative;
+}
+
+.cell:has(.menu.is-open) {
+  z-index: 2;
+}
+
+/* --- grid: placing a loop without dragging --------------------------------------------------------- */
+
+/* While something is being placed, every cell it can go to is one button, over what the cell holds. */
+.cell__target {
+  position: absolute;
+  inset: -1px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--color-accent);
+  border-radius: inherit;
+  background: rgb(10 11 13 / 0.72);
+  color: var(--color-accent-strong);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--easing-standard);
+}
+
+.cell--empty .cell__target {
+  background: var(--color-bg);
+}
+
+.cell__target:hover,
+.cell__target:focus-visible {
+  border-style: solid;
+  background: color-mix(in srgb, var(--color-accent) 14%, var(--color-bg));
+}
+
+/* Where what is being placed comes from, or the cell that waits for a loop. */
+.cell.is-source {
+  border: 1px solid var(--color-accent);
+}
+
+/* What is being placed, said on a line of its own between the toolbar and the grid, with the way out. */
+.placing {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: none;
+  margin: 0 var(--gutter) var(--space-2);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+  font-size: var(--text-sm);
+}
+
+.placing__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.placing--library {
+  margin: 0 0 var(--space-2);
 }
 
 .cell__title {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 2px;
   min-width: 0;
   min-height: 22px;
 }
@@ -2305,5 +2413,129 @@ select.input--inline {
 
   .start {
     padding-block: var(--space-4);
+  }
+}
+
+/* --- round 3: undo, questions, the way to the grid without dragging ----------------------------------- */
+
+.steps {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.steps .button--icon {
+  min-width: var(--control-height);
+  height: var(--control-height);
+  color: var(--color-text-muted);
+}
+
+.steps .button--icon:disabled {
+  color: var(--color-text-subtle);
+  opacity: 0.45;
+}
+
+.steps__icon {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.steps__icon--mirrored {
+  transform: scaleX(-1);
+}
+
+/* A question waits for its answer: it stands out from news, without the red of a problem. */
+.notice--question {
+  background: var(--color-guess-soft);
+  color: var(--color-guess);
+}
+
+.notice .button--small {
+  flex: none;
+}
+
+/* The name gives way before the count does: "Cho… ×2". */
+.overview__name:has(.overview__repeat) {
+  display: flex;
+}
+
+.overview__name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.overview__repeat {
+  flex: none;
+  color: var(--color-accent-strong);
+  white-space: pre;
+}
+
+/* Inside a nested section Compose says what it makes, before its fields. */
+.compose__scope {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+}
+
+.compose__scope-name {
+  overflow: hidden;
+  max-width: 22ch;
+  color: var(--color-accent-strong);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fragment__to-grid {
+  flex: none;
+}
+
+.fragment.is-picked .fragment__player {
+  background: var(--color-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
+/* For the keyboard: past the whole library in one press. Out of sight until it holds the focus. */
+.skip-link {
+  position: absolute;
+  top: var(--space-1);
+  left: var(--space-2);
+  z-index: 40;
+  height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.skip-link:not(:focus-visible) {
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.grid-area:focus {
+  outline: none;
+}
+
+@media (max-width: 599px) {
+  .placing {
+    margin-inline: var(--space-3);
   }
 }

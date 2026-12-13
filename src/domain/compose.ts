@@ -53,6 +53,12 @@ export type ComposeSongInput = {
   readonly filter: CompositionFilter
   readonly complexity: Complexity
   readonly seed: Seed
+  /**
+   * For a grid nested in a cell, the section the cell is in: the grid then
+   * takes its tempo and key, and its sections together last one pass of it,
+   * so that it plays there unchanged. None composes a song.
+   */
+  readonly enclosing?: SectionParams | undefined
 }
 
 // --- the outcome -------------------------------------------------------------------------------
@@ -73,7 +79,13 @@ export type FragmentSupply =
 
 export type Composition = { readonly grid: Grid; readonly supply: FragmentSupply }
 
-export const composeSong = ({ library, filter, complexity, seed }: ComposeSongInput): Result<Composition, ComposeProblem> => {
+export const composeSong = ({
+  library,
+  filter,
+  complexity,
+  seed,
+  enclosing,
+}: ComposeSongInput): Result<Composition, ComposeProblem> => {
   const problem = complexityProblem(complexity)
   if (problem !== undefined) return failed(problem)
   const [first, ...rest] = searchLibrary({ fragments: library, filter })
@@ -82,7 +94,10 @@ export const composeSong = ({ library, filter, complexity, seed }: ComposeSongIn
   const grid = composeGrid({
     composer,
     tracks: complexity.tracks,
-    sections: songSections({ composer, filter, count: complexity.sections }),
+    sections:
+      enclosing === undefined
+        ? songSections({ composer, filter, count: complexity.sections })
+        : nestedSections({ enclosing, count: complexity.sections }),
     depth: complexity.depth,
   })
   return ok({ grid, supply: supplyOf({ fragments: composer.pool.length, grid }) })
@@ -174,15 +189,32 @@ type ComposeNestedGridInput = { readonly composer: Composer; readonly enclosing:
  * About half the tracks of the grid around it, and two sections that together
  * last as long as the cell, at its tempo and key: it plays there unchanged.
  */
-const composeNestedGrid = ({ composer, enclosing: { params, tracks, depth } }: ComposeNestedGridInput): Grid => {
-  const bars = Math.max(1, Math.floor(params.bars / 2))
-  return composeGrid({
+const composeNestedGrid = ({ composer, enclosing: { params, tracks, depth } }: ComposeNestedGridInput): Grid =>
+  composeGrid({
     composer,
     tracks: Math.min(3, Math.ceil(tracks / 2)),
-    sections: ['A', 'B'].map((name) => ({ ...params, name, bars })),
+    sections: nestedSections({ enclosing: params, count: 2 }),
     depth: depth - 1,
   })
+
+type NestedSectionsInput = { readonly enclosing: SectionParams; readonly count: number }
+
+/**
+ * "A", "B", …: sections of equal bars at the tempo and key of the section
+ * around them, as many as asked, or fewer when that one has fewer bars to
+ * share: together they never outlast it.
+ */
+const nestedSections = ({ enclosing: { bars, tempo, key }, count }: NestedSectionsInput): readonly SectionParams[] => {
+  const sections = Math.max(1, Math.min(count, bars))
+  return Array.from({ length: sections }, (_, index) => ({
+    name: String.fromCharCode(firstLetter + index),
+    bars: Math.max(1, Math.floor(bars / sections)),
+    tempo,
+    key,
+  }))
 }
+
+const firstLetter = 'A'.charCodeAt(0)
 
 // --- tracks and their fragments ----------------------------------------------------------------
 

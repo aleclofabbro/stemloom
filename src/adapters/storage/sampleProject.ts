@@ -37,6 +37,21 @@ export const sampleFacts: readonly Fact[] = [
   },
   { type: 'grid_edited', at, edit: { type: 'rename_track', path: [], trackId: 't', name: 'Low end' } },
   { type: 'grid_edited', at, edit: { type: 'set_track_volume', path: [], trackId: 't', volume: -6 } },
+  { type: 'grid_edited', at, edit: { type: 'set_section_repeat', path: [], sectionId: 'a', repeat: 2 } },
+  { type: 'grid_edited', at, edit: { type: 'duplicate_section', path: [], sectionId: 'a', copyId: 'a2', name: 'A copy' } },
+  { type: 'grid_edited', at, edit: { type: 'move_section', path: [], sectionId: 'a2', index: 0 } },
+  {
+    type: 'grid_edited',
+    at,
+    edit: { type: 'copy_cell', path: [], from: { sectionId: 'a', trackId: 't' }, to: { sectionId: 'a2', trackId: 't' } },
+  },
+  {
+    type: 'grid_edited',
+    at,
+    edit: { type: 'move_cell', path: [], from: { sectionId: 'a2', trackId: 't' }, to: { sectionId: 'a', trackId: 't' } },
+  },
+  { type: 'step_undone', at },
+  { type: 'step_redone', at },
 ]
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)

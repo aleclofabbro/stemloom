@@ -1,5 +1,6 @@
 // Composing as the grid area holds it: the panel's fields, the song they last
-// made, and what replaces the song. A composition goes straight in while the
+// made, and what replaces the grid in view: the song, or the nested section
+// the view is in, which is composed on its own to fit the cell that holds it. A composition goes straight in while the
 // song is empty or still the one composed here; over work made by hand it
 // waits for a yes. The seed shown is always that of the song in place: a
 // composition that is not confirmed leaves it as it was.
@@ -16,7 +17,7 @@ import {
   type FragmentSupply,
 } from '../../domain/compose.ts'
 import { demoStartGenre } from '../../domain/demoPack.ts'
-import { blankGrid, emptyGrid, isEmptyGrid, type Grid } from '../../domain/grid.ts'
+import { blankGrid, emptyGrid, gridAt, isEmptyGrid, type Grid, type GridPath, type SectionParams } from '../../domain/grid.ts'
 import { searchLibrary } from '../../domain/library.ts'
 import { nextSeed, type Seed } from '../../domain/random.ts'
 import { explainDemoStart } from '../messages.ts'
@@ -55,17 +56,22 @@ export type Composer = {
 
 export type UseComposerInput = {
   readonly session: ProjectSession
-  /** After the song was replaced: the view goes back to it. */
+  /** The grid in view, which a composition replaces: empty for the song, else the way to a nested section. */
+  readonly path: GridPath
+  /** For a nested section, the section its cell is in. */
+  readonly enclosing: SectionParams | undefined
+  /** After the grid was replaced. */
   readonly onComposed: () => void
   readonly onNotice: (notice: Notice) => void
 }
 
-export const useComposer = ({ session, onComposed, onNotice }: UseComposerInput): Composer => {
+export const useComposer = ({ session, path, enclosing, onComposed, onNotice }: UseComposerInput): Composer => {
   const { ports, project } = session
   const { library, song } = project
+  const inView = gridAt({ grid: song, path }) ?? song
   const [form, setForm] = useState(initialComposeForm)
   const [state, setState] = useState<ComposeState>({ type: 'idle' })
-  // The last song composed here: replacing it again loses nothing made by hand.
+  // The last grid composed here: replacing it again loses nothing made by hand.
   const [lastComposed, setLastComposed] = useState<Grid>(emptyGrid)
   // Whether the last song had to repeat fragments: said beside the seed, not as a notice at every reshuffle.
   const [supply, setSupply] = useState<FragmentSupply>({ type: 'enough' })
@@ -73,7 +79,7 @@ export const useComposer = ({ session, onComposed, onNotice }: UseComposerInput)
 
   const put = async ({ grid, seed }: { readonly grid: Grid; readonly seed: Seed }) => {
     setState({ type: 'applying' })
-    session.record(await replaceSong({ ports, song, next: grid }))
+    session.record(await replaceSong({ ports, song, path, next: grid }))
     setLastComposed(grid)
     setForm((current) => ({ ...current, seed }))
     setState({ type: 'idle' })
@@ -88,9 +94,9 @@ export const useComposer = ({ session, onComposed, onNotice }: UseComposerInput)
   }
 
   const composeFrom = (seed: Seed) => {
-    const outcome = composeSong({ library, filter, complexity: complexityOf(form), seed })
+    const outcome = composeSong({ library, filter, complexity: complexityOf(form), seed, enclosing })
     if (outcome.type === 'failed') setState({ type: 'failed', problem: outcome.error })
-    else if (isEmptyGrid(song) || isEqual(song, lastComposed)) void apply({ composition: outcome.value, seed })
+    else if (isEmptyGrid(inView) || isEqual(inView, lastComposed)) void apply({ composition: outcome.value, seed })
     else setState({ type: 'confirming', composition: outcome.value, seed })
   }
 

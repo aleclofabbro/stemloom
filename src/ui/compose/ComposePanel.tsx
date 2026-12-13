@@ -1,5 +1,6 @@
 // Compose: a whole song at random from the library, to start from a grid that
-// already has some shape. One line: the genre, how many tracks and sections,
+// already has some shape; inside a nested section, that section alone, and
+// the panel says so. One line: the genre, how many tracks and sections,
 // and Reshuffle, the gesture the panel is for: another song at every press.
 // Tempo, key, nesting, density, variety and the seed wait under "More". The
 // song it makes replaces the current one, after asking if that holds work of
@@ -19,19 +20,27 @@ import type { Composer, ComposeState } from './useComposer.ts'
 type ComposePanelProps = {
   readonly composer: Composer
   readonly genres: readonly string[]
-  /** True while there is no song yet: the first press composes, the next ones reshuffle. */
-  readonly songIsEmpty: boolean
+  /** True while the grid in view holds nothing yet: the first press composes, the next ones reshuffle. */
+  readonly gridIsEmpty: boolean
+  /** Inside a nested section, its place in the song, "Intro / Keys": Compose then makes that section, not the song. */
+  readonly nestedIn: string | undefined
 }
 
 const moreId = 'compose-more'
 
-export const ComposePanel = ({ composer, genres, songIsEmpty }: ComposePanelProps) => {
+export const ComposePanel = ({ composer, genres, gridIsEmpty, nestedIn }: ComposePanelProps) => {
   const { form, change } = composer
   // Open from the start when the fields under it are not at their defaults: nothing shapes the song unseen.
   const [more, setMore] = useState(() => isShapedByMore(form))
   return (
-    <section class="compose" aria-label="Compose a song">
+    <section class="compose" aria-label={nestedIn === undefined ? 'Compose a song' : `Compose ${nestedIn}`}>
       <div class="compose__row">
+        {nestedIn === undefined ? null : (
+          <p class="compose__scope" title="Compose fills the nested section in view, to the length, tempo and key of its cell. The rest of the song stays.">
+            <span class="field__label">Composes</span>
+            <span class="compose__scope-name">{nestedIn}</span>
+          </p>
+        )}
         <Field label="Genre">
           <select
             class="input input--small"
@@ -79,8 +88,8 @@ export const ComposePanel = ({ composer, genres, songIsEmpty }: ComposePanelProp
           <span class={`caret${more ? ' is-open' : ''}`} aria-hidden="true" />
         </button>
         <div class="compose__act">
-          <ComposeStatus composer={composer} />
-          <ComposeActions composer={composer} songIsEmpty={songIsEmpty} />
+          <ComposeStatus composer={composer} nested={nestedIn !== undefined} />
+          <ComposeActions composer={composer} gridIsEmpty={gridIsEmpty} nested={nestedIn !== undefined} />
         </div>
       </div>
       {more ? <MoreFields composer={composer} /> : null}
@@ -90,7 +99,9 @@ export const ComposePanel = ({ composer, genres, songIsEmpty }: ComposePanelProp
 
 // --- the line's end: what is going on, and what to do ------------------------------------------------
 
-const ComposeStatus = ({ composer: { state, matching, supply, form } }: { readonly composer: Composer }) => {
+type ComposeStatusProps = { readonly composer: Composer; readonly nested: boolean }
+
+const ComposeStatus = ({ composer: { state, matching, supply, form }, nested }: ComposeStatusProps) => {
   switch (state.type) {
     case 'idle':
       return (
@@ -112,7 +123,7 @@ const ComposeStatus = ({ composer: { state, matching, supply, form } }: { readon
     case 'confirming':
       return (
         <span class="compose__status hint hint--warning" role="alert">
-          Replace the song you edited?
+          {nested ? 'Replace what is in this section?' : 'Replace the song you edited?'}
         </span>
       )
     case 'applying':
@@ -125,9 +136,9 @@ const ComposeStatus = ({ composer: { state, matching, supply, form } }: { readon
   }
 }
 
-type ComposeActionsProps = Pick<ComposePanelProps, 'composer' | 'songIsEmpty'>
+type ComposeActionsProps = Pick<ComposePanelProps, 'composer' | 'gridIsEmpty'> & { readonly nested: boolean }
 
-const ComposeActions = ({ composer, songIsEmpty }: ComposeActionsProps) =>
+const ComposeActions = ({ composer, gridIsEmpty, nested }: ComposeActionsProps) =>
   composer.state.type === 'confirming' ? (
     <>
       <button type="button" class="button button--tonal" onClick={composer.cancel}>
@@ -142,10 +153,10 @@ const ComposeActions = ({ composer, songIsEmpty }: ComposeActionsProps) =>
       type="button"
       class="button button--soft compose__reshuffle"
       disabled={composer.state.type === 'applying'}
-      title={songIsEmpty ? 'A random song from the library' : 'Another random song, from the next seed'}
-      onClick={songIsEmpty ? composer.compose : composer.reshuffle}
+      title={`${gridIsEmpty ? 'A random' : 'Another random'} ${nested ? 'section, in place of the one in view' : 'song'}${gridIsEmpty ? ', from the library' : ', from the next seed'}`}
+      onClick={gridIsEmpty ? composer.compose : composer.reshuffle}
     >
-      {songIsEmpty ? 'Compose' : 'Reshuffle'}
+      {gridIsEmpty ? 'Compose' : 'Reshuffle'}
     </button>
   )
 

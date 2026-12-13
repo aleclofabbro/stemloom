@@ -3,9 +3,10 @@
 
 import { readProjectFile, writeProjectFile, type ProjectFileProblem } from '../adapters/storage/projectFile.ts'
 import type { ProjectStore } from '../adapters/storage/indexedDbStore.ts'
+import type { ProjectContents } from '../adapters/storage/projectContents.ts'
 import type { Fact } from '../domain/facts.ts'
 import type { FragmentId, FragmentMetadata } from '../domain/fragment.ts'
-import { ok, type Result } from '../domain/result.ts'
+import type { Result } from '../domain/result.ts'
 import type { AppPorts } from './ports.ts'
 
 export type CorrectMetadataInput = {
@@ -25,15 +26,15 @@ type StoreInput = { readonly store: Pick<ProjectStore, 'readContents' | 'replace
 export const exportProject = async ({ store }: StoreInput): Promise<Uint8Array> =>
   writeProjectFile(await store.readContents())
 
-export type ImportProjectInput = StoreInput & { readonly file: Uint8Array }
+export type ReadProjectInput = { readonly file: Uint8Array }
 
-/** Puts the project in the file in place of this one; gives back its facts. */
-export const importProject = async ({
-  store,
-  file,
-}: ImportProjectInput): Promise<Result<readonly Fact[], ProjectFileProblem>> => {
-  const contents = readProjectFile(file)
-  if (contents.type === 'failed') return contents
-  await store.replaceContents(contents.value)
-  return ok(contents.value.facts)
+/** What a project file holds, checked through: nothing is replaced yet, so the question can wait for a file that opens. */
+export const readProject = ({ file }: ReadProjectInput): Result<ProjectContents, ProjectFileProblem> => readProjectFile(file)
+
+export type OpenProjectInput = { readonly store: Pick<ProjectStore, 'replaceContents'>; readonly contents: ProjectContents }
+
+/** Puts the project read from a file in place of this one; gives back its facts. */
+export const openProject = async ({ store, contents }: OpenProjectInput): Promise<readonly Fact[]> => {
+  await store.replaceContents(contents)
+  return contents.facts
 }

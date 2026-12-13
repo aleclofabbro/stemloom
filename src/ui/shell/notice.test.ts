@@ -17,4 +17,14 @@ describe('noticeLifetime', () => {
     expect(noticeLifetime({ type: 'error', text: 'Bars go from 1 to 256.' })).toBeUndefined()
     expect(noticeLifetime(noNotice)).toBeUndefined()
   })
+
+  it('gives a notice with a way back time to be reached for', () => {
+    const undo = { label: 'Undo', run: () => undefined }
+    expect(noticeLifetime({ type: 'info', text: 'Removed Bass.', action: undo })).toBe(9000)
+  })
+
+  it('lets a question wait for its answer', () => {
+    const yes = { label: 'Replace', run: () => undefined }
+    expect(noticeLifetime({ type: 'question', text: 'Replace this project?', yes, no: 'Keep it' })).toBeUndefined()
+  })
 })

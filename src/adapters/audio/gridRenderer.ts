@@ -12,7 +12,7 @@
 import type { AudioId } from '../../domain/fragment.ts'
 import type { SectionId, TrackId } from '../../domain/grid.ts'
 import { semitonesOf } from '../../domain/key.ts'
-import type { CellPlan, GridPlan, LoopFit, LoopSource, SectionPlan } from '../../domain/renderPlan.ts'
+import { passesOf, type CellPlan, type GridPlan, type LoopFit, type LoopSource, type SectionPlan } from '../../domain/renderPlan.ts'
 import type { Channels } from './clip.ts'
 import { createLruCache, type LruCache } from './lruCache.ts'
 import { concatChannels, easeSeam, mixChannels, samplesOf, stereoOf, tileLoop, type Placement } from './samples.ts'
@@ -140,10 +140,12 @@ type FittedLoop = { readonly audio: TrackAudio; readonly leftOut: readonly LeftO
 
 type RenderGridInput = { readonly rendering: Rendering; readonly plan: GridPlan }
 
-// The sections joined, each into the next; the two outer edges are left for
-// whoever plays the grid: silence around a song, the same loop around a nested one.
+// A section that repeats is rendered once per pass, each with audio of its
+// own: the seams are eased in place. The passes joined, each into the next;
+// the two outer edges are left for whoever plays the grid: silence around a
+// song, the same loop around a nested one.
 const renderGrid = async ({ rendering, plan }: RenderGridInput): Promise<RenderedGrid> => {
-  const sections = await Promise.all(plan.map((section) => renderSection({ rendering, section })))
+  const sections = await Promise.all(passesOf(plan).map(({ section }) => renderSection({ rendering, section })))
   const rendered = sections.map(({ section }) => section)
   joinSections({ sections: rendered, width: seamSamplesOf(rendering) })
   return {

@@ -2,8 +2,11 @@
 // do generated loops, sections and stems. Search and filters narrow the list.
 // Beside the grid where there is room; on a narrow screen, a sheet that waits
 // at the foot of the page, its title in view, and comes up over the grid.
+// A fragment goes to the grid by dragging, or by its "To grid" button; a cell
+// that asked for a loop gets the one chosen here.
 
-import { useRef, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { editGrid } from '../../app/editGrid.ts'
 import { separateStemsOf } from '../../app/generate.ts'
 import { importAudioFiles, type ImportOutcome } from '../../app/importFiles.ts'
 import { correctMetadata } from '../../app/project.ts'
@@ -13,13 +16,15 @@ import { searchLibrary } from '../../domain/library.ts'
 import { CreatePanel } from '../create/CreatePanel.tsx'
 import { idleRequest, type RequestState } from '../create/requestState.ts'
 import { needsKeyReason, type Generator } from '../generator.ts'
-import { explainSkip } from '../messages.ts'
+import { explainGridEditProblem, explainSkip } from '../messages.ts'
 import type { ProjectSession } from '../project/useOpenProject.ts'
+import { explainPlacing, placingNothing, type Placing } from '../placing.ts'
 import type { Notice } from '../shell/notice.ts'
+import { focusRegion, songRegionId } from '../shell/regions.ts'
 import { narrowScreen, useMediaQuery } from '../shell/useMediaQuery.ts'
 import { emptyFilterForm, genresIn, instrumentsIn, isFiltering, libraryFilterOf } from './filterForm.ts'
 import { isDraggingFiles } from './fragmentDrag.ts'
-import { FragmentRow, type StemsAction } from './FragmentRow.tsx'
+import { FragmentRow, type StemsAction, type ToGridAction } from './FragmentRow.tsx'
 import { GenreSuggestions } from './GenreControl.tsx'
 import { LibraryFilters } from './LibraryFilters.tsx'
 import { usePreview } from './usePreview.ts'
@@ -27,6 +32,9 @@ import { usePreview } from './usePreview.ts'
 type LibraryPanelProps = {
   readonly session: ProjectSession
   readonly generator: Generator
+  /** What is on its way to a cell, if anything. */
+  readonly placing: Placing
+  readonly onPlacing: (placing: Placing) => void
   readonly onNotice: (notice: Notice) => void
 }
 
@@ -36,7 +44,7 @@ type LibraryPlace = 'beside' | 'sheet_closed' | 'sheet_open'
 /** One split at a time: the request and the fragment it is for. */
 type StemsRequest = { readonly fragmentId: FragmentId | undefined; readonly state: RequestState }
 
-export const LibraryPanel = ({ session, generator, onNotice }: LibraryPanelProps) => {
+export const LibraryPanel = ({ session, generator, placing, onPlacing, onNotice }: LibraryPanelProps) => {
   const { library } = session.project
   const [filterForm, setFilterForm] = useState(emptyFilterForm)
   const [creating, setCreating] = useState(false)
@@ -76,6 +84,47 @@ export const LibraryPanel = ({ session, generator, onNotice }: LibraryPanelProps
     setStems({ fragmentId: fragment.id, state: { type: 'done', message } })
   }
 
+  // A cell that asks for a loop brings the library up, with the focus in it; a loop picked up here needs the grid in view.
+  const body = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (placing.type === 'loop_for_cell') {
+      setSheetUp(true)
+      // Once the sheet is up and no longer inert.
+      requestAnimationFrame(() => body.current?.querySelector<HTMLElement>('.fragment__to-grid')?.focus())
+    }
+    if (placing.type === 'fragment') setSheetUp(false)
+  }, [placing.type])
+
+  const giveToCell = async (fragment: Fragment) => {
+    if (placing.type !== 'loop_for_cell') return
+    const { path, cell } = placing
+    const edit = { type: 'set_cell', path, ...cell, content: { type: 'loop', fragmentId: fragment.id } } as const
+    const result = await editGrid({ ports: session.ports, song: session.project.song, edits: [edit] })
+    if (result.type === 'ok') session.record(result.value)
+    else onNotice({ type: 'error', text: explainGridEditProblem(result.error) })
+    onPlacing(placingNothing)
+    setSheetUp(false)
+    focusRegion(songRegionId)
+  }
+
+  const toGridActionOf = (fragment: Fragment): ToGridAction => {
+    if (placing.type === 'loop_for_cell')
+      return { type: 'wanted', cell: placing.label, give: () => void giveToCell(fragment) }
+    if (placing.type === 'fragment' && placing.fragmentId === fragment.id)
+      return {
+        type: 'picked',
+        putBack: () => {
+          onPlacing(placingNothing)
+        },
+      }
+    return {
+      type: 'offer',
+      pick: () => {
+        onPlacing({ type: 'fragment', fragmentId: fragment.id, name: fragment.name })
+      },
+    }
+  }
+
   const stemsActionOf = (fragment: Fragment): StemsAction => {
     if (fragment.origin.type === 'stem_of') return { type: 'hidden' }
     if (generator.type === 'needs_key') return { type: 'unavailable', reason: needsKeyReason }
@@ -105,6 +154,9 @@ export const LibraryPanel = ({ session, generator, onNotice }: LibraryPanelProps
           // Escape in a field with text in it empties or reverts the field: the sheet stays.
           const typing = event.target instanceof HTMLInputElement && event.target.value !== ''
           if (event.key !== 'Escape' || place !== 'sheet_open' || typing) return
+          // Handled here: the same press does not also go up a level in the grid behind.
+          event.preventDefault()
+          if (placing.type === 'loop_for_cell') onPlacing(placingNothing)
           setSheetUp(false)
           // The focus was in what closes: it goes to the handle, not nowhere.
           event.currentTarget.querySelector<HTMLElement>('.library__handle')?.focus()
@@ -125,6 +177,15 @@ export const LibraryPanel = ({ session, generator, onNotice }: LibraryPanelProps
           void importFiles([...(event.dataTransfer?.files ?? [])])
         }}
       >
+        <button
+          type="button"
+          class="skip-link"
+          onClick={() => {
+            focusRegion(songRegionId)
+          }}
+        >
+          Skip to the song
+        </button>
         <div class="library__toolbar">
           <LibraryTitle
             count={library.length}
@@ -162,7 +223,21 @@ export const LibraryPanel = ({ session, generator, onNotice }: LibraryPanelProps
           />
         </div>
         {/* Under a closed sheet nothing can be reached: not by Tab either. */}
-        <div class="library__body" inert={place === 'sheet_closed'}>
+        <div ref={body} class="library__body" inert={place === 'sheet_closed'}>
+          {placing.type === 'loop_for_cell' ? (
+            <div class="placing placing--library" role="status">
+              <span class="placing__text">{explainPlacing(placing)}</span>
+              <button
+                type="button"
+                class="button button--tonal button--small"
+                onClick={() => {
+                  onPlacing(placingNothing)
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          ) : null}
           {creating ? <CreatePanel session={session} generator={generator} /> : null}
           {library.length === 0 ? null : (
             <LibraryFilters form={filterForm} genres={genres} instruments={instrumentsIn(library)} onChange={setFilterForm} />
@@ -187,6 +262,7 @@ export const LibraryPanel = ({ session, generator, onNotice }: LibraryPanelProps
                     session.record([fact])
                   })
                 }}
+                toGrid={toGridActionOf(fragment)}
                 stems={stemsActionOf(fragment)}
                 stemsRequest={stems.fragmentId === fragment.id ? stems.state : idleRequest}
               />

@@ -46,7 +46,9 @@ const tempo = object({ bpm: number })
 
 const sectionParams = object({ name: string, bars: number, tempo, key: keyState })
 
-const path = array(object({ sectionId: string, trackId: string }))
+const cellPlace = object({ sectionId: string, trackId: string })
+
+const path = array(cellPlace)
 
 const gridEdit = tagged({
   add_track: object({
@@ -65,6 +67,11 @@ const gridEdit = tagged({
   }),
   set_section_params: object({ path, sectionId: string, params: sectionParams }),
   set_track_volume: object({ path, trackId: string, volume: number }),
+  set_section_repeat: object({ path, sectionId: string, repeat: number }),
+  duplicate_section: object({ path, sectionId: string, copyId: string, name: string }),
+  move_section: object({ path, sectionId: string, index: number }),
+  move_cell: object({ path, from: cellPlace, to: cellPlace }),
+  copy_cell: object({ path, from: cellPlace, to: cellPlace }),
 })
 
 export const decodeFact: Decoder<Fact> = tagged({
@@ -79,6 +86,8 @@ export const decodeFact: Decoder<Fact> = tagged({
   }),
   fragment_metadata_corrected: object({ at: string, fragmentId: string, metadata }),
   grid_edited: object({ at: string, edit: gridEdit }),
+  step_undone: object({ at: string }),
+  step_redone: object({ at: string }),
 })
 
 export const decodeFacts: Decoder<readonly Fact[]> = array(decodeFact)

@@ -9,6 +9,7 @@ import { GridArea } from './grid/GridArea.tsx'
 import { ApiKeyPanel } from './key/ApiKeyPanel.tsx'
 import { useApiKey } from './key/useApiKey.ts'
 import { LibraryPanel } from './library/LibraryPanel.tsx'
+import { placingNothing, type Placing } from './placing.ts'
 import { useOpenProject, type ProjectSession } from './project/useOpenProject.ts'
 import { useStoragePersistence } from './project/useStoragePersistence.ts'
 import { Footer } from './shell/Footer.tsx'
@@ -17,6 +18,8 @@ import { noNotice, type Notice } from './shell/notice.ts'
 import { NoticeBar } from './shell/NoticeBar.tsx'
 import { ProjectMenu } from './shell/ProjectMenu.tsx'
 import { createTransport, TransportContext, useSpaceBarTransport } from './shell/transport.ts'
+import { StepButtons } from './steps/StepButtons.tsx'
+import { useSteps } from './steps/useSteps.ts'
 
 export const App = () => {
   const opening = useOpenProject()
@@ -42,16 +45,20 @@ const Workspace = ({ session }: { readonly session: ProjectSession }) => {
   const [notice, setNotice] = useState<Notice>(noNotice)
   const transport = useMemo(createTransport, [])
   useSpaceBarTransport(transport)
+  const steps = useSteps({ session, onNotice: setNotice })
+  // A loop on its way to a cell: picked in the library or in the grid, put down in the other.
+  const [placing, setPlacing] = useState<Placing>(placingNothing)
   return (
     <TransportContext.Provider value={transport}>
       <Header>
         {import.meta.env.DEV ? <DevFakeToggle setting={fake} onChange={setFake} /> : null}
-        <ProjectMenu session={session} onNotice={setNotice} />
+        <StepButtons steps={steps} />
+        <ProjectMenu session={session} steps={steps} onNotice={setNotice} />
         <ApiKeyPanel apiKey={apiKey} />
       </Header>
       <main class="workspace">
-        <LibraryPanel session={session} generator={generator} onNotice={setNotice} />
-        <GridArea session={session} onNotice={setNotice} />
+        <LibraryPanel session={session} generator={generator} placing={placing} onPlacing={setPlacing} onNotice={setNotice} />
+        <GridArea session={session} steps={steps} placing={placing} onPlacing={setPlacing} onNotice={setNotice} />
       </main>
       <NoticeBar
         notice={notice}

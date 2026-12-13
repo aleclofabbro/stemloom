@@ -1,11 +1,12 @@
 // The whole grid at a glance, above it: a block per section, as wide as the
-// section is long, with a line per track where the track plays. It shows the
+// section is long, every repeat counted, with a line per track where the
+// track plays. It shows the
 // form of the song when the grid itself is wider than the screen: the sections
 // off screen are dimmed, a press brings one into view, and a line crosses it
 // all while the song plays.
 
-import { useRef, useState } from 'preact/hooks'
-import { cellAt, type Grid, type SectionId, type Track } from '../../domain/grid.ts'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { cellAt, repeatOf, type Grid, type SectionId, type Track } from '../../domain/grid.ts'
 import type { GridPlan, TimelineEntry } from '../../domain/renderPlan.ts'
 import { formatClock } from '../format.ts'
 import { useAnimationFrame } from '../shell/useAnimationFrame.ts'
@@ -41,24 +42,31 @@ export const SongOverview = ({ grid, plan, inView, timeline, positionSeconds, on
       setReached(now?.sectionId)
     },
   })
-  const playingId = timeline.length > 0 ? reached : undefined
+  // Nothing plays any more: the line does not stay where the play left it.
+  const playing = timeline.length > 0
+  useEffect(() => {
+    if (!playing && line.current !== null) line.current.hidden = true
+  }, [playing])
+  const playingId = playing ? reached : undefined
   const tracks = grid.tracks.slice(0, mostTracksDrawn)
   const someAway = grid.sections.some(({ id }) => !inView.has(id))
   return (
     <nav class="overview" aria-label="Sections, each as wide as it is long">
       <div ref={strip} class="overview__strip">
         {grid.sections.map((section) => {
-          const seconds = plan.find(({ sectionId }) => sectionId === section.id)?.seconds ?? 0
-          const playing = section.id === playingId
+          const repeat = repeatOf(section)
+          const seconds = (plan.find(({ sectionId }) => sectionId === section.id)?.seconds ?? 0) * repeat
+          const times = repeat === 1 ? '' : ` ×${String(repeat)}`
+          const playingHere = section.id === playingId
           return (
             <button
               key={section.id}
               type="button"
-              class={`overview__section${someAway && !inView.has(section.id) ? ' is-away' : ''}${playing ? ' is-playing' : ''}`}
+              class={`overview__section${someAway && !inView.has(section.id) ? ' is-away' : ''}${playingHere ? ' is-playing' : ''}`}
               style={{ flexGrow: String(Math.max(seconds, 0.001)) }}
               data-overview-section={section.id}
-              aria-label={`Show ${section.name}: ${String(section.bars)} bars, ${formatClock(seconds)}`}
-              title={`${section.name} · ${String(section.bars)} bars · ${formatClock(seconds)}`}
+              aria-label={`Show ${section.name}: ${String(section.bars)} bars${times}, ${formatClock(seconds)}`}
+              title={`${section.name} · ${String(section.bars)} bars${times} · ${formatClock(seconds)}`}
               onClick={() => {
                 onShow(section.id)
               }}
@@ -69,7 +77,8 @@ export const SongOverview = ({ grid, plan, inView, timeline, positionSeconds, on
                 ))}
               </span>
               <span class="overview__name" aria-hidden="true">
-                {section.name}
+                <span class="overview__name-text">{section.name}</span>
+                {repeat === 1 ? null : <span class="overview__repeat numeric">{times}</span>}
               </span>
             </button>
           )
@@ -104,6 +113,7 @@ const lineIn = ({ strip, timeline, seconds }: LineInInput): LineNow | undefined 
     (each) => each.getAttribute('data-overview-section') === entry.sectionId,
   )
   if (block === undefined) return undefined
-  const progress = (seconds - entry.startSeconds) / entry.seconds
+  // The block is all the passes of its section side by side: the line crosses it once, pass after pass.
+  const progress = (entry.pass + (seconds - entry.startSeconds) / entry.seconds) / entry.passes
   return { sectionId: entry.sectionId, left: block.offsetLeft + progress * block.offsetWidth }
 }

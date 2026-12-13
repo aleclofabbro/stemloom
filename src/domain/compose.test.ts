@@ -156,3 +156,28 @@ describe('composeSong', () => {
     expect(compose({}, { sections: 2.5 }).type).toBe('failed')
   })
 })
+
+describe('composing a nested section', () => {
+  const library = [fragment('one', { bpm: bpm(90) }), fragment('two', { bpm: bpm(90) })]
+  const enclosing = { name: 'Verse', bars: 8, tempo: { bpm: 126 }, key: declaredKey(am) }
+  const nested = (sections: number) => {
+    const outcome = composeSong({ library, filter: {}, complexity: { ...defaultComplexity, sections, depth: 0 }, seed: 3, enclosing })
+    if (outcome.type === 'failed') throw new Error(outcome.error.type)
+    return outcome.value.grid.sections
+  }
+
+  it('takes the tempo and key of the section its cell is in, and lasts one pass of it', () => {
+    const sections = nested(4)
+    expect(sections.map(({ name, bars, tempo, key }) => ({ name, bars, tempo, key }))).toEqual(
+      ['A', 'B', 'C', 'D'].map((name) => ({ name, bars: 2, tempo: enclosing.tempo, key: enclosing.key })),
+    )
+  })
+
+  it('never outlasts that section: fewer sections when it has fewer bars to share', () => {
+    const total = (sections: number) => nested(sections).reduce((bars, section) => bars + section.bars, 0)
+    expect(total(3)).toBe(6)
+    expect(total(8)).toBe(8)
+    const short = composeSong({ library, filter: {}, complexity: { ...defaultComplexity, sections: 8 }, seed: 3, enclosing: { ...enclosing, bars: 2 } })
+    expect(short.type === 'ok' && short.value.grid.sections.map(({ bars }) => bars)).toEqual([1, 1])
+  })
+})

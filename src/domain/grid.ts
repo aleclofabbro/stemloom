@@ -39,6 +39,11 @@ export type SectionParams = {
 
 export type Section = SectionParams & {
   readonly id: SectionId
+  /**
+   * How many times in a row the section plays: it stays one section to edit,
+   * and every pass changes with it. None is once.
+   */
+  readonly repeat?: number | undefined
   /** By track; a track without an entry is empty in this section. */
   readonly cells: Readonly<Record<TrackId, Cell>>
 }
@@ -56,8 +61,14 @@ export type CellAtInput = { readonly section: Section; readonly trackId: TrackId
 
 export const cellAt = ({ section, trackId }: CellAtInput): Cell => section.cells[trackId] ?? emptyCell
 
+/** One pass of the section, however many times it repeats. */
 export const sectionSeconds = (section: SectionParams): number =>
   barsToSeconds({ bars: section.bars, tempo: section.tempo })
+
+/** The repeat of a section that has none. */
+export const playedOnce = 1
+
+export const repeatOf = (section: Pick<Section, 'repeat'>): number => section.repeat ?? playedOnce
 
 // --- navigation ---------------------------------------------------------------------------
 
@@ -150,6 +161,21 @@ export type GridEdit =
       readonly params: SectionParams
     }
   | { readonly type: 'set_track_volume'; readonly path: GridPath; readonly trackId: TrackId; readonly volume: number }
+  | { readonly type: 'set_section_repeat'; readonly path: GridPath; readonly sectionId: SectionId; readonly repeat: number }
+  /** A copy of its own right after the section: same cells, nested grids included, under a new id and name. */
+  | {
+      readonly type: 'duplicate_section'
+      readonly path: GridPath
+      readonly sectionId: SectionId
+      readonly copyId: SectionId
+      readonly name: string
+    }
+  /** The section takes the place at `index`, counted from 0; the others close up around it. */
+  | { readonly type: 'move_section'; readonly path: GridPath; readonly sectionId: SectionId; readonly index: number }
+  /** What a cell holds goes to another cell of the same grid, in place of what was there; the first is left empty. */
+  | { readonly type: 'move_cell'; readonly path: GridPath; readonly from: GridStep; readonly to: GridStep }
+  /** The same, and the first cell keeps it: two cells that change apart from then on. */
+  | { readonly type: 'copy_cell'; readonly path: GridPath; readonly from: GridStep; readonly to: GridStep }
 
 export type GridEditProblem =
   | { readonly type: 'path_not_found' }
@@ -158,6 +184,8 @@ export type GridEditProblem =
   | { readonly type: 'duplicate_id'; readonly id: string }
   | { readonly type: 'invalid_section_params'; readonly message: string }
   | { readonly type: 'invalid_track_volume'; readonly message: string }
+  | { readonly type: 'invalid_section_repeat'; readonly message: string }
+  | { readonly type: 'invalid_section_index'; readonly message: string }
 
 export type GridEditResult = Result<Grid, GridEditProblem>
 
@@ -184,6 +212,16 @@ const editOf = ({ grid, edit }: ApplyGridEditInput): GridEditResult => {
       return setSectionParams({ grid, sectionId: edit.sectionId, params: edit.params })
     case 'set_track_volume':
       return setTrackVolume({ grid, trackId: edit.trackId, volume: edit.volume })
+    case 'set_section_repeat':
+      return setSectionRepeat({ grid, sectionId: edit.sectionId, repeat: edit.repeat })
+    case 'duplicate_section':
+      return duplicateSection({ grid, sectionId: edit.sectionId, copyId: edit.copyId, name: edit.name })
+    case 'move_section':
+      return moveSection({ grid, sectionId: edit.sectionId, index: edit.index })
+    case 'move_cell':
+      return placeCell({ grid, from: edit.from, to: edit.to, left: emptyCell })
+    case 'copy_cell':
+      return placeCell({ grid, from: edit.from, to: edit.to, left: undefined })
   }
 }
 
@@ -260,6 +298,77 @@ const setSectionParams = ({ grid, sectionId, params }: SetSectionParamsInput): G
   return changeSection({ grid, sectionId, change: (section) => ok({ ...section, ...checked.value }) })
 }
 
+type SetSectionRepeatInput = { readonly grid: Grid; readonly sectionId: SectionId; readonly repeat: number }
+
+const setSectionRepeat = ({ grid, sectionId, repeat }: SetSectionRepeatInput): GridEditResult => {
+  const { min, max } = repeatLimits
+  if (!Number.isInteger(repeat) || repeat < min || repeat > max)
+    return failed({
+      type: 'invalid_section_repeat',
+      message: `A section plays from ${String(min)} to ${String(max)} times, in whole times.`,
+    })
+  return changeSection({ grid, sectionId, change: (section) => ok({ ...section, repeat }) })
+}
+
+type DuplicateSectionInput = {
+  readonly grid: Grid
+  readonly sectionId: SectionId
+  readonly copyId: SectionId
+  readonly name: string
+}
+
+// The cells are values, never changed in place: the copy can share them and still change apart.
+const duplicateSection = ({ grid, sectionId, copyId, name }: DuplicateSectionInput): GridEditResult => {
+  if (hasSection({ grid, sectionId: copyId })) return failed({ type: 'duplicate_id', id: copyId })
+  const index = grid.sections.findIndex(({ id }) => id === sectionId)
+  const section = grid.sections[index]
+  if (section === undefined) return failed({ type: 'section_not_found', sectionId })
+  return ok({ ...grid, sections: grid.sections.toSpliced(index + 1, 0, { ...section, id: copyId, name }) })
+}
+
+type MoveSectionInput = { readonly grid: Grid; readonly sectionId: SectionId; readonly index: number }
+
+const moveSection = ({ grid, sectionId, index }: MoveSectionInput): GridEditResult => {
+  const from = grid.sections.findIndex(({ id }) => id === sectionId)
+  const section = grid.sections[from]
+  if (section === undefined) return failed({ type: 'section_not_found', sectionId })
+  if (!Number.isInteger(index) || index < 0 || index >= grid.sections.length)
+    return failed({
+      type: 'invalid_section_index',
+      message: `A section goes from the first place to the last, ${String(grid.sections.length)}.`,
+    })
+  return ok({ ...grid, sections: grid.sections.toSpliced(from, 1).toSpliced(index, 0, section) })
+}
+
+type PlaceCellInput = {
+  readonly grid: Grid
+  readonly from: GridStep
+  readonly to: GridStep
+  /** What the first cell is left with; undefined leaves it as it is. */
+  readonly left: Cell | undefined
+}
+
+// Onto itself, a cell stays as it is.
+const placeCell = ({ grid, from, to, left }: PlaceCellInput): GridEditResult => {
+  const missing = [from, to].find(({ trackId }) => !hasTrack({ grid, trackId }))
+  if (missing !== undefined) return failed({ type: 'track_not_found', trackId: missing.trackId })
+  const source = grid.sections.find(({ id }) => id === from.sectionId)
+  if (source === undefined) return failed({ type: 'section_not_found', sectionId: from.sectionId })
+  if (from.sectionId === to.sectionId && from.trackId === to.trackId) return ok(grid)
+  const cell = cellAt({ section: source, trackId: from.trackId })
+  const emptied = left === undefined ? ok(grid) : putCell({ grid, at: from, cell: left })
+  return emptied.type === 'failed' ? emptied : putCell({ grid: emptied.value, at: to, cell })
+}
+
+type PutCellInput = { readonly grid: Grid; readonly at: GridStep; readonly cell: Cell }
+
+const putCell = ({ grid, at, cell }: PutCellInput): GridEditResult =>
+  changeSection({
+    grid,
+    sectionId: at.sectionId,
+    change: (section) => ok({ ...section, cells: { ...section.cells, [at.trackId]: cell } }),
+  })
+
 const cellOf = (content: CellContent): Cell =>
   content.type === 'section' ? { type: 'section', grid: emptyGrid } : content
 
@@ -275,6 +384,8 @@ const checkVolume = (volume: number): Result<number, GridEditProblem> => {
     ? ok(volume)
     : failed({ type: 'invalid_track_volume', message: `Volume goes from ${String(min)} to ${String(max)} dB.` })
 }
+
+export const repeatLimits = { min: 1, max: 16 } as const
 
 export const sectionLimits = { bars: { min: 1, max: 256 }, bpm: { min: 20, max: 400 } } as const
 
@@ -309,6 +420,14 @@ export type NewSectionParamsInput = {
 export const newSectionParams = ({ grid, enclosing }: NewSectionParamsInput): SectionParams => {
   const { bars, tempo, key } = grid.sections.at(-1) ?? enclosing ?? firstSectionParams
   return { name: `Section ${String(grid.sections.length + 1)}`, bars, tempo, key }
+}
+
+/** "Verse copy", then "Verse copy 2": a name no other section of the grid has. */
+export const copyNameOf = ({ grid, name }: { readonly grid: Grid; readonly name: string }): string => {
+  const taken = new Set(grid.sections.map((section) => section.name))
+  const first = `${name} copy`
+  const candidates = [first, ...Array.from({ length: grid.sections.length }, (_, index) => `${first} ${String(index + 2)}`)]
+  return candidates.find((candidate) => !taken.has(candidate)) ?? first
 }
 
 /** A grid to start by hand: one track and one section, with nothing in the cell. */

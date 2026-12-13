@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { audioIdsIn, foldFacts, type Fact, type FragmentEntry } from './facts.ts'
+import { audioIdsIn, canRedo, canUndo, foldFacts, type Fact, type FragmentEntry } from './facts.ts'
 import { unknownMetadata } from './fragment.ts'
 import { cellAt } from './grid.ts'
 import { unknownKey } from './key.ts'
@@ -105,5 +105,72 @@ describe('audioIdsIn', () => {
       'audio-song-vocals',
       'audio-song-instrumental',
     ])
+  })
+})
+
+describe('undo and redo', () => {
+  const undone = (when: string): Fact => ({ type: 'step_undone', at: when })
+  const redone = (when: string): Fact => ({ type: 'step_redone', at: when })
+  const added = (id: string, when: string): Fact => ({
+    type: 'grid_edited',
+    at: when,
+    edit: { type: 'add_track', path: [], track: { id, name: id } },
+  })
+  const trackIds = (facts: readonly Fact[]): readonly string[] => foldFacts(facts).song.tracks.map(({ id }) => id)
+
+  it('takes the last step back, then takes it again', () => {
+    const steps = [added('a', 't1'), added('b', 't2')]
+    expect(trackIds([...steps, undone('t3')])).toEqual(['a'])
+    expect(trackIds([...steps, undone('t3'), undone('t4')])).toEqual([])
+    expect(trackIds([...steps, undone('t3'), undone('t4'), redone('t5')])).toEqual(['a'])
+    expect(trackIds([...steps, undone('t3'), redone('t4')])).toEqual(['a', 'b'])
+  })
+
+  it('takes back together the edits recorded at the same moment: a composed song is one step', () => {
+    const composed = [added('a', 't1'), added('b', 't2'), added('c', 't2'), added('d', 't2')]
+    expect(trackIds([...composed, undone('t3')])).toEqual(['a'])
+    expect(trackIds([...composed, undone('t3'), redone('t4')])).toEqual(['a', 'b', 'c', 'd'])
+  })
+
+  it('starts a new step after an undo, even at the moment of the step undone', () => {
+    expect(trackIds([added('a', 't1'), undone('t2'), added('b', 't1'), added('c', 't3'), undone('t4')])).toEqual(['b'])
+  })
+
+  it('forgets what could be redone once a new step is made', () => {
+    const facts = [added('a', 't1'), undone('t2'), added('b', 't3')]
+    expect(canRedo(foldFacts(facts))).toBe(false)
+    expect(foldFacts([...facts, redone('t4')]).rejected.map(({ reason }) => reason)).toEqual([{ type: 'nothing_to_redo' }])
+    expect(trackIds([...facts, redone('t4')])).toEqual(['b'])
+  })
+
+  it('rejects an undo with nothing to take back, and leaves the project as it is', () => {
+    const project = foldFacts([undone('t1')])
+    expect(project.rejected.map(({ reason }) => reason)).toEqual([{ type: 'nothing_to_undo' }])
+    expect(canUndo(project)).toBe(false)
+  })
+
+  it('takes back a correction in the library', () => {
+    const corrected = foldFacts([...history, undone('later')])
+    // The whole history was recorded at one moment: one step, back to before its first change.
+    expect(corrected.library.find(({ id }) => id === 'hats')?.metadata).toEqual(unknownMetadata)
+    expect(corrected.song.tracks).toEqual([])
+  })
+
+  it('never takes a fragment out of the library: what came in after the step stays', () => {
+    const facts: readonly Fact[] = [
+      { type: 'fragment_imported', at: 't0', fragment: entry('one'), fileName: 'one.wav' },
+      added('a', 't1'),
+      { type: 'fragment_imported', at: 't2', fragment: entry('two'), fileName: 'two.wav' },
+      undone('t3'),
+    ]
+    const project = foldFacts(facts)
+    expect(project.song.tracks).toEqual([])
+    expect(project.library.map(({ id }) => id)).toEqual(['one', 'two'])
+    expect(canUndo(project)).toBe(false)
+  })
+
+  it('does not count an edit that was refused as a step', () => {
+    const refused: Fact = { type: 'grid_edited', at: 't2', edit: { type: 'remove_track', path: [], trackId: 'ghost' } }
+    expect(trackIds([added('a', 't1'), refused, undone('t3')])).toEqual([])
   })
 })

@@ -57,6 +57,7 @@ const section = (cells: Readonly<Record<string, CellPlan>>, sectionId = 's'): Se
   name: sectionId,
   bars: 2,
   seconds: 4,
+  repeat: 1,
   tracks: Object.entries(cells).map(([trackId, cell]) => ({ trackId, cell })),
 })
 
@@ -81,6 +82,23 @@ describe('createGridRenderer', () => {
     const grid = await renderer.render([section({ a: faster }, 'one'), section({ a: faster }, 'two')])
     expect(asked).toEqual([{ rate: 4 / 3, semitones: 3, length: 75, input: 100 }])
     expect(valuesAt(grid.sections[1]?.tracks[0]?.audio, [0, 70, 80, 200, 270, 280])).toEqual([0.25, 0.25, 0, 0.25, 0.25, 0])
+  })
+
+  it('renders a section that repeats once per pass, each with audio of its own', async () => {
+    const { renderer } = rendererWith()
+    const grid = await renderer.render([{ ...section({ a: loop() }, 'verse'), repeat: 3 }, section({ a: loop() }, 'chorus')])
+    expect(grid.sections.map(({ sectionId, length }) => `${sectionId} ${String(length)}`)).toEqual([
+      'verse 400',
+      'verse 400',
+      'verse 400',
+      'chorus 400',
+    ])
+    const passes = grid.sections.map(({ tracks }) => tracks[0]?.audio)
+    expect(passes.map((audio) => valuesAt(audio, [50, 150, 250]))).toEqual(Array(4).fill([0.5, 0, 0.5]))
+    // The seams are eased in place: no two passes share their samples.
+    const channels = passes.map((audio) => (audio?.type === 'audible' ? audio.channels[0] : undefined))
+    expect(new Set(channels).size).toBe(4)
+    expect(mixdownOf({ grid, gainOf: () => 1 })[0]).toHaveLength(1600)
   })
 
   it('never gives more than one period of a stretched loop', async () => {

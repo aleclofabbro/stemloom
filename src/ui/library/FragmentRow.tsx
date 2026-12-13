@@ -1,6 +1,6 @@
 // One fragment in the library: its name, genre and origin, the strip that
-// plays it (and drags into the grid, by its id), and the metadata that can be
-// corrected.
+// plays it (and drags into the grid, by its id), the button that takes it to
+// the grid without dragging, and the metadata that can be corrected.
 
 import type { BrowserClips } from '../../adapters/audio/browserClips.ts'
 import type { BpmState } from '../../domain/bpm.ts'
@@ -23,6 +23,15 @@ export type StemsAction =
   | { readonly type: 'available'; readonly run: () => void }
   | { readonly type: 'unavailable'; readonly reason: string }
 
+/** How this fragment gets into the grid without being dragged, as things stand. */
+export type ToGridAction =
+  /** Nothing is being placed: the button picks this fragment up, for the cells pressed next. */
+  | { readonly type: 'offer'; readonly pick: () => void }
+  /** This fragment is the one picked up: the button puts it back. */
+  | { readonly type: 'picked'; readonly putBack: () => void }
+  /** A cell is waiting for a loop: the button gives it this one. `cell` names it, "Bass in Verse". */
+  | { readonly type: 'wanted'; readonly cell: string; readonly give: () => void }
+
 type FragmentRowProps = {
   readonly fragment: Fragment
   readonly clips: BrowserClips
@@ -32,6 +41,7 @@ type FragmentRowProps = {
   readonly looping: boolean
   readonly onToggleLoop: () => void
   readonly onCorrect: (metadata: FragmentMetadata) => void
+  readonly toGrid: ToGridAction
   readonly stems: StemsAction
   readonly stemsRequest: RequestState
 }
@@ -44,6 +54,7 @@ export const FragmentRow = ({
   looping,
   onToggleLoop,
   onCorrect,
+  toGrid,
   stems,
   stemsRequest,
 }: FragmentRowProps) => {
@@ -54,7 +65,7 @@ export const FragmentRow = ({
   }
   return (
     <li
-      class={`fragment${previewHere === 'stopped' ? '' : ' is-previewing'}`}
+      class={`fragment${previewHere === 'stopped' ? '' : ' is-previewing'}${toGrid.type === 'picked' ? ' is-picked' : ''}`}
       draggable
       onDragStart={(event) => {
         if (event.dataTransfer !== null) startFragmentDrag({ data: event.dataTransfer, fragment })
@@ -66,6 +77,7 @@ export const FragmentRow = ({
         </span>
         <GenreControl
           genre={metadata.genre}
+          label={`Genre of ${fragment.name}`}
           onChange={(genre) => {
             onCorrect({ ...metadata, genre })
           }}
@@ -83,13 +95,14 @@ export const FragmentRow = ({
         </button>
         <LoopToggle looping={looping} name={fragment.name} onToggle={onToggleLoop} />
         <Waveform audioId={fragment.audio.id} clips={clips} playing={previewHere === 'playing'} />
+        <ToGridButton name={fragment.name} toGrid={toGrid} />
       </div>
       <div class="fragment__foot">
         <div class="fragment__meta numeric">
           <BpmControl bpm={metadata.bpm} onChange={correct} />
           <KeyPicker
             value={metadata.key}
-            label="Key"
+            label={`Key of ${fragment.name}`}
             noneText="Key?"
             size="inline"
             onChange={(key: KeyState) => {
@@ -114,6 +127,50 @@ export const FragmentRow = ({
       <RequestStatus state={stemsRequest} runningText="Splitting into stems…" />
     </li>
   )
+}
+
+type ToGridButtonProps = { readonly name: string; readonly toGrid: ToGridAction }
+
+const ToGridButton = ({ name, toGrid }: ToGridButtonProps) => {
+  switch (toGrid.type) {
+    case 'offer':
+      return (
+        <button
+          type="button"
+          class="button button--tonal button--small fragment__to-grid"
+          aria-label={`Put ${name} in the grid`}
+          title="Pick this loop up, then press the cells it goes in. Or drag it there."
+          onClick={toGrid.pick}
+        >
+          To grid
+        </button>
+      )
+    case 'picked':
+      return (
+        <button
+          type="button"
+          class="button button--soft button--small fragment__to-grid"
+          aria-pressed="true"
+          aria-label={`Stop placing ${name}`}
+          title="Picked up: press the cells it goes in, or here to put it back"
+          onClick={toGrid.putBack}
+        >
+          Placing
+        </button>
+      )
+    case 'wanted':
+      return (
+        <button
+          type="button"
+          class="button button--soft button--small fragment__to-grid"
+          aria-label={`Put ${name} in ${toGrid.cell}`}
+          title={`Put it in ${toGrid.cell}`}
+          onClick={toGrid.give}
+        >
+          Use
+        </button>
+      )
+  }
 }
 
 type StemsButtonProps = { readonly name: string; readonly stems: StemsAction; readonly running: boolean }

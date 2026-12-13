@@ -1,7 +1,10 @@
 // The song as a grid of tracks × sections, with its player. The view can zoom
-// into a nested section: the same grid, one level down, with breadcrumbs back.
-// Compose opens a panel that replaces the song with a random one; a song not
-// started yet shows where to start instead of an empty grid.
+// into a nested section: the same grid, one level down, with breadcrumbs back
+// and the level in the address. Compose opens a panel that replaces the grid
+// in view with a random one; a song not started yet shows where to start
+// instead of an empty grid. A loop picked in the library, or a cell picked
+// here, is put down by pressing cells; Escape puts it back, closes Compose,
+// then goes up a level.
 
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { editGrid } from '../../app/editGrid.ts'
@@ -11,7 +14,9 @@ import {
   enclosingSectionAt,
   gridAt,
   isEmptyGrid,
+  type GridEdit,
   type GridPath,
+  type GridStep,
   type SectionId,
   type TrackId,
 } from '../../domain/grid.ts'
@@ -21,25 +26,36 @@ import { ComposePanel } from '../compose/ComposePanel.tsx'
 import { useComposer } from '../compose/useComposer.ts'
 import { genresIn } from '../library/filterForm.ts'
 import { explainGridEditProblem } from '../messages.ts'
+import { explainPlacing, placingNothing, type Placing } from '../placing.ts'
 import type { ProjectSession } from '../project/useOpenProject.ts'
 import { noNotice, type Notice } from '../shell/notice.ts'
-import type { GridEditHere } from './gridEdits.ts'
+import { songRegionId } from '../shell/regions.ts'
+import { typesText } from '../shell/transport.ts'
+import type { Steps } from '../steps/useSteps.ts'
+import { lossOf, type GridEditHere } from './gridEdits.ts'
 import { GridStart } from './GridStart.tsx'
 import { GridTable } from './GridTable.tsx'
 import { GridToolbar } from './GridToolbar.tsx'
+import { hashOfPath, useGridPathInUrl } from './pathInUrl.ts'
 import { useGridPlayer } from './useGridPlayer.ts'
 
-type GridAreaProps = { readonly session: ProjectSession; readonly onNotice: (notice: Notice) => void }
+type GridAreaProps = {
+  readonly session: ProjectSession
+  readonly steps: Steps
+  readonly placing: Placing
+  readonly onPlacing: (placing: Placing) => void
+  readonly onNotice: (notice: Notice) => void
+}
 
 const songPath: GridPath = []
 
 const sectionsLoopByDefault = true
 
-export const GridArea = ({ session, onNotice }: GridAreaProps) => {
+export const GridArea = ({ session, steps, placing, onPlacing, onNotice }: GridAreaProps) => {
   const { song, library } = session.project
-  const [askedPath, setAskedPath] = useState(songPath)
+  const { path: askedPath, go } = useGridPathInUrl()
   const [composing, setComposing] = useState(false)
-  // A path that leads nowhere any more (another project was opened) shows the song.
+  // A path that leads nowhere any more (another project was opened, a step was undone) shows the song.
   const nested = gridAt({ grid: song, path: askedPath })
   const path = nested === undefined ? songPath : askedPath
   const grid = nested ?? song
@@ -62,27 +78,49 @@ export const GridArea = ({ session, onNotice }: GridAreaProps) => {
   const player = useGridPlayer({ renderer: session.renderer, plan, trackGains, loopedSections, onNotice })
   const crumbs = breadcrumbsOf({ grid: song, path })
 
-  const edit = async (here: GridEditHere) => {
-    const result = await editGrid({ ports: session.ports, song, edit: { ...here, path } })
+  // One gesture, one step: its edits are recorded together. What it took away is said, with the way back.
+  const edit = async (heres: readonly GridEditHere[]) => {
+    const [first] = heres
+    const loss = first === undefined ? undefined : lossOf({ grid, edit: first })
+    const edits = heres.map(({ below, ...here }): GridEdit => ({ ...here, path: [...path, ...(below ?? [])] }))
+    const result = await editGrid({ ports: session.ports, song, edits })
     // An edit that went through answers whatever an earlier one was told.
     if (result.type === 'ok') {
-      session.record([result.value])
-      onNotice(noNotice)
+      session.record(result.value)
+      onNotice(loss === undefined ? noNotice : { type: 'info', text: loss, action: { label: 'Undo', run: steps.undo } })
     } else onNotice({ type: 'error', text: explainGridEditProblem(result.error) })
-    if (here.type === 'set_track_volume') {
+    heres.forEach((here) => {
+      if (here.type !== 'set_track_volume') return
       const { trackId } = here
       setDraftVolumes((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== trackId)))
-    }
+    })
   }
-  const open = (next: GridPath) => {
+  // Another level is another grid: what played stops, and a cell picked up in the one left is put back.
+  const level = hashOfPath(path)
+  const wasLevel = useRef(level)
+  useEffect(() => {
+    if (wasLevel.current === level) return
+    wasLevel.current = level
     player.stop()
-    setAskedPath(next)
+    if (placing.type === 'cell') onPlacing(placingNothing)
+  }, [level])
+
+  // What is being placed goes into the cell pressed: a loop of the library stays in hand for the next cell, a cell is put down once.
+  const place = (to: GridStep) => {
+    if (placing.type === 'fragment')
+      void edit([{ type: 'set_cell', ...to, content: { type: 'loop', fragmentId: placing.fragmentId } }])
+    if (placing.type !== 'cell') return
+    void edit([{ type: placing.stays ? 'copy_cell' : 'move_cell', from: placing.from, to }])
+    onPlacing(placingNothing)
   }
+
+  const here = crumbs.at(-1)
   const composer = useComposer({
     session,
-    // The song is new: back to its top, with Reshuffle at hand.
+    path,
+    enclosing: enclosingSectionAt({ grid: song, path }),
+    // The grid is new: Reshuffle stays at hand.
     onComposed: () => {
-      open(songPath)
       setComposing(true)
     },
     onNotice,
@@ -100,8 +138,29 @@ export const GridArea = ({ session, onNotice }: GridAreaProps) => {
     setComposing(false)
   }
 
+  // Escape steps back from the nearest thing: what is being placed, then Compose, then the nested section in view.
+  const escape = () => {
+    if (placing.type !== 'nothing') onPlacing(placingNothing)
+    else if (composer.state.type === 'confirming') composer.cancel()
+    else if (composing) closeCompose()
+    else if (path.length > 0) go(path.slice(0, -1))
+  }
+  const latestEscape = useRef(escape)
+  latestEscape.current = escape
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      // A menu, a sheet or a field that used the key has said so; a field being typed in keeps it.
+      if (event.key !== 'Escape' || event.defaultPrevented || typesText(event.target)) return
+      latestEscape.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [])
+
   return (
-    <section class="grid-area" aria-label="Song">
+    <section id={songRegionId} class="grid-area" aria-label="Song" tabIndex={-1}>
       <GridToolbar
         crumbs={crumbs}
         plan={plan}
@@ -111,12 +170,32 @@ export const GridArea = ({ session, onNotice }: GridAreaProps) => {
           if (composing) closeCompose()
           else setComposing(true)
         }}
-        onNavigate={open}
+        onNavigate={go}
         playRef={playRef}
       />
       {composing ? (
-        <ComposePanel composer={composer} genres={genresIn(library)} songIsEmpty={isEmptyGrid(song)} />
+        <ComposePanel
+          composer={composer}
+          genres={genresIn(library)}
+          gridIsEmpty={isEmptyGrid(grid)}
+          nestedIn={path.length === 0 ? undefined : here?.label}
+        />
       ) : null}
+      {placing.type === 'nothing' ? null : (
+        <div class="placing" role="status">
+          <span class="placing__text">{explainPlacing(placing)}</span>
+          <button
+            type="button"
+            class="button button--tonal button--small"
+            title="Escape does the same"
+            onClick={() => {
+              onPlacing(placingNothing)
+            }}
+          >
+            {placing.type === 'fragment' ? 'Done' : 'Cancel'}
+          </button>
+        </div>
+      )}
       {isEmptyGrid(song) ? (
         <GridStart composer={composer} libraryIsEmpty={library.length === 0} canAddDemoLoops={lacksDemoLoops(library)} />
       ) : (
@@ -143,11 +222,16 @@ export const GridArea = ({ session, onNotice }: GridAreaProps) => {
           onVolumeDraft={(trackId, volume) => {
             setDraftVolumes((current) => ({ ...current, [trackId]: volume }))
           }}
-          onEdit={(here) => {
-            void edit(here)
+          placing={placing}
+          onPick={(picked) => {
+            onPlacing({ ...picked, path })
+          }}
+          onPlace={place}
+          onEdit={(edits) => {
+            void edit(edits)
           }}
           onOpen={(step) => {
-            open([...path, step])
+            go([...path, step])
           }}
         />
       )}

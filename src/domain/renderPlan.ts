@@ -7,7 +7,7 @@
 import { barsToSeconds, tempoOfBars } from './bars.ts'
 import { loopBpmInSection, type BpmState, type LoopBarCount } from './bpm.ts'
 import type { AudioId, Fragment, FragmentId } from './fragment.ts'
-import { cellAt, sectionSeconds, type Cell, type Grid, type Section, type SectionId, type SectionParams, type TrackId } from './grid.ts'
+import { cellAt, playedOnce, repeatOf, sectionSeconds, type Cell, type Grid, type Section, type SectionId, type SectionParams, type TrackId } from './grid.ts'
 import { shareNotes, transpositionFor, unknownKey, type KeyState, type Transposition } from './key.ts'
 import { volumeGainsOf, type TrackGains } from './mix.ts'
 
@@ -57,8 +57,12 @@ export type TrackPlan = { readonly trackId: TrackId; readonly cell: CellPlan }
 export type SectionPlan = {
   readonly sectionId: SectionId
   readonly name: string
+  /** Of one pass. */
   readonly bars: number
+  /** Of one pass. */
   readonly seconds: number
+  /** How many passes in a row: each one sounds the same. */
+  readonly repeat: number
   readonly tracks: readonly TrackPlan[]
 }
 
@@ -73,6 +77,7 @@ export const planGrid = ({ grid, library }: PlanGridInput): GridPlan =>
     name: section.name,
     bars: section.bars,
     seconds: sectionSeconds(section),
+    repeat: repeatOf(section),
     tracks: grid.tracks.map(({ id }) => ({
       trackId: id,
       cell: planCell({ cell: cellAt({ section, trackId: id }), section, library }),
@@ -85,17 +90,39 @@ export type PlayScope = { readonly type: 'song' } | { readonly type: 'section'; 
 
 export type SectionsInScopeInput = { readonly plan: GridPlan; readonly scope: PlayScope }
 
+/** The song plays every section as often as it repeats; a section on its own plays one pass, the one being worked on. */
 export const sectionsInScope = ({ plan, scope }: SectionsInScopeInput): GridPlan =>
-  scope.type === 'song' ? plan : plan.filter(({ sectionId }) => sectionId === scope.sectionId)
+  scope.type === 'song'
+    ? plan
+    : plan.filter(({ sectionId }) => sectionId === scope.sectionId).map((section) => ({ ...section, repeat: playedOnce }))
 
-export type TimelineEntry = { readonly sectionId: SectionId; readonly startSeconds: number; readonly seconds: number }
+/** One pass of a section, as it comes up while the plan plays. */
+export type SectionPass = {
+  readonly section: SectionPlan
+  /** Which pass of its section, from 0. */
+  readonly pass: number
+}
 
-/** When each section starts, playing them one after the other. */
+/** The plan as it is heard: a pass after the other, a repeated section as many times as it repeats. */
+export const passesOf = (plan: GridPlan): readonly SectionPass[] =>
+  plan.flatMap((section) => Array.from({ length: section.repeat }, (_, pass) => ({ section, pass })))
+
+export type TimelineEntry = {
+  readonly sectionId: SectionId
+  /** Which pass of the section, from 0, out of how many. */
+  readonly pass: number
+  readonly passes: number
+  readonly startSeconds: number
+  /** Of this pass. */
+  readonly seconds: number
+}
+
+/** When each pass of each section starts, playing them one after the other. */
 export const timelineOf = (plan: GridPlan): readonly TimelineEntry[] =>
-  plan.reduce<readonly TimelineEntry[]>((timeline, { sectionId, seconds }) => {
+  passesOf(plan).reduce<readonly TimelineEntry[]>((timeline, { section, pass }) => {
     const previous = timeline.at(-1)
     const startSeconds = previous === undefined ? 0 : previous.startSeconds + previous.seconds
-    return [...timeline, { sectionId, startSeconds, seconds }]
+    return [...timeline, { sectionId: section.sectionId, pass, passes: section.repeat, startSeconds, seconds: section.seconds }]
   }, [])
 
 /**
@@ -106,7 +133,11 @@ export const timelineOf = (plan: GridPlan): readonly TimelineEntry[] =>
 export const soundOf = (plan: GridPlan): string =>
   JSON.stringify(plan, (key, value: unknown) => (key === 'name' ? undefined : value))
 
-export const planSeconds = (plan: GridPlan): number => plan.reduce((total, { seconds }) => total + seconds, 0)
+/** Every pass of every section. */
+export const planSeconds = (plan: GridPlan): number =>
+  plan.reduce((total, { seconds, repeat }) => total + seconds * repeat, 0)
+
+export const planBars = (plan: GridPlan): number => plan.reduce((total, { bars, repeat }) => total + bars * repeat, 0)
 
 /** True when at least one cell has a loop to play. */
 export const playsAnything = (plan: GridPlan): boolean =>
@@ -212,7 +243,7 @@ const planNestedLoop = ({ grid, section, library }: PlanNestedLoopInput): CellPl
   const sections = planGrid({ grid, library })
   if (!playsAnything(sections)) return { type: 'unplayable', reason: { type: 'nested_empty' } }
   const seconds = planSeconds(sections)
-  const bars = sections.reduce((total, each) => total + each.bars, 0)
+  const bars = planBars(sections)
   return {
     type: 'loop',
     source: { type: 'nested', sections, gains: volumeGainsOf(grid.tracks) },

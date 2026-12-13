@@ -32,6 +32,7 @@ const plan: GridPlan = [
     name: 'S',
     bars: 1,
     seconds: 2,
+    repeat: 1,
     tracks: [
       { trackId: 'one', cell: loop },
       { trackId: 'two', cell: loop },

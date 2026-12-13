@@ -6,16 +6,21 @@ import { genreValueOf, typedGenre, type GenreSource, type GenreState } from '../
 /** The id of the datalist that suggests genres; the library renders it once. */
 export const genreSuggestionsId = 'genre-suggestions'
 
-type GenreControlProps = { readonly genre: GenreState; readonly onChange: (genre: GenreState) => void }
+type GenreControlProps = {
+  readonly genre: GenreState
+  /** "Genre of Lazy drums": every row has one, so each says whose it is. */
+  readonly label: string
+  readonly onChange: (genre: GenreState) => void
+}
 
-export const GenreControl = ({ genre, onChange }: GenreControlProps) => {
+export const GenreControl = ({ genre, label, onChange }: GenreControlProps) => {
   const value = genreValueOf(genre) ?? ''
   return (
     <input
       class={`input input--inline input--genre${genre.type === 'unknown' ? ' is-unknown' : ''}`}
       type="text"
       list={genreSuggestionsId}
-      aria-label="Genre"
+      aria-label={label}
       placeholder="Genre?"
       title={describe(genre)}
       value={value}

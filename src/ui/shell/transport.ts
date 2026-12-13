@@ -104,7 +104,8 @@ export const useSpaceBarTransport = (transport: Transport): void => {
 // Any other (text, number, a checkbox to tick) keeps its own use of the key.
 const buttonLikeInputs = new Set(['button', 'image', 'range', 'reset', 'submit'])
 
-const typesText = (target: EventTarget | null): boolean => {
+/** True in a field where keys type: there they are not shortcuts. */
+export const typesText = (target: EventTarget | null): boolean => {
   if (!(target instanceof HTMLElement)) return false
   if (target.isContentEditable || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true
   return target instanceof HTMLInputElement && !buttonLikeInputs.has(target.type)

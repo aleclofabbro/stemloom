@@ -29,6 +29,8 @@ export const Menu = ({ label, items }: MenuProps) => {
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
+      // Handled here: the same press does not also close what is around the menu.
+      event.preventDefault()
       setOpen(false)
       opener.current?.focus()
     }
