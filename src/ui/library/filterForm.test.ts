@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { unknownMetadata, type Fragment } from '../../domain/fragment.ts'
-import { emptyFilterForm, instrumentsIn, isFiltering, libraryFilterOf } from './filterForm.ts'
+import { emptyFilterForm, genresIn, instrumentsIn, isFiltering, libraryFilterOf } from './filterForm.ts'
 
 describe('libraryFilterOf', () => {
   it('filters nothing from blank fields', () => {
@@ -9,8 +9,11 @@ describe('libraryFilterOf', () => {
   })
 
   it('reads every field', () => {
-    expect(libraryFilterOf({ text: 'sub', bpmMin: '85', bpmMax: '95', key: 'Am', instrument: 'bass' })).toEqual({
+    expect(
+      libraryFilterOf({ text: 'sub', genre: 'drill', bpmMin: '85', bpmMax: '95', key: 'Am', instrument: 'bass' }),
+    ).toEqual({
       text: 'sub',
+      genre: 'drill',
       bpmRange: { min: 85, max: 95 },
       key: { tonic: 9, mode: 'minor' },
       instrument: 'bass',
@@ -34,6 +37,22 @@ describe('instrumentsIn', () => {
     expect(instrumentsIn([fragment('pad'), fragment('Bass'), fragment(undefined), fragment('bass')])).toEqual([
       'bass',
       'pad',
+    ])
+  })
+})
+
+describe('genresIn', () => {
+  it('lists each declared genre once, sorted', () => {
+    const fragment = (genre: string | undefined) =>
+      ({
+        metadata: {
+          ...unknownMetadata,
+          genre: genre === undefined ? { type: 'unknown' } : { type: 'declared', genre, source: 'manual' },
+        },
+      }) as Fragment
+    expect(genresIn([fragment('lo-fi'), fragment(undefined), fragment('house'), fragment('lo-fi')])).toEqual([
+      'house',
+      'lo-fi',
     ])
   })
 })

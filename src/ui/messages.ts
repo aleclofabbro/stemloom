@@ -6,6 +6,7 @@ import type { SkipReason } from '../app/importFiles.ts'
 import type { ProjectFileProblem } from '../adapters/storage/projectFile.ts'
 import type { LeftOutLoop } from '../adapters/audio/gridRenderer.ts'
 import type { BriefProblem } from '../domain/brief.ts'
+import type { ComposeProblem, FragmentSupply } from '../domain/compose.ts'
 import type { GridEditProblem } from '../domain/grid.ts'
 import type { UnplayableReason } from '../domain/renderPlan.ts'
 
@@ -117,3 +118,24 @@ export const explainLeftOut = (loops: readonly LeftOutLoop[]): string => {
   const names = loops.map(({ name, reason }) => `${name} (${reason === 'missing' ? 'audio missing' : 'cannot be decoded'})`)
   return `Left out: ${names.join(', ')}.`
 }
+
+export const explainComposeProblem = (problem: ComposeProblem): string => {
+  switch (problem.type) {
+    case 'no_matching_fragments':
+      return 'No fragment matches these filters.'
+    case 'complexity_out_of_range':
+      return `${capitalized(problem.field)} goes from ${String(problem.min)} to ${String(problem.max)}.`
+  }
+}
+
+/** What to say after a composition, if anything. */
+export const explainSupply = (supply: FragmentSupply): string | undefined => {
+  switch (supply.type) {
+    case 'enough':
+      return undefined
+    case 'repeated':
+      return `Only ${String(supply.fragments)} ${supply.fragments === 1 ? 'fragment matches' : 'fragments match'} for ${String(supply.loopCells)} loop cells: some play more than once.`
+  }
+}
+
+const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)

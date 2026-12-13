@@ -1,11 +1,14 @@
 // The song as a grid of tracks × sections, with its player. The view can zoom
 // into a nested section: the same grid, one level down, with breadcrumbs back.
+// Compose opens a panel that replaces the song with a random one.
 
 import { useMemo, useState } from 'preact/hooks'
 import { editGrid } from '../../app/editGrid.ts'
 import { breadcrumbsOf, enclosingSectionAt, gridAt, type GridPath } from '../../domain/grid.ts'
 import { audibleTrackIds, openMix, toggleMute, toggleSolo } from '../../domain/mix.ts'
 import { planGrid } from '../../domain/renderPlan.ts'
+import { ComposePanel } from '../compose/ComposePanel.tsx'
+import { genresIn } from '../library/filterForm.ts'
 import { explainGridEditProblem } from '../messages.ts'
 import type { ProjectSession } from '../project/useOpenProject.ts'
 import type { Notice } from '../shell/notice.ts'
@@ -21,6 +24,7 @@ const songPath: GridPath = []
 export const GridArea = ({ session, onNotice }: GridAreaProps) => {
   const { song, library } = session.project
   const [askedPath, setAskedPath] = useState(songPath)
+  const [composing, setComposing] = useState(false)
   // A path that leads nowhere any more (another project was opened) shows the song.
   const nested = gridAt({ grid: song, path: askedPath })
   const path = nested === undefined ? songPath : askedPath
@@ -43,7 +47,26 @@ export const GridArea = ({ session, onNotice }: GridAreaProps) => {
 
   return (
     <section class="grid-area" aria-label="Song">
-      <GridToolbar crumbs={crumbs} plan={plan} player={player} onNavigate={open} />
+      <GridToolbar
+        crumbs={crumbs}
+        plan={plan}
+        player={player}
+        composing={composing}
+        onToggleCompose={() => {
+          setComposing(!composing)
+        }}
+        onNavigate={open}
+      />
+      {composing ? (
+        <ComposePanel
+          session={session}
+          genres={genresIn(library)}
+          onComposed={() => {
+            open(songPath)
+          }}
+          onNotice={onNotice}
+        />
+      ) : null}
       <GridTable
         grid={grid}
         plan={plan}

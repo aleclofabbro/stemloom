@@ -1,5 +1,6 @@
-// Above the grid: where the view is (breadcrumbs out of nested sections) and
-// the transport for the whole grid in view: play, stop, export.
+// Above the grid: where the view is (breadcrumbs out of nested sections), the
+// Compose panel's switch, and the transport for the whole grid in view: play,
+// stop, export.
 
 import type { Breadcrumb, GridPath } from '../../domain/grid.ts'
 import { planSeconds, playsAnything, type GridPlan } from '../../domain/renderPlan.ts'
@@ -11,16 +12,28 @@ type GridToolbarProps = {
   readonly crumbs: readonly Breadcrumb[]
   readonly plan: GridPlan
   readonly player: GridPlayer
+  /** Whether the Compose panel is open. */
+  readonly composing: boolean
+  readonly onToggleCompose: () => void
   readonly onNavigate: (path: GridPath) => void
 }
 
-export const GridToolbar = ({ crumbs, plan, player, onNavigate }: GridToolbarProps) => {
+export const GridToolbar = ({ crumbs, plan, player, composing, onToggleCompose, onNavigate }: GridToolbarProps) => {
   const here = crumbs.at(-1)?.label ?? 'Song'
   const idle = player.state.type === 'stopped'
   const playable = playsAnything(plan)
   return (
     <div class="grid-toolbar">
       <Breadcrumbs crumbs={crumbs} onNavigate={onNavigate} />
+      <button
+        type="button"
+        class={`button ${composing ? 'button--tonal' : 'button--soft'}`}
+        aria-expanded={composing}
+        title="A random song from the library, to start from"
+        onClick={onToggleCompose}
+      >
+        {composing ? 'Close' : 'Compose'}
+      </button>
       <div class="transport">
         <TransportStatus player={player} seconds={planSeconds(plan)} />
         <button

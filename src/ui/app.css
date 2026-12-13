@@ -672,12 +672,16 @@ select.input--inline {
   gap: var(--space-2);
 }
 
-/* The tempo range, the key, and the instrument in the room that is left. */
+/* The genre and the instrument side by side; below, the tempo range and the key in the room that is left. */
 .filters__row {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: var(--space-2);
+}
+
+.filters__row--tags {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .filters__row select {
@@ -718,6 +722,23 @@ select.input--inline {
   align-items: baseline;
   gap: var(--space-2);
   min-width: 0;
+}
+
+/* The genre reads as a tag beside the name: a pill when declared, a dashed blank when unknown. */
+.input--genre {
+  flex: none;
+  align-self: center;
+  max-width: 40%;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-field);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+}
+
+.input--genre.is-unknown {
+  background-color: transparent;
 }
 
 .fragment__name {
@@ -1059,6 +1080,72 @@ select.input--inline {
 }
 
 .transport .status {
+  margin-right: var(--space-2);
+}
+
+/* --- grid: compose -------------------------------------------------------------------------- */
+
+/* Compact: two rows of small fields and a foot with the actions, on the first surface. */
+.compose {
+  display: grid;
+  gap: var(--space-3);
+  flex: none;
+  margin: var(--space-2) var(--space-5) 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-1);
+}
+
+.compose__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-4);
+}
+
+.compose__field {
+  flex: none;
+}
+
+.compose__matching {
+  align-self: center;
+  margin-left: auto;
+}
+
+.compose__percent {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-height-small);
+}
+
+.compose__percent .meta {
+  min-width: 4ch;
+  text-align: right;
+}
+
+.compose__range {
+  width: 96px;
+  margin: 0;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+}
+
+.compose__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.compose__status {
+  margin-right: auto;
+}
+
+.compose__seed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   margin-right: var(--space-2);
 }
 

@@ -6,6 +6,7 @@ import { separateStemsOf } from '../../app/generate.ts'
 import { importAudioFiles, type ImportOutcome } from '../../app/importFiles.ts'
 import { correctMetadata } from '../../app/project.ts'
 import type { Fragment, FragmentId } from '../../domain/fragment.ts'
+import { knownGenres } from '../../domain/genre.ts'
 import { searchLibrary } from '../../domain/library.ts'
 import { CreatePanel } from '../create/CreatePanel.tsx'
 import { idleRequest, type RequestState } from '../create/requestState.ts'
@@ -13,9 +14,10 @@ import { needsKeyReason, type Generator } from '../generator.ts'
 import { explainSkip } from '../messages.ts'
 import type { ProjectSession } from '../project/useOpenProject.ts'
 import type { Notice } from '../shell/notice.ts'
-import { emptyFilterForm, instrumentsIn, isFiltering, libraryFilterOf } from './filterForm.ts'
+import { emptyFilterForm, genresIn, instrumentsIn, isFiltering, libraryFilterOf } from './filterForm.ts'
 import { isDraggingFiles } from './fragmentDrag.ts'
 import { FragmentRow, type StemsAction } from './FragmentRow.tsx'
+import { GenreSuggestions } from './GenreControl.tsx'
 import { LibraryFilters } from './LibraryFilters.tsx'
 import { usePreview } from './usePreview.ts'
 
@@ -38,6 +40,7 @@ export const LibraryPanel = ({ session, generator, onNotice }: LibraryPanelProps
   const picker = useRef<HTMLInputElement>(null)
   const preview = usePreview(session.clips)
   const shown = searchLibrary({ fragments: library, filter: libraryFilterOf(filterForm) })
+  const genres = genresIn(library)
 
   const importFiles = async (files: readonly File[]) => {
     if (files.length === 0) return
@@ -126,8 +129,9 @@ export const LibraryPanel = ({ session, generator, onNotice }: LibraryPanelProps
       </div>
       {creating ? <CreatePanel session={session} generator={generator} /> : null}
       {library.length === 0 ? null : (
-        <LibraryFilters form={filterForm} instruments={instrumentsIn(library)} onChange={setFilterForm} />
+        <LibraryFilters form={filterForm} genres={genres} instruments={instrumentsIn(library)} onChange={setFilterForm} />
       )}
+      <GenreSuggestions genres={[...new Set([...genres, ...knownGenres])].sort()} />
       <ul class="fragment-list">
         {shown.map((fragment) => (
           <FragmentRow
@@ -175,7 +179,7 @@ const EmptyState = ({ total, shown, filtering }: EmptyStateProps) => {
       <div class="empty">
         <p class="empty__title">Drop loops here</p>
         <p>
-          MP3 or WAV. Tempo, bars, key and stem are read from names like{' '}
+          MP3 or WAV. Tempo, bars, key, stem and genre are read from names like{' '}
           <span class="numeric">Drill 90BPM 4Bars Sub Loop Am.wav</span>. Or generate a loop or a section.
         </p>
       </div>

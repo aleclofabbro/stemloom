@@ -2,12 +2,15 @@
 // unreadable fields filter nothing; a single BPM bound leaves the other open.
 
 import type { Fragment } from '../../domain/fragment.ts'
+import { genreValueOf } from '../../domain/genre.ts'
 import { allKeys } from '../../domain/key.ts'
 import type { BpmRange, LibraryFilter } from '../../domain/library.ts'
 import { keyOfName } from '../format.ts'
 
 export type FilterForm = {
   readonly text: string
+  /** Empty for any genre. */
+  readonly genre: string
   readonly bpmMin: string
   readonly bpmMax: string
   /** A short key name, "Am"; empty for any key. */
@@ -16,13 +19,14 @@ export type FilterForm = {
   readonly instrument: string
 }
 
-export const emptyFilterForm: FilterForm = { text: '', bpmMin: '', bpmMax: '', key: '', instrument: '' }
+export const emptyFilterForm: FilterForm = { text: '', genre: '', bpmMin: '', bpmMax: '', key: '', instrument: '' }
 
 export const libraryFilterOf = (form: FilterForm): LibraryFilter => {
   const bpmRange = bpmRangeOf(form)
   const key = keyOfName({ name: form.key, keys: allKeys })
   return {
     ...(form.text.trim() === '' ? {} : { text: form.text }),
+    ...(form.genre === '' ? {} : { genre: form.genre }),
     ...(bpmRange === undefined ? {} : { bpmRange }),
     ...(key === undefined ? {} : { key }),
     ...(form.instrument === '' ? {} : { instrument: form.instrument }),
@@ -34,6 +38,10 @@ export const isFiltering = (form: FilterForm): boolean => Object.keys(libraryFil
 /** The instruments the library holds, for the instrument picker: each once, sorted. */
 export const instrumentsIn = (fragments: readonly Fragment[]): readonly string[] =>
   [...new Set(fragments.flatMap(({ metadata }) => metadata.instrument?.toLowerCase() ?? []))].sort()
+
+/** The genres the library holds, for the genre pickers: each once, sorted. */
+export const genresIn = (fragments: readonly Fragment[]): readonly string[] =>
+  [...new Set(fragments.flatMap(({ metadata }) => genreValueOf(metadata.genre) ?? []))].sort()
 
 const bpmRangeOf = ({ bpmMin, bpmMax }: FilterForm): BpmRange | undefined => {
   const min = positiveNumber(bpmMin)

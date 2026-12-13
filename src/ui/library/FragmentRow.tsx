@@ -1,5 +1,6 @@
-// One fragment in the library: its name and origin, the strip that plays it
-// (and drags into the grid, by its id), and the metadata that can be corrected.
+// One fragment in the library: its name, genre and origin, the strip that
+// plays it (and drags into the grid, by its id), and the metadata that can be
+// corrected.
 
 import type { BrowserClips } from '../../adapters/audio/browserClips.ts'
 import type { BpmState } from '../../domain/bpm.ts'
@@ -11,6 +12,7 @@ import { formatSeconds } from '../format.ts'
 import { Waveform } from '../waveform/Waveform.tsx'
 import { BpmControl, BpmCorrections } from './BpmControl.tsx'
 import { startFragmentDrag } from './fragmentDrag.ts'
+import { GenreControl } from './GenreControl.tsx'
 import { KeyPicker } from './KeyPicker.tsx'
 import type { PreviewState } from './usePreview.ts'
 
@@ -56,6 +58,12 @@ export const FragmentRow = ({
         <span class="fragment__name" title={fragment.name}>
           {fragment.name}
         </span>
+        <GenreControl
+          genre={metadata.genre}
+          onChange={(genre) => {
+            onCorrect({ ...metadata, genre })
+          }}
+        />
         <OriginBadge origin={fragment.origin} />
       </div>
       <div class="fragment__player">
