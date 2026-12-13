@@ -10,6 +10,7 @@ import {
   type Grid,
   type GridStep,
   type Section,
+  type SectionId,
   type SectionParams,
   type Track,
   type TrackId,
@@ -34,12 +35,19 @@ type GridTableProps = {
   readonly clips: BrowserClips
   /** Fresh ids for new tracks and sections. */
   readonly ids: () => string
+  /** The tracks of the grid, with a volume being dragged in place of the recorded one. */
+  readonly tracks: readonly Track[]
   readonly mix: TrackMix
   /** The tracks heard, after mute and solo. */
   readonly audibleTrackIds: readonly TrackId[]
   readonly player: GridPlayer
+  /** The sections whose own play goes round until stopped. */
+  readonly loopedSections: ReadonlySet<SectionId>
+  readonly onToggleLoop: (sectionId: SectionId) => void
   readonly onMute: (trackId: TrackId) => void
   readonly onSolo: (trackId: TrackId) => void
+  /** A volume while it is dragged: heard, not recorded yet. */
+  readonly onVolumeDraft: (trackId: TrackId, volume: number) => void
   readonly onEdit: (edit: GridEditHere) => void
   /** Zooms into the nested section of a cell. */
   readonly onOpen: (step: GridStep) => void
@@ -54,11 +62,15 @@ export const GridTable = ({
   enclosing,
   clips,
   ids,
+  tracks,
   mix,
   audibleTrackIds,
   player,
+  loopedSections,
+  onToggleLoop,
   onMute,
   onSolo,
+  onVolumeDraft,
   onEdit,
   onOpen,
 }: GridTableProps) => {
@@ -81,6 +93,10 @@ export const GridTable = ({
             activity={activityOf({ state: player.state, section })}
             playable={playsAnything(plan.filter(({ sectionId }) => sectionId === section.id))}
             exporting={player.exporting.type === 'rendering'}
+            looping={loopedSections.has(section.id)}
+            onToggleLoop={() => {
+              onToggleLoop(section.id)
+            }}
             onParams={(params) => {
               onEdit({ type: 'set_section_params', sectionId: section.id, params })
             }}
@@ -106,7 +122,7 @@ export const GridTable = ({
         >
           + Section
         </button>
-        {grid.tracks.map((track, trackIndex) => (
+        {tracks.map((track, trackIndex) => (
           <Fragment key={track.id}>
             <TrackHeader
               track={track}
@@ -122,6 +138,12 @@ export const GridTable = ({
               }}
               onSolo={() => {
                 onSolo(track.id)
+              }}
+              onVolumeDraft={(volume) => {
+                onVolumeDraft(track.id, volume)
+              }}
+              onVolume={(volume) => {
+                onEdit({ type: 'set_track_volume', trackId: track.id, volume })
               }}
               onRemove={() => {
                 removeTrack(track)
@@ -156,15 +178,21 @@ export const GridTable = ({
           + Track
         </button>
         {player.state.type === 'playing'
-          ? player.state.timeline.map((entry) => (
-              <Playhead
-                key={entry.sectionId}
-                entry={entry}
-                column={firstSectionColumn + grid.sections.findIndex(({ id }) => id === entry.sectionId)}
-                rows={grid.tracks.length}
-                positionSeconds={player.positionSeconds}
-              />
-            ))
+          ? player.state.timeline.flatMap((entry) => {
+              // A section removed while it plays has no column: until the new rendering takes over, no line.
+              const index = grid.sections.findIndex(({ id }) => id === entry.sectionId)
+              return index < 0
+                ? []
+                : [
+                    <Playhead
+                      key={entry.sectionId}
+                      entry={entry}
+                      column={firstSectionColumn + index}
+                      rows={grid.tracks.length}
+                      positionSeconds={player.positionSeconds}
+                    />,
+                  ]
+            })
           : null}
       </div>
       <GridHint grid={grid} />

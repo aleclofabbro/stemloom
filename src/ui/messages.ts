@@ -92,6 +92,7 @@ export const explainProjectFileProblem = (problem: ProjectFileProblem): string =
 export const explainGridEditProblem = (problem: GridEditProblem): string => {
   switch (problem.type) {
     case 'invalid_section_params':
+    case 'invalid_track_volume':
       return problem.message
     case 'path_not_found':
     case 'track_not_found':

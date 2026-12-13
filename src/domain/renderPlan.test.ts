@@ -10,6 +10,7 @@ import {
   planSeconds,
   playsAnything,
   sectionsInScope,
+  soundOf,
   timelineOf,
   type CellPlan,
   type GridPlan,
@@ -263,5 +264,20 @@ describe('what is played, and when', () => {
   it('knows when there is nothing to hear', () => {
     expect(playsAnything(plan)).toBe(true)
     expect(playsAnything(sectionsInScope({ plan, scope: { type: 'section', sectionId: 'outro' } }))).toBe(false)
+  })
+})
+
+describe('soundOf', () => {
+  const grid = (name: string, bpm: number): Grid => ({
+    tracks: [{ id: 't', name: 'T' }],
+    sections: [{ id: 's', name, bars: 4, tempo: { bpm }, key: unknownKey, cells: { t: { type: 'loop', fragmentId: 'drums' } } }],
+  })
+
+  it('is the same for plans that differ in names only', () => {
+    expect(soundOf(planGrid({ grid: grid('Verse', 90), library }))).toBe(soundOf(planGrid({ grid: grid('Chorus', 90), library })))
+  })
+
+  it('differs when what is heard does', () => {
+    expect(soundOf(planGrid({ grid: grid('Verse', 90), library }))).not.toBe(soundOf(planGrid({ grid: grid('Verse', 100), library })))
   })
 })

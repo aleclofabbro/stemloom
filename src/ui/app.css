@@ -474,6 +474,42 @@ select.input--inline {
   height: 24px;
 }
 
+/* Beside a Play: loop on or off. Quiet when off, the accent when on. */
+.loop-toggle {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-subtle);
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--easing-standard),
+    color var(--duration-fast) var(--easing-standard);
+}
+
+.loop-toggle:hover {
+  background: var(--color-field-hover);
+  color: var(--color-text);
+}
+
+.loop-toggle[aria-pressed='true'] {
+  color: var(--color-accent);
+}
+
+.section-head__transport {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
 .icon-play {
   width: 0;
   height: 0;
@@ -1510,6 +1546,21 @@ select.input--inline {
 .mix-button--solo[aria-pressed='true'] {
   background: var(--color-solo);
   color: var(--color-on-accent);
+}
+
+/* The volume of a track: as small as the buttons beside it, its value in the tooltip. */
+.volume-slider {
+  flex: 1;
+  min-width: 36px;
+  max-width: 72px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+}
+
+.track-head.is-silenced .volume-slider {
+  accent-color: var(--color-wave-silenced);
 }
 
 /* --- grid: cells -------------------------------------------------------------------------------- */

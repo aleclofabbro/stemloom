@@ -114,13 +114,58 @@ describe('createGridRenderer', () => {
     const nested: GridPlan = [section({ x: loop(), y: loop() }, 'inner')]
     const cell: CellPlan = {
       type: 'loop',
-      source: { type: 'nested', sections: nested },
+      source: { type: 'nested', sections: nested, gains: {} },
       fit: fit({ periodSeconds: 4, sourceSeconds: 4, repetitions: [{ startSeconds: 0, seconds: 4 }] }),
     }
     const grid = await renderer.render([section({ a: cell })])
     // Two tracks of 0.5 sum to 1, where the inner loops sound.
     expect(valuesAt(grid.sections[0]?.tracks[0]?.audio, [0, 50, 150, 250, 350])).toEqual([1, 1, 0, 1, 0])
     expect(asked).toEqual([])
+  })
+
+  it('mixes a nested grid with the volume of its tracks', async () => {
+    const { renderer } = rendererWith()
+    const nested: GridPlan = [section({ x: loop(), y: loop() }, 'inner')]
+    const cell: CellPlan = {
+      type: 'loop',
+      source: { type: 'nested', sections: nested, gains: { x: 0.5 } },
+      fit: fit({ periodSeconds: 4, sourceSeconds: 4, repetitions: [{ startSeconds: 0, seconds: 4 }] }),
+    }
+    const grid = await renderer.render([section({ a: cell })])
+    expect(valuesAt(grid.sections[0]?.tracks[0]?.audio, [50])).toEqual([0.75])
+  })
+
+  it('eases the steps where sections meet and at the edges, so that nothing clicks', async () => {
+    // 1000 samples a second: the 4 ms seams are 4 samples wide.
+    const renderer = createGridRenderer({
+      loopAudioOf: () => Promise.resolve({ type: 'decoded', channels: [constant(0.5, 20)], audibleStartSeconds: 0 }),
+      stretch: () => Promise.reject(new Error('not asked')),
+      sampleRate: 1000,
+    })
+    const fill = loop({ sourceSeconds: 2, repetitions: [{ startSeconds: 0, seconds: 2 }] })
+    const short: SectionPlan = { ...section({ a: fill }, 'one'), seconds: 2 }
+    const grid = await renderer.render([short, { ...short, sectionId: 'two' }])
+    const first = grid.sections[0]?.tracks[0]?.audio
+    const second = grid.sections[1]?.tracks[0]?.audio
+    // Out of silence and back into it: from zero, to zero.
+    expect(valuesAt(first, [0])).toEqual([0])
+    expect(valuesAt(second, [1999])).toEqual([0])
+    // Where the same level goes on from one section into the next, nothing to ease.
+    expect(valuesAt(first, [1999])).toEqual([0.5])
+    expect(valuesAt(second, [0, 1000])).toEqual([0.5, 0.5])
+  })
+
+  it('joins the end of a looped section to its start instead of fading both to silence', async () => {
+    const renderer = createGridRenderer({
+      loopAudioOf: () => Promise.resolve({ type: 'decoded', channels: [constant(0.5, 20)], audibleStartSeconds: 0 }),
+      stretch: () => Promise.reject(new Error('not asked')),
+      sampleRate: 1000,
+    })
+    const fill = loop({ sourceSeconds: 2, repetitions: [{ startSeconds: 0, seconds: 2 }] })
+    const once = await renderer.render([{ ...section({ a: fill }), seconds: 2 }])
+    const looped = await renderer.renderLoop([{ ...section({ a: fill }), seconds: 2 }])
+    expect(valuesAt(once.sections[0]?.tracks[0]?.audio, [0, 1999])).toEqual([0, 0])
+    expect(valuesAt(looped.sections[0]?.tracks[0]?.audio, [0, 1999])).toEqual([0.5, 0.5])
   })
 
   it('forgets the fitted loops on request', async () => {
@@ -139,10 +184,10 @@ describe('mixdownOf', () => {
   it('sums the tracks that play and joins the sections', async () => {
     const { renderer } = rendererWith()
     const grid = await renderer.render([section({ a: loop(), b: loop() }, 'one'), section({ a: loop() }, 'two')])
-    const all = mixdownOf({ grid, plays: () => true })
-    const onlyB = mixdownOf({ grid, plays: (trackId) => trackId === 'b' })
+    const all = mixdownOf({ grid, gainOf: () => 1 })
+    const onlyB = mixdownOf({ grid, gainOf: (trackId) => (trackId === 'b' ? 0.5 : 0) })
     expect(all.map(({ length }) => length)).toEqual([800, 800])
     expect([all[0]?.[0], all[0]?.[400]]).toEqual([1, 0.5])
-    expect([onlyB[0]?.[0], onlyB[0]?.[400]]).toEqual([0.5, 0])
+    expect([onlyB[0]?.[0], onlyB[0]?.[400]]).toEqual([0.25, 0])
   })
 })

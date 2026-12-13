@@ -66,6 +66,15 @@ describe('applyGridEdit', () => {
     expect(grid.sections[0]?.cells).toEqual({})
   })
 
+  it('sets the volume of a track, within its limits', () => {
+    const quieter = applyGridEdit({ grid: twoByOne, edit: { type: 'set_track_volume', path: [], trackId: 'bass', volume: -6 } })
+    expect(quieter).toMatchObject({ type: 'ok', value: { tracks: [{ id: 'drums' }, { id: 'bass', volume: -6 }] } })
+    const tooLoud = applyGridEdit({ grid: twoByOne, edit: { type: 'set_track_volume', path: [], trackId: 'bass', volume: 3 } })
+    expect(tooLoud).toMatchObject({ type: 'failed', error: { type: 'invalid_track_volume' } })
+    const added = applyGridEdit({ grid: twoByOne, edit: { type: 'add_track', path: [], track: { id: 'x', name: 'X', volume: -99 } } })
+    expect(added).toMatchObject({ type: 'failed', error: { type: 'invalid_track_volume' } })
+  })
+
   it('changes the parameters of a section and removes it', () => {
     const faster = build(
       [{ type: 'set_section_params', path: [], sectionId: 'verse', params: { ...verse, tempo: { bpm: 120 } } }],

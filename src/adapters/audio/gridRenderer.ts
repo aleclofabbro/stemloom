@@ -2,7 +2,9 @@
 // whole section, on sample boundaries, so that the tracks of a section and the
 // sections of a song line up exactly. One pass of each loop is fitted once
 // (stretched and transposed, the slow part) and kept; laying it along a
-// section is a copy. The player schedules the result, the export mixes it.
+// section is a copy. Where passes and sections meet, the step in the waveform
+// is eased, so that nothing clicks. The player schedules the result, the
+// export mixes it.
 //
 // Plain sample arrays in and out: decoding and stretching come in as ports,
 // so this runs in Node for the tests.
@@ -13,7 +15,7 @@ import { semitonesOf } from '../../domain/key.ts'
 import type { CellPlan, GridPlan, LoopFit, LoopSource, SectionPlan } from '../../domain/renderPlan.ts'
 import type { Channels } from './clip.ts'
 import { createLruCache, type LruCache } from './lruCache.ts'
-import { concatChannels, mixChannels, samplesOf, stereoOf, tileLoop, type Placement } from './samples.ts'
+import { concatChannels, easeSeam, mixChannels, samplesOf, stereoOf, tileLoop, type Placement } from './samples.ts'
 
 // --- ports -----------------------------------------------------------------------------------
 
@@ -23,9 +25,17 @@ export type LoopAudio =
   | { readonly type: 'missing' }
   | { readonly type: 'undecodable'; readonly message: string }
 
+/**
+ * What a pass of a loop sits between when it plays: the same loop, before and
+ * after (it fills its bars, and repeats), or silence (it is shorter).
+ */
+export type PassSurroundings = 'repeats' | 'silence'
+
 export type StretchInput = {
-  /** From the first sound on; past their end, silence. */
+  /** One pass of the loop, from its first sound on. */
   readonly channels: Channels
+  /** Given to the stretcher around the pass, so that its edges come out as whole as its middle. */
+  readonly surroundings: PassSurroundings
   readonly sampleRate: number
   /** Seconds of input played per second of output. */
   readonly rate: number
@@ -68,7 +78,10 @@ export type RenderedGrid = {
 }
 
 export type GridRenderer = {
+  /** The sections as they are heard on their own: out of silence, and back into it. */
   readonly render: (plan: GridPlan) => Promise<RenderedGrid>
+  /** The sections as they are heard over and over: the end joined to the start. */
+  readonly renderLoop: (plan: GridPlan) => Promise<RenderedGrid>
   /** After the project is replaced: the same ids may now name other audio. */
   readonly forgetAll: () => void
 }
@@ -81,29 +94,42 @@ const fittedLoopsBudgetSeconds = 600
 export const createGridRenderer = (ports: GridRendererPorts): GridRenderer => {
   const rendering: Rendering = { ...ports, fittedLoops: createLruCache({ budget: fittedLoopsBudgetSeconds }) }
   return {
-    render: (plan) => renderGrid({ rendering, plan }),
+    render: async (plan) => withSilentEdges(await renderGrid({ rendering, plan })),
+    renderLoop: async (plan) => withJoinedEdges(await renderGrid({ rendering, plan })),
     forgetAll: rendering.fittedLoops.clear,
   }
 }
 
 export type MixdownInput = {
   readonly grid: RenderedGrid
-  /** Which tracks are heard. */
-  readonly plays: (trackId: TrackId) => boolean
+  /** How loud each track is heard: 0 for a track left out. */
+  readonly gainOf: (trackId: TrackId) => number
 }
 
 /** The sections one after the other, each with its tracks summed. */
-export const mixdownOf = ({ grid, plays }: MixdownInput): Channels =>
+export const mixdownOf = ({ grid, gainOf }: MixdownInput): Channels =>
   concatChannels({
     parts: grid.sections.map(({ tracks, length }) =>
       mixChannels({
-        tracks: tracks.flatMap(({ trackId, audio }) => (audio.type === 'audible' && plays(trackId) ? [audio.channels] : [])),
+        tracks: tracks.flatMap(({ trackId, audio }) =>
+          audio.type === 'audible' ? [{ channels: audio.channels, gain: gainOf(trackId) }] : [],
+        ),
         length,
         channelCount,
       }),
     ),
     channelCount,
   })
+
+/** Every track at full level: what the master's gain is measured on, whatever is muted. */
+export const fullMixOf = (grid: RenderedGrid): Channels => mixdownOf({ grid, gainOf: () => 1 })
+
+// The end runs into the start, as when the grid plays again right after itself.
+const withJoinedEdges = (grid: RenderedGrid): RenderedGrid => {
+  const width = samplesOf({ seconds: seamSeconds, sampleRate: grid.sampleRate })
+  easeTracksAcross({ before: grid.sections.at(-1), after: grid.sections[0], width })
+  return grid
+}
 
 // --- one level down: sections and cells ---------------------------------------------------
 
@@ -114,13 +140,25 @@ type FittedLoop = { readonly audio: TrackAudio; readonly leftOut: readonly LeftO
 
 type RenderGridInput = { readonly rendering: Rendering; readonly plan: GridPlan }
 
+// The sections joined, each into the next; the two outer edges are left for
+// whoever plays the grid: silence around a song, the same loop around a nested one.
 const renderGrid = async ({ rendering, plan }: RenderGridInput): Promise<RenderedGrid> => {
   const sections = await Promise.all(plan.map((section) => renderSection({ rendering, section })))
+  const rendered = sections.map(({ section }) => section)
+  joinSections({ sections: rendered, width: seamSamplesOf(rendering) })
   return {
     sampleRate: rendering.sampleRate,
-    sections: sections.map(({ section }) => section),
+    sections: rendered,
     leftOut: uniqueByName(sections.flatMap(({ leftOut }) => leftOut)),
   }
+}
+
+// Out of silence at the start, back into it at the end.
+const withSilentEdges = (grid: RenderedGrid): RenderedGrid => {
+  const width = samplesOf({ seconds: seamSeconds, sampleRate: grid.sampleRate })
+  easeTracksAcross({ before: undefined, after: grid.sections[0], width })
+  easeTracksAcross({ before: grid.sections.at(-1), after: undefined, width })
+  return grid
 }
 
 type RenderSectionInput = { readonly rendering: Rendering; readonly section: SectionPlan }
@@ -154,7 +192,7 @@ const renderCell = async ({ rendering, cell, length }: RenderCellInput): Promise
         loop: audio.channels,
         placements: placementsOf({ fit: cell.fit, sampleRate }),
         length,
-        fadeSamples: samplesOf({ seconds: edgeFadeSeconds, sampleRate }),
+        seamSamples: seamSamplesOf(rendering),
       }),
     },
     leftOut,
@@ -163,8 +201,11 @@ const renderCell = async ({ rendering, cell, length }: RenderCellInput): Promise
 
 const silent: TrackAudio = { type: 'silent' }
 
-// Long enough to hide the step where a pass is cut, short enough to keep the last hit.
-const edgeFadeSeconds = 0.003
+// Long enough to turn a step into a slope too low to click, short enough to stay within the beat.
+const seamSeconds = 0.004
+
+const seamSamplesOf = ({ sampleRate }: Pick<Rendering, 'sampleRate'>): number =>
+  samplesOf({ seconds: seamSeconds, sampleRate })
 
 type PlacementsInput = { readonly fit: LoopFit; readonly sampleRate: number }
 
@@ -199,9 +240,16 @@ const fitLoopAudio = async ({ rendering, source, fit }: FitInput): Promise<Fitte
   // A loop already at the tempo and key of its section is copied, not processed.
   if (isUnchanged({ rate: fit.rate, semitones })) return { audio: { type: 'audible', channels }, leftOut }
   const length = Math.min(samplesOf({ seconds: fit.periodSeconds, sampleRate }), Math.round(played / fit.rate))
-  const stretched = await rendering.stretch({ channels, sampleRate, rate: fit.rate, semitones, length })
+  const surroundings = surroundingsOf(fit)
+  const stretched = await rendering.stretch({ channels, surroundings, sampleRate, rate: fit.rate, semitones, length })
   return { audio: { type: 'audible', channels: stretched }, leftOut }
 }
+
+// A loop a few milliseconds short of its bars (an edge trimmed as silence) still fills them.
+const fillTolerance = 0.01
+
+const surroundingsOf = ({ sourceSeconds, periodSeconds, rate }: LoopFit): PassSurroundings =>
+  sourceSeconds >= periodSeconds * rate - fillTolerance ? 'repeats' : 'silence'
 
 // Rates this close to 1 differ by rounding only: over a minute, less than three samples.
 const rateTolerance = 1e-6
@@ -222,9 +270,47 @@ const sourceAudioOf = async ({ rendering, source }: SourceAudioInput): Promise<F
     }
     case 'nested': {
       const grid = await renderGrid({ rendering, plan: source.sections })
-      return { audio: { type: 'audible', channels: mixdownOf({ grid, plays: () => true }) }, leftOut: grid.leftOut }
+      const gainOf = (trackId: TrackId) => source.gains[trackId] ?? 1
+      return { audio: { type: 'audible', channels: mixdownOf({ grid, gainOf }) }, leftOut: grid.leftOut }
     }
   }
+}
+
+// --- one level further down: seams between sections ---------------------------------------
+
+type JoinSectionsInput = { readonly sections: readonly RenderedSection[]; readonly width: number }
+
+// Each track eased from one section into the next, in place.
+const joinSections = ({ sections, width }: JoinSectionsInput): void => {
+  sections.slice(1).forEach((after, index) => {
+    easeTracksAcross({ before: sections[index], after, width })
+  })
+}
+
+type EaseTracksAcrossInput = {
+  /** Undefined: silence before. */
+  readonly before: RenderedSection | undefined
+  /** Undefined: silence after. */
+  readonly after: RenderedSection | undefined
+  readonly width: number
+}
+
+const easeTracksAcross = ({ before, after, width }: EaseTracksAcrossInput): void => {
+  const trackIds = new Set([...(before?.tracks ?? []), ...(after?.tracks ?? [])].map(({ trackId }) => trackId))
+  trackIds.forEach((trackId) => {
+    const left = channelsOfTrack({ section: before, trackId })
+    const right = channelsOfTrack({ section: after, trackId })
+    for (let channel = 0; channel < channelCount; channel++) {
+      easeSeam({ before: left?.[channel], after: right?.[channel], width })
+    }
+  })
+}
+
+type ChannelsOfTrackInput = { readonly section: RenderedSection | undefined; readonly trackId: TrackId }
+
+const channelsOfTrack = ({ section, trackId }: ChannelsOfTrackInput): Channels | undefined => {
+  const audio = section?.tracks.find((track) => track.trackId === trackId)?.audio
+  return audio?.type === 'audible' ? audio.channels : undefined
 }
 
 const uniqueByName = (loops: readonly LeftOutLoop[]): readonly LeftOutLoop[] =>

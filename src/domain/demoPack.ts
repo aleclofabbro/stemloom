@@ -261,12 +261,12 @@ const lofiLoops: readonly DemoLoop[] = [
 
 const house = { genre: 'house', bpm: 124, key: { tonic: 5, mode: 'minor' }, swing: 0 } as const
 
-// Fm7, Fm7, D♭maj7, E♭: a bar each.
+// Fm7, Fm7, D♭maj7, E♭7: a bar each, all in F minor.
 const houseChords = [
   [53, 56, 60, 63],
   [53, 56, 60, 63],
   [49, 53, 56, 60],
-  [51, 55, 58, 62],
+  [51, 55, 58, 61],
 ] as const
 
 const houseChordAt = (bar: number): readonly number[] => houseChords[bar % houseChords.length] ?? houseChords[0]
@@ -298,7 +298,8 @@ const houseLoops: readonly DemoLoop[] = [
       notes: inBars({
         bars: 4,
         bar: (bar) => {
-          const root = (houseChordAt(bar)[0] ?? 53) - 24
+          // An octave below the chord: low, and still heard on small speakers once transposed down.
+          const root = (houseChordAt(bar)[0] ?? 53) - 12
           return [
             [2, 2, root],
             [6, 2, root],

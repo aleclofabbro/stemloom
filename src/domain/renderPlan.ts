@@ -9,6 +9,7 @@ import { loopBpmInSection, type BpmState, type LoopBarCount } from './bpm.ts'
 import type { AudioId, Fragment, FragmentId } from './fragment.ts'
 import { cellAt, sectionSeconds, type Cell, type Grid, type Section, type SectionId, type SectionParams, type TrackId } from './grid.ts'
 import { shareNotes, transpositionFor, unknownKey, type KeyState, type Transposition } from './key.ts'
+import { volumeGainsOf, type TrackGains } from './mix.ts'
 
 // --- the plan ---------------------------------------------------------------------------------
 
@@ -36,8 +37,8 @@ export type LoopFit = {
 
 export type LoopSource =
   | { readonly type: 'fragment'; readonly fragmentId: FragmentId; readonly audioId: AudioId; readonly name: string }
-  /** A nested grid, played through once: its sections in order, every track. */
-  | { readonly type: 'nested'; readonly sections: GridPlan }
+  /** A nested grid, played through once: its sections in order, every track at its volume. */
+  | { readonly type: 'nested'; readonly sections: GridPlan; readonly gains: TrackGains }
 
 export type UnplayableReason =
   | { readonly type: 'fragment_missing'; readonly fragmentId: FragmentId }
@@ -96,6 +97,14 @@ export const timelineOf = (plan: GridPlan): readonly TimelineEntry[] =>
     const startSeconds = previous === undefined ? 0 : previous.startSeconds + previous.seconds
     return [...timeline, { sectionId, startSeconds, seconds }]
   }, [])
+
+/**
+ * What the plan sounds like, as text to compare: two plans that give it the
+ * same play the same. Names are left out: renaming a section or a loop
+ * changes nothing that is heard.
+ */
+export const soundOf = (plan: GridPlan): string =>
+  JSON.stringify(plan, (key, value: unknown) => (key === 'name' ? undefined : value))
 
 export const planSeconds = (plan: GridPlan): number => plan.reduce((total, { seconds }) => total + seconds, 0)
 
@@ -206,7 +215,7 @@ const planNestedLoop = ({ grid, section, library }: PlanNestedLoopInput): CellPl
   const bars = sections.reduce((total, each) => total + each.bars, 0)
   return {
     type: 'loop',
-    source: { type: 'nested', sections },
+    source: { type: 'nested', sections, gains: volumeGainsOf(grid.tracks) },
     fit: fitLoop({
       loop: { tempo: { type: 'declared', bpm: tempoOfBars({ bars, seconds }).bpm }, key: sharedKeyOf(grid.sections), seconds },
       section,

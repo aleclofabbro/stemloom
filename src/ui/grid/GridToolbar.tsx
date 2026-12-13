@@ -31,7 +31,8 @@ export const GridToolbar = ({
   playRef,
 }: GridToolbarProps) => {
   const here = crumbs.at(-1)?.label ?? 'Song'
-  const idle = player.state.type === 'stopped'
+  // Stop only for the song itself: a section playing on its own keeps its Stop in its header.
+  const idle = player.state.type === 'stopped' || player.state.scope.type !== 'song'
   const playable = playsAnything(plan)
   return (
     <div class="grid-toolbar">

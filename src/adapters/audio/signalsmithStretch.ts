@@ -10,8 +10,8 @@ import SignalsmithStretch from 'signalsmith-stretch'
 import workletUrl from 'signalsmith-stretch?url'
 import { channelsOf } from './browserClips.ts'
 import { limitConcurrency } from './concurrency.ts'
-import type { Stretch, StretchInput } from './gridRenderer.ts'
-import { samplesOf } from './samples.ts'
+import type { PassSurroundings, Stretch, StretchInput } from './gridRenderer.ts'
+import { circularExcerpt, samplesOf } from './samples.ts'
 
 SignalsmithStretch.moduleUrl = workletUrl
 
@@ -19,20 +19,49 @@ SignalsmithStretch.moduleUrl = workletUrl
 // out right: the render starts this early, and the run-up is thrown away.
 const runUpSeconds = 0.25
 
-const stretchOnce = async ({ channels, sampleRate, rate, semitones, length }: StretchInput) => {
+// Then it is given some of what surrounds the pass, before and after it: its
+// edges are processed like its middle, not faded in from silence. Thrown away too.
+const surroundSeconds = 0.15
+
+const stretchOnce = async ({ channels, surroundings, sampleRate, rate, semitones, length }: StretchInput) => {
+  // Output samples before the pass, and the input they take.
+  const before = samplesOf({ seconds: surroundSeconds, sampleRate })
+  const inputBefore = before * rate
+  const padding = Math.ceil(inputBefore)
+  const inputAfter = Math.ceil((surroundSeconds + runUpSeconds) * sampleRate * rate)
+  const input = channels.map((pass) =>
+    surroundedPass({ pass, surroundings, before: padding, after: inputAfter }),
+  )
   const runUp = samplesOf({ seconds: runUpSeconds, sampleRate })
-  const context = new OfflineAudioContext(channels.length, runUp + length, sampleRate)
+  const context = new OfflineAudioContext(channels.length, runUp + before + length, sampleRate)
   const node = await SignalsmithStretch(context, {
     numberOfInputs: 0,
     numberOfOutputs: 1,
     outputChannelCount: [channels.length],
   })
-  await node.addBuffers(channels)
-  // The input's first sample comes out exactly at the end of the run-up.
-  await node.schedule({ active: true, input: 0, output: runUpSeconds, rate, semitones })
+  await node.addBuffers(input)
+  // Read from a little into the padding, so that the pass's first sample comes out exactly `before` samples after the run-up.
+  await node.schedule({ active: true, input: (padding - inputBefore) / sampleRate, output: runUp / sampleRate, rate, semitones })
   node.connect(context.destination)
   const rendered = await context.startRendering()
-  return channelsOf(rendered).map((samples) => samples.subarray(runUp))
+  return channelsOf(rendered).map((samples) => samples.subarray(runUp + before))
+}
+
+type SurroundedPassInput = {
+  readonly pass: Float32Array
+  readonly surroundings: PassSurroundings
+  readonly before: number
+  readonly after: number
+}
+
+// The pass with what plays around it: the loop's own end and start when it repeats, else silence.
+const surroundedPass = ({ pass, surroundings, before, after }: SurroundedPassInput): Float32Array => {
+  const surrounded = new Float32Array(before + pass.length + after)
+  surrounded.set(pass, before)
+  if (surroundings === 'silence' || pass.length === 0) return surrounded
+  surrounded.set(circularExcerpt({ samples: pass, start: -before, length: before }), 0)
+  surrounded.set(circularExcerpt({ samples: pass, start: pass.length, length: after }), before + pass.length)
+  return surrounded
 }
 
 // Each stretch has its own offline context, with its own thread and

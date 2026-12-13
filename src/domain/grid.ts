@@ -20,6 +20,8 @@ export type Track = {
    * ends up in the grid. Tracks made before threads were kept have none.
    */
   readonly thread?: number | undefined
+  /** How loud the track plays, in decibels from full level (0) down; none is full level. */
+  readonly volume?: number | undefined
 }
 
 export type Cell =
@@ -147,6 +149,7 @@ export type GridEdit =
       readonly sectionId: SectionId
       readonly params: SectionParams
     }
+  | { readonly type: 'set_track_volume'; readonly path: GridPath; readonly trackId: TrackId; readonly volume: number }
 
 export type GridEditProblem =
   | { readonly type: 'path_not_found' }
@@ -154,6 +157,7 @@ export type GridEditProblem =
   | { readonly type: 'section_not_found'; readonly sectionId: SectionId }
   | { readonly type: 'duplicate_id'; readonly id: string }
   | { readonly type: 'invalid_section_params'; readonly message: string }
+  | { readonly type: 'invalid_track_volume'; readonly message: string }
 
 export type GridEditResult = Result<Grid, GridEditProblem>
 
@@ -178,15 +182,18 @@ const editOf = ({ grid, edit }: ApplyGridEditInput): GridEditResult => {
       return setCell({ grid, sectionId: edit.sectionId, trackId: edit.trackId, content: edit.content })
     case 'set_section_params':
       return setSectionParams({ grid, sectionId: edit.sectionId, params: edit.params })
+    case 'set_track_volume':
+      return setTrackVolume({ grid, trackId: edit.trackId, volume: edit.volume })
   }
 }
 
 // --- the edits, one level down ----------------------------------------------------------------
 
-const addTrack = ({ grid, track }: { readonly grid: Grid; readonly track: Track }): GridEditResult =>
-  hasTrack({ grid, trackId: track.id })
-    ? failed({ type: 'duplicate_id', id: track.id })
-    : ok({ ...grid, tracks: [...grid.tracks, track] })
+const addTrack = ({ grid, track }: { readonly grid: Grid; readonly track: Track }): GridEditResult => {
+  if (hasTrack({ grid, trackId: track.id })) return failed({ type: 'duplicate_id', id: track.id })
+  const checked = checkVolume(track.volume ?? fullVolume)
+  return checked.type === 'failed' ? checked : ok({ ...grid, tracks: [...grid.tracks, track] })
+}
 
 type RenameTrackInput = { readonly grid: Grid; readonly trackId: TrackId; readonly name: string }
 
@@ -194,6 +201,15 @@ const renameTrack = ({ grid, trackId, name }: RenameTrackInput): GridEditResult 
   hasTrack({ grid, trackId })
     ? ok({ ...grid, tracks: grid.tracks.map((track) => (track.id === trackId ? { ...track, name } : track)) })
     : failed({ type: 'track_not_found', trackId })
+
+type SetTrackVolumeInput = { readonly grid: Grid; readonly trackId: TrackId; readonly volume: number }
+
+const setTrackVolume = ({ grid, trackId, volume }: SetTrackVolumeInput): GridEditResult => {
+  if (!hasTrack({ grid, trackId })) return failed({ type: 'track_not_found', trackId })
+  const checked = checkVolume(volume)
+  if (checked.type === 'failed') return checked
+  return ok({ ...grid, tracks: grid.tracks.map((track) => (track.id === trackId ? { ...track, volume } : track)) })
+}
 
 const removeTrack = ({ grid, trackId }: { readonly grid: Grid; readonly trackId: TrackId }): GridEditResult => {
   if (!hasTrack({ grid, trackId })) return failed({ type: 'track_not_found', trackId })
@@ -246,6 +262,19 @@ const setSectionParams = ({ grid, sectionId, params }: SetSectionParamsInput): G
 
 const cellOf = (content: CellContent): Cell =>
   content.type === 'section' ? { type: 'section', grid: emptyGrid } : content
+
+/** In decibels: full level at most, so that the master's headroom holds; muting is the way to silence. */
+export const volumeLimits = { min: -36, max: 0 } as const
+
+/** The volume of a track that has none. */
+export const fullVolume = 0
+
+const checkVolume = (volume: number): Result<number, GridEditProblem> => {
+  const { min, max } = volumeLimits
+  return volume >= min && volume <= max
+    ? ok(volume)
+    : failed({ type: 'invalid_track_volume', message: `Volume goes from ${String(min)} to ${String(max)} dB.` })
+}
 
 export const sectionLimits = { bars: { min: 1, max: 256 }, bpm: { min: 20, max: 400 } } as const
 

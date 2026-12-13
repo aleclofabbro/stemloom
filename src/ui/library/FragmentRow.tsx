@@ -14,6 +14,7 @@ import { BpmControl, BpmCorrections } from './BpmControl.tsx'
 import { startFragmentDrag } from './fragmentDrag.ts'
 import { GenreControl } from './GenreControl.tsx'
 import { KeyPicker } from './KeyPicker.tsx'
+import { LoopToggle } from '../shell/LoopToggle.tsx'
 import type { PreviewState } from './usePreview.ts'
 
 /** Whether this fragment can be split now, and why not. */
@@ -27,6 +28,9 @@ type FragmentRowProps = {
   readonly clips: BrowserClips
   readonly preview: PreviewState
   readonly onTogglePreview: () => void
+  /** Whether its preview goes round until stopped. */
+  readonly looping: boolean
+  readonly onToggleLoop: () => void
   readonly onCorrect: (metadata: FragmentMetadata) => void
   readonly stems: StemsAction
   readonly stemsRequest: RequestState
@@ -37,6 +41,8 @@ export const FragmentRow = ({
   clips,
   preview,
   onTogglePreview,
+  looping,
+  onToggleLoop,
   onCorrect,
   stems,
   stemsRequest,
@@ -75,6 +81,7 @@ export const FragmentRow = ({
         >
           <span class={previewHere === 'stopped' ? 'icon-play' : 'icon-stop'} aria-hidden="true" />
         </button>
+        <LoopToggle looping={looping} name={fragment.name} onToggle={onToggleLoop} />
         <Waveform audioId={fragment.audio.id} clips={clips} playing={previewHere === 'playing'} />
       </div>
       <div class="fragment__foot">

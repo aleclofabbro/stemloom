@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { audibleTrackIds, openMix, toggleMute, toggleSolo } from './mix.ts'
+import { audibleTrackIds, openMix, toggleMute, toggleSolo, trackGainsOf, volumeGainsOf } from './mix.ts'
 
 const trackIds = ['drums', 'bass', 'keys']
 
@@ -26,5 +26,24 @@ describe('audibleTrackIds', () => {
     const muted = toggleMute({ mix: openMix, trackId: 'bass' })
     expect(toggleMute({ mix: muted, trackId: 'bass' })).toEqual(openMix)
     expect(toggleSolo({ mix: toggleSolo({ mix: openMix, trackId: 'bass' }), trackId: 'bass' })).toEqual(openMix)
+  })
+})
+
+describe('trackGainsOf', () => {
+  const tracks = [
+    { id: 'drums', name: 'Drums' },
+    { id: 'bass', name: 'Bass', volume: -6 },
+    { id: 'keys', name: 'Keys', volume: -20 },
+  ]
+
+  it('gives each track heard the gain of its volume, and 0 to the others', () => {
+    const gains = trackGainsOf({ tracks, mix: toggleMute({ mix: openMix, trackId: 'keys' }) })
+    expect(gains['drums']).toBe(1)
+    expect(gains['bass']).toBeCloseTo(0.501, 3)
+    expect(gains['keys']).toBe(0)
+  })
+
+  it('gives the volumes alone, for a nested grid', () => {
+    expect(volumeGainsOf(tracks)['keys']).toBeCloseTo(0.1, 6)
   })
 })

@@ -49,7 +49,10 @@ const sectionParams = object({ name: string, bars: number, tempo, key: keyState 
 const path = array(object({ sectionId: string, trackId: string }))
 
 const gridEdit = tagged({
-  add_track: object({ path, track: object({ id: string, name: string, thread: optional(number) }) }),
+  add_track: object({
+    path,
+    track: object({ id: string, name: string, thread: optional(number), volume: optional(number) }),
+  }),
   rename_track: object({ path, trackId: string, name: string }),
   remove_track: object({ path, trackId: string }),
   add_section: object({ path, sectionId: string, params: sectionParams }),
@@ -61,6 +64,7 @@ const gridEdit = tagged({
     content: tagged({ empty: object({}), loop: object({ fragmentId: string }), section: object({}) }),
   }),
   set_section_params: object({ path, sectionId: string, params: sectionParams }),
+  set_track_volume: object({ path, trackId: string, volume: number }),
 })
 
 export const decodeFact: Decoder<Fact> = tagged({

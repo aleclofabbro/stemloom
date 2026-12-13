@@ -6,8 +6,16 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { editGrid } from '../../app/editGrid.ts'
 import { lacksDemoLoops } from '../../app/demoPack.ts'
-import { breadcrumbsOf, enclosingSectionAt, gridAt, isEmptyGrid, type GridPath } from '../../domain/grid.ts'
-import { audibleTrackIds, openMix, toggleMute, toggleSolo } from '../../domain/mix.ts'
+import {
+  breadcrumbsOf,
+  enclosingSectionAt,
+  gridAt,
+  isEmptyGrid,
+  type GridPath,
+  type SectionId,
+  type TrackId,
+} from '../../domain/grid.ts'
+import { audibleTrackIds, openMix, toggleMute, toggleSolo, trackGainsOf } from '../../domain/mix.ts'
 import { planGrid } from '../../domain/renderPlan.ts'
 import { ComposePanel } from '../compose/ComposePanel.tsx'
 import { useComposer } from '../compose/useComposer.ts'
@@ -25,6 +33,8 @@ type GridAreaProps = { readonly session: ProjectSession; readonly onNotice: (not
 
 const songPath: GridPath = []
 
+const sectionsLoopByDefault = true
+
 export const GridArea = ({ session, onNotice }: GridAreaProps) => {
   const { song, library } = session.project
   const [askedPath, setAskedPath] = useState(songPath)
@@ -35,14 +45,31 @@ export const GridArea = ({ session, onNotice }: GridAreaProps) => {
   const grid = nested ?? song
   const plan = useMemo(() => planGrid({ grid, library }), [grid, library])
   const [mix, setMix] = useState(openMix)
+  // A volume being dragged: heard at once, recorded when it is let go.
+  const [draftVolumes, setDraftVolumes] = useState<Readonly<Record<TrackId, number>>>({})
+  const tracks = useMemo(
+    () => grid.tracks.map((track) => ({ ...track, volume: draftVolumes[track.id] ?? track.volume })),
+    [grid, draftVolumes],
+  )
   const audible = useMemo(() => audibleTrackIds({ trackIds: grid.tracks.map(({ id }) => id), mix }), [grid, mix])
-  const player = useGridPlayer({ renderer: session.renderer, plan, audibleTrackIds: audible, onNotice })
+  const trackGains = useMemo(() => trackGainsOf({ tracks, mix }), [tracks, mix])
+  // A section played on its own loops unless told not to: this is an app of loops.
+  const [loopChoices, setLoopChoices] = useState<Readonly<Record<SectionId, boolean>>>({})
+  const loopedSections = useMemo(
+    () => new Set(grid.sections.filter(({ id }) => loopChoices[id] ?? sectionsLoopByDefault).map(({ id }) => id)),
+    [grid, loopChoices],
+  )
+  const player = useGridPlayer({ renderer: session.renderer, plan, trackGains, loopedSections, onNotice })
   const crumbs = breadcrumbsOf({ grid: song, path })
 
   const edit = async (here: GridEditHere) => {
     const result = await editGrid({ ports: session.ports, song, edit: { ...here, path } })
     if (result.type === 'ok') session.record([result.value])
     else onNotice({ type: 'error', text: explainGridEditProblem(result.error) })
+    if (here.type === 'set_track_volume') {
+      const { trackId } = here
+      setDraftVolumes((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== trackId)))
+    }
   }
   const open = (next: GridPath) => {
     player.stop()
@@ -96,14 +123,22 @@ export const GridArea = ({ session, onNotice }: GridAreaProps) => {
           enclosing={enclosingSectionAt({ grid: song, path })}
           clips={session.clips}
           ids={session.ports.newId}
+          tracks={tracks}
           mix={mix}
           audibleTrackIds={audible}
           player={player}
+          loopedSections={loopedSections}
+          onToggleLoop={(sectionId) => {
+            setLoopChoices((current) => ({ ...current, [sectionId]: !loopedSections.has(sectionId) }))
+          }}
           onMute={(trackId) => {
             setMix((current) => toggleMute({ mix: current, trackId }))
           }}
           onSolo={(trackId) => {
             setMix((current) => toggleSolo({ mix: current, trackId }))
+          }}
+          onVolumeDraft={(trackId, volume) => {
+            setDraftVolumes((current) => ({ ...current, [trackId]: volume }))
           }}
           onEdit={(here) => {
             void edit(here)

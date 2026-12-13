@@ -36,6 +36,7 @@ export const sampleFacts: readonly Fact[] = [
     },
   },
   { type: 'grid_edited', at, edit: { type: 'rename_track', path: [], trackId: 't', name: 'Low end' } },
+  { type: 'grid_edited', at, edit: { type: 'set_track_volume', path: [], trackId: 't', volume: -6 } },
 ]
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)

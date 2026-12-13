@@ -1,6 +1,6 @@
-// The head of a row: the track's name, mute and solo, remove.
+// The head of a row: the track's name, mute and solo, its volume, remove.
 
-import type { Track } from '../../domain/grid.ts'
+import { fullVolume, volumeLimits, type Track } from '../../domain/grid.ts'
 import { CommitText } from './commitInputs.tsx'
 
 type TrackHeaderProps = {
@@ -14,6 +14,10 @@ type TrackHeaderProps = {
   readonly onRename: (name: string) => void
   readonly onMute: () => void
   readonly onSolo: () => void
+  /** While the volume is dragged. */
+  readonly onVolumeDraft: (volume: number) => void
+  /** When it is let go. */
+  readonly onVolume: (volume: number) => void
   readonly onRemove: () => void
 }
 
@@ -26,6 +30,8 @@ export const TrackHeader = ({
   onRename,
   onMute,
   onSolo,
+  onVolumeDraft,
+  onVolume,
   onRemove,
 }: TrackHeaderProps) => (
   <div class={`track-head ${thread}${silenced ? ' is-silenced' : ''}`}>
@@ -51,6 +57,7 @@ export const TrackHeader = ({
       >
         S
       </button>
+      <VolumeSlider name={track.name} volume={track.volume ?? fullVolume} onDraft={onVolumeDraft} onCommit={onVolume} />
       <button
         type="button"
         class="button button--icon track-head__remove"
@@ -63,3 +70,32 @@ export const TrackHeader = ({
     </div>
   </div>
 )
+
+type VolumeSliderProps = {
+  readonly name: string
+  readonly volume: number
+  readonly onDraft: (volume: number) => void
+  readonly onCommit: (volume: number) => void
+}
+
+const VolumeSlider = ({ name, volume, onDraft, onCommit }: VolumeSliderProps) => (
+  <input
+    class="volume-slider"
+    type="range"
+    min={volumeLimits.min}
+    max={volumeLimits.max}
+    step="1"
+    value={volume}
+    aria-label={`Volume of ${name}`}
+    aria-valuetext={decibelsText(volume)}
+    title={`Volume ${decibelsText(volume)}`}
+    onInput={(event) => {
+      onDraft(Number(event.currentTarget.value))
+    }}
+    onChange={(event) => {
+      onCommit(Number(event.currentTarget.value))
+    }}
+  />
+)
+
+const decibelsText = (volume: number): string => (volume === 0 ? '0 dB' : `${String(volume).replace('-', '−')} dB`)

@@ -38,7 +38,7 @@ export const LibraryPanel = ({ session, generator, onNotice }: LibraryPanelProps
   const [importing, setImporting] = useState(false)
   const [stems, setStems] = useState<StemsRequest>({ fragmentId: undefined, state: idleRequest })
   const picker = useRef<HTMLInputElement>(null)
-  const preview = usePreview(session.clips)
+  const preview = usePreview({ clips: session.clips, library })
   const shown = searchLibrary({ fragments: library, filter: libraryFilterOf(filterForm) })
   const genres = genresIn(library)
 
@@ -141,6 +141,10 @@ export const LibraryPanel = ({ session, generator, onNotice }: LibraryPanelProps
             preview={preview.state}
             onTogglePreview={() => {
               preview.toggle(fragment)
+            }}
+            looping={preview.looped.has(fragment.id)}
+            onToggleLoop={() => {
+              preview.toggleLoop(fragment.id)
             }}
             onCorrect={(metadata) => {
               void correctMetadata({ ports: session.ports, fragmentId: fragment.id, metadata }).then((fact) => {

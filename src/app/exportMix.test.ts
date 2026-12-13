@@ -41,22 +41,32 @@ const plan: GridPlan = [
 
 const firstSample = (wav: Uint8Array): number => new DataView(wav.buffer).getInt16(44, true)
 
+const headroom = 10 ** (-6 / 20)
+
 describe('exportMix', () => {
-  it('writes the audible tracks as a stereo WAV as long as the sections', async () => {
-    const { wav, leftOut } = await exportMix({ renderer, plan, audibleTrackIds: ['one'] })
+  it('writes the tracks heard as a stereo WAV as long as the sections, at the master level', async () => {
+    const { wav, leftOut } = await exportMix({ renderer, plan, trackGains: { one: 1, two: 0 } })
     expect(wavDurationSeconds(wav)).toBe(2)
     expect(new DataView(wav.buffer).getUint16(22, true)).toBe(2)
-    expect(firstSample(wav)).toBe(Math.round(0.75 * 0x7fff))
+    expect(firstSample(wav)).toBe(Math.round(0.75 * headroom * 0x7fff))
     expect(leftOut).toEqual([])
   })
 
-  it('turns a mix over full scale down instead of clipping it', async () => {
-    const { wav } = await exportMix({ renderer, plan, audibleTrackIds: ['one', 'two'] })
-    expect(firstSample(wav)).toBe(0x7fff)
+  it('exports a track played alone as loud as it is heard: the master is measured on every track', async () => {
+    const alone = await exportMix({ renderer, plan, trackGains: { one: 1, two: 0 } })
+    const both = await exportMix({ renderer, plan, trackGains: { one: 1, two: 1 } })
+    // Both tracks sum to 1.5: still under the ceiling at the headroom, so the same gain for both files.
+    expect(firstSample(both.wav)).toBe(Math.round(1.5 * headroom * 0x7fff))
+    expect(firstSample(alone.wav) * 2).toBeCloseTo(firstSample(both.wav), -1)
+  })
+
+  it('plays each track at its volume', async () => {
+    const { wav } = await exportMix({ renderer, plan, trackGains: { one: 0.5, two: 0 } })
+    expect(firstSample(wav)).toBe(Math.round(0.375 * headroom * 0x7fff))
   })
 
   it('writes silence when every track is muted', async () => {
-    const { wav } = await exportMix({ renderer, plan, audibleTrackIds: [] })
+    const { wav } = await exportMix({ renderer, plan, trackGains: {} })
     expect(wavDurationSeconds(wav)).toBe(2)
     expect(firstSample(wav)).toBe(0)
   })

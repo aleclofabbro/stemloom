@@ -1,8 +1,9 @@
 // The demo loops as sound: every hit and note of a score becomes samples, laid
 // on the loop where the score says. Small on purpose (sine waves, a little
 // frequency modulation, noise from a seed), and the same samples every time.
-// What rings past the end of the loop wraps to its start, so it repeats
-// without a gap.
+// A long note lets go in time to fall silent by the end of the loop, so that
+// the first pass starts clean; what a drum or a short note rings past the end
+// wraps to the start, so it repeats without a gap.
 
 import { stepsPerBar, type DemoDrum, type DemoLoop, type DemoSound, type DemoTimbre } from '../../domain/demoPack.ts'
 import type { AudioData } from '../../domain/generation.ts'
@@ -10,8 +11,12 @@ import { seededRandom } from '../../domain/random.ts'
 import { peakOf } from './samples.ts'
 import { encodeWav } from './wav.ts'
 
-/** Enough for a soft hi-hat, and half the bytes of CD quality. */
-export const demoSampleRate = 24_000
+/**
+ * The rate the grid plays at: a loop made at another rate would be resampled
+ * on decoding, and the resampler bends its edges, so that its end no longer
+ * meets its start.
+ */
+export const demoSampleRate = 44_100
 
 export const synthesizeDemoLoop = (loop: DemoLoop): AudioData => ({
   format: 'wav',
@@ -20,7 +25,7 @@ export const synthesizeDemoLoop = (loop: DemoLoop): AudioData => ({
 
 /** One pass of the loop, mono, at its declared tempo and loudness. */
 export const demoLoopSamples = (loop: DemoLoop): Float32Array => {
-  const mix = new Float32Array(Math.round(loop.bars * stepsPerBar * stepSecondsOf(loop) * demoSampleRate))
+  const mix = new Float32Array(Math.round(loopSecondsOf(loop) * demoSampleRate))
   loop.sounds.forEach((sound, index) => {
     addWrapped({ mix, start: startSampleOf({ loop, sound }), samples: samplesOfSound({ loop, sound, seed: index + 1 }) })
   })
@@ -43,9 +48,26 @@ const samplesOfSound = ({ loop, sound, seed }: SoundInput & { readonly seed: num
   const voice =
     sound.type === 'drum'
       ? drumVoices[sound.drum]
-      : toneVoice({ timbre: sound.timbre, hertz: hertzOf(sound.midi), heldSeconds: sound.steps * stepSecondsOf(loop) })
+      : toneVoice({ timbre: sound.timbre, hertz: hertzOf(sound.midi), heldSeconds: heldSecondsOf({ loop, sound }) })
   return renderVoice({ voice, level: sound.level, seed })
 }
+
+type ToneInput = { readonly loop: DemoLoop; readonly sound: Extract<DemoSound, { readonly type: 'tone' }> }
+
+// As written; a note with a long release is let go early enough for it to
+// end with the loop. A short release may wrap, like a drum: an offbeat bass
+// line needs that little to sound from the first sample.
+const heldSecondsOf = ({ loop, sound }: ToneInput): number => {
+  const held = sound.steps * stepSecondsOf(loop)
+  const { release } = timbres[sound.timbre]
+  if (release <= wrappingRelease) return held
+  const left = loopSecondsOf(loop) - startSampleOf({ loop, sound }) / demoSampleRate
+  return Math.max(0, Math.min(held, left - release))
+}
+
+const wrappingRelease = 0.1
+
+const loopSecondsOf = (loop: DemoLoop): number => loop.bars * stepsPerBar * stepSecondsOf(loop)
 
 const hertzOf = (midi: number): number => 440 * 2 ** ((midi - 69) / 12)
 

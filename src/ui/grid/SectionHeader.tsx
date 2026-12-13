@@ -4,6 +4,7 @@
 
 import { sectionLimits, type Section, type SectionParams } from '../../domain/grid.ts'
 import { KeyPicker } from '../library/KeyPicker.tsx'
+import { LoopToggle } from '../shell/LoopToggle.tsx'
 import { CommitNumber, CommitText } from './commitInputs.tsx'
 
 /** Whether this section is being played on its own. */
@@ -16,6 +17,9 @@ type SectionHeaderProps = {
   readonly playable: boolean
   /** An export is under way: one at a time. */
   readonly exporting: boolean
+  /** Whether its own play goes round until stopped. */
+  readonly looping: boolean
+  readonly onToggleLoop: () => void
   readonly onParams: (params: SectionParams) => void
   readonly onRemove: () => void
   readonly onPlay: () => void
@@ -28,6 +32,8 @@ export const SectionHeader = ({
   activity,
   playable,
   exporting,
+  looping,
+  onToggleLoop,
   onParams,
   onRemove,
   onPlay,
@@ -39,15 +45,18 @@ export const SectionHeader = ({
   const idle = activity === 'idle'
   return (
     <div class={`section-head${idle ? '' : ' is-active'}`}>
-      <button
-        type="button"
-        class={`play-button play-button--small${idle ? '' : ' is-playing'}`}
-        aria-label={idle ? `Play ${name}` : `Stop ${name}`}
-        disabled={idle && !playable}
-        onClick={idle ? onPlay : onStop}
-      >
-        <span class={iconFor(activity)} aria-hidden="true" />
-      </button>
+      <span class="section-head__transport">
+        <button
+          type="button"
+          class={`play-button play-button--small${idle ? '' : ' is-playing'}`}
+          aria-label={idle ? `Play ${name}` : `Stop ${name}`}
+          disabled={idle && !playable}
+          onClick={idle ? onPlay : onStop}
+        >
+          <span class={iconFor(activity)} aria-hidden="true" />
+        </button>
+        <LoopToggle looping={looping} name={name} onToggle={onToggleLoop} />
+      </span>
       <CommitText
         class="input input--inline input--name"
         label="Section name"
