@@ -2,7 +2,7 @@
 
 **A song as a grid of loops, tracks × sections, in the browser: compose it from a library, generate what is missing with ElevenLabs, and have ElevenMusic play the whole thing again.**
 
-**[Try the demo](https://aleclofabbro.github.io/stemloom/)** · [User guide](docs/guide.md) · no install, no account; a key only for generation
+**[Try the demo](https://aleclofabbro.github.io/stemloom/)** · [Watch the video (1:50)](https://youtu.be/Op7f7E9ur6g) · [User guide](docs/guide.md) · no install, no account; a key only for generation
 
 ![The grid while it plays: four tracks, four sections, a library beside it](docs/images/grid.png)
 
