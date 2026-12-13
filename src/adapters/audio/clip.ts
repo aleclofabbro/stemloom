@@ -1,5 +1,5 @@
 // What the library reads from a decoded clip, on plain sample arrays: its
-// audible length and the outline of its waveform. No Web Audio here, so it is
+// audible span and the outline of its waveform. No Web Audio here, so it is
 // tested in Node; the browser decoder hands over the channels.
 
 import { audibleRange, audibleSeconds, type AudibleRange } from '../../domain/silence.ts'
@@ -9,11 +9,18 @@ export type Channels = readonly Float32Array[]
 // -60 dB: below this, an MP3's padding at the edges counts as silence.
 const silenceThreshold = 0.001
 
-export type ClipLengthInput = { readonly channels: Channels; readonly sampleRate: number }
+export type AudibleSpanInput = { readonly channels: Channels; readonly sampleRate: number }
 
-/** Seconds from the first to the last sound on any channel. */
-export const audibleSecondsOf = ({ channels, sampleRate }: ClipLengthInput): number =>
-  audibleSeconds({ range: unionOf(channels.map((samples) => audibleRange({ samples, threshold: silenceThreshold }))), sampleRate })
+/** Where the sound is in a clip: from the first to the last sound on any channel. */
+export type AudibleSpan = { readonly startSeconds: number; readonly seconds: number }
+
+export const audibleSpanOf = ({ channels, sampleRate }: AudibleSpanInput): AudibleSpan => {
+  const range = unionOf(channels.map((samples) => audibleRange({ samples, threshold: silenceThreshold })))
+  return {
+    startSeconds: range.type === 'silent' ? 0 : range.start / sampleRate,
+    seconds: audibleSeconds({ range, sampleRate }),
+  }
+}
 
 const unionOf = (ranges: readonly AudibleRange[]): AudibleRange =>
   ranges.reduce<AudibleRange>((union, range) => {

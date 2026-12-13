@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { audibleSecondsOf, waveformPeaks } from './clip.ts'
+import { audibleSpanOf, waveformPeaks } from './clip.ts'
 
 const samples = (...values: number[]) => Float32Array.from(values)
 
-describe('audibleSecondsOf', () => {
+describe('audibleSpanOf', () => {
   it('trims the silence at the edges, across channels', () => {
     const left = samples(0, 0, 0.5, 0.5, 0, 0, 0, 0)
     const right = samples(0, 0, 0, 0, 0, -0.5, 0, 0)
-    expect(audibleSecondsOf({ channels: [left, right], sampleRate: 4 })).toBe(1)
+    expect(audibleSpanOf({ channels: [left, right], sampleRate: 4 })).toEqual({ startSeconds: 0.5, seconds: 1 })
   })
 
   it('reads a silent clip as zero seconds', () => {
-    expect(audibleSecondsOf({ channels: [samples(0, 0.0005, 0)], sampleRate: 4 })).toBe(0)
+    expect(audibleSpanOf({ channels: [samples(0, 0.0005, 0)], sampleRate: 4 })).toEqual({ startSeconds: 0, seconds: 0 })
   })
 })
 

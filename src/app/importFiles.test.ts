@@ -11,7 +11,7 @@ const fileOf = ({ name, type = '', bytes }: { name: string; type?: string; bytes
 })
 
 const wav = (seconds: number) =>
-  encodeWav({ samples: Float32Array.from({ length: seconds * 100 }, () => 0.5), sampleRate: 100 })
+  encodeWav({ channels: [Float32Array.from({ length: seconds * 100 }, () => 0.5)], sampleRate: 100 })
 
 describe('importAudioFiles', () => {
   it('imports audio with the metadata of its name, and skips what it cannot use, saying why', async () => {

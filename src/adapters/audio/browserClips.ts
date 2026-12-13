@@ -1,17 +1,18 @@
 // Decoding audio in the browser with Web Audio, once per audio id: the library
-// measures new audio with it, draws waveforms from it, and the preview (later
-// the player) plays its buffers. Decoded clips stay in memory for the session.
+// measures new audio with it, draws waveforms from it, and the preview and the
+// grid renderer play its buffers. Decoded clips stay in memory for the session.
 
 import { tryit } from 'radashi'
 import type { AudioMeasure } from '../../app/ports.ts'
 import type { AudioId } from '../../domain/fragment.ts'
 import type { AudioData } from '../../domain/generation.ts'
 import type { StoredAudio } from '../storage/projectContents.ts'
-import { audibleSecondsOf, waveformPeaks, type Channels, type Peak } from './clip.ts'
+import { audibleSpanOf, waveformPeaks, type AudibleSpan, type Channels, type Peak } from './clip.ts'
 
 export type DecodedClip = {
   readonly buffer: AudioBuffer
-  readonly audibleSeconds: number
+  /** Without the silence at the edges: what a loop repeats. */
+  readonly audible: AudibleSpan
   /** A fixed number of slices, whatever the length: grid cells draw the same peaks. */
   readonly peaks: readonly Peak[]
 }
@@ -58,11 +59,15 @@ export const createBrowserClips = ({ readAudio }: CreateBrowserClipsInput): Brow
 
 // --- one level down ----------------------------------------------------------------------
 
-// An offline context decodes without needing a user gesture, unlike a live one.
-const decodingRate = 44_100
+/**
+ * Every clip is decoded to this rate, and the grid is rendered and played at
+ * it: no resampling between the library and the mix.
+ */
+export const clipSampleRate = 44_100
 
 const decodeClip = async ({ bytes }: AudioData): Promise<ClipOutcome> => {
-  const context = new OfflineAudioContext(1, 1, decodingRate)
+  // An offline context decodes without needing a user gesture, unlike a live one.
+  const context = new OfflineAudioContext(1, 1, clipSampleRate)
   // decodeAudioData takes the buffer over: it gets a copy.
   const [error, buffer] = await tryit(() => context.decodeAudioData(Uint8Array.from(bytes).buffer))()
   if (error !== undefined) return { type: 'undecodable', message: error.message }
@@ -71,20 +76,20 @@ const decodeClip = async ({ bytes }: AudioData): Promise<ClipOutcome> => {
     type: 'decoded',
     clip: {
       buffer,
-      audibleSeconds: audibleSecondsOf({ channels, sampleRate: buffer.sampleRate }),
+      audible: audibleSpanOf({ channels, sampleRate: buffer.sampleRate }),
       peaks: waveformPeaks({ channels, count: peakCount }),
     },
   }
 }
 
-const channelsOf = (buffer: AudioBuffer): Channels =>
+export const channelsOf = (buffer: AudioBuffer): Channels =>
   Array.from({ length: buffer.numberOfChannels }, (_, index) => buffer.getChannelData(index))
 
 const measureOf = (outcome: ClipOutcome): AudioMeasure => {
   switch (outcome.type) {
     case 'decoded':
-      return outcome.clip.audibleSeconds > 0
-        ? { type: 'audible', seconds: outcome.clip.audibleSeconds }
+      return outcome.clip.audible.seconds > 0
+        ? { type: 'audible', seconds: outcome.clip.audible.seconds }
         : { type: 'silent' }
     case 'undecodable':
       return outcome

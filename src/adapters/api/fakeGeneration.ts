@@ -116,7 +116,7 @@ type SamplesInput = { readonly seconds: number; readonly at: (time: number) => n
 const samplesOf = ({ seconds, at }: SamplesInput): Float32Array =>
   Float32Array.from({ length: Math.round(seconds * sampleRate) }, (_, index) => at(index / sampleRate))
 
-const wavOf = (samples: Float32Array): AudioData => ({ format: 'wav', bytes: encodeWav({ samples, sampleRate }) })
+const wavOf = (samples: Float32Array): AudioData => ({ format: 'wav', bytes: encodeWav({ channels: [samples], sampleRate }) })
 
 const copyOf = ({ format, bytes }: AudioData): AudioData => ({ format, bytes: bytes.slice() })
 
