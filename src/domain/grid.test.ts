@@ -4,13 +4,16 @@ import {
   breadcrumbsOf,
   cellAt,
   emptyGrid,
+  enclosingSectionAt,
   gridAt,
+  newSectionParams,
+  newTrackName,
   sectionSeconds,
   type Grid,
   type GridEdit,
   type SectionParams,
 } from './grid.ts'
-import { unknownKey } from './key.ts'
+import { declaredKey, unknownKey } from './key.ts'
 
 const verse: SectionParams = { name: 'Verse', bars: 8, tempo: { bpm: 90 }, key: unknownKey }
 
@@ -41,6 +44,14 @@ describe('applyGridEdit', () => {
       twoByOne,
     )
     expect(grid.sections[0]?.cells['bass']).toEqual({ type: 'loop', fragmentId: 'f1' })
+  })
+
+  it('renames a track', () => {
+    const grid = build([{ type: 'rename_track', path: [], trackId: 'bass', name: 'Sub' }], twoByOne)
+    expect(grid.tracks.map(({ name }) => name)).toEqual(['Drums', 'Sub'])
+    expect(applyGridEdit({ grid, edit: { type: 'rename_track', path: [], trackId: 'keys', name: 'Keys' } })).toMatchObject({
+      error: { type: 'track_not_found' },
+    })
   })
 
   it('removes a track together with its cells', () => {
@@ -112,6 +123,42 @@ describe('nested sections', () => {
       { label: 'Song', path: [] },
       { label: 'Verse / Drums', path: into },
     ])
+  })
+})
+
+describe('what new tracks and sections start as', () => {
+  const chorus: SectionParams = { name: 'Chorus', bars: 4, tempo: { bpm: 120 }, key: declaredKey({ tonic: 0, mode: 'minor' }) }
+
+  it('numbers new tracks', () => {
+    expect(newTrackName(twoByOne)).toBe('Track 3')
+  })
+
+  it('starts a song with 8 bars at 120 BPM, in no key', () => {
+    expect(newSectionParams({ grid: emptyGrid, enclosing: undefined })).toEqual({
+      name: 'Section 1',
+      bars: 8,
+      tempo: { bpm: 120 },
+      key: unknownKey,
+    })
+  })
+
+  it('continues with the bars, tempo and key of the last section', () => {
+    expect(newSectionParams({ grid: twoByOne, enclosing: chorus })).toEqual({ ...verse, name: 'Section 2' })
+  })
+
+  it('starts a nested grid like the section it sits in', () => {
+    const song = build(
+      [
+        { type: 'add_section', path: [], sectionId: 'chorus', params: chorus },
+        { type: 'set_cell', path: [], sectionId: 'chorus', trackId: 'drums', content: { type: 'section' } },
+      ],
+      twoByOne,
+    )
+    const path = [{ sectionId: 'chorus', trackId: 'drums' }]
+    const enclosing = enclosingSectionAt({ grid: song, path })
+    expect(enclosing?.name).toBe('Chorus')
+    expect(newSectionParams({ grid: emptyGrid, enclosing })).toEqual({ ...chorus, name: 'Section 1' })
+    expect(enclosingSectionAt({ grid: song, path: [] })).toBeUndefined()
   })
 })
 

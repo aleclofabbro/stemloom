@@ -1,0 +1,266 @@
+import { describe, expect, it } from 'vitest'
+import { unknownBpm, type BpmState } from './bpm.ts'
+import type { Fragment } from './fragment.ts'
+import { applyGridEdit, emptyGrid, type Grid, type GridEdit, type SectionParams } from './grid.ts'
+import { declaredKey, unknownKey, type KeyState } from './key.ts'
+import {
+  fitLoop,
+  planGrid,
+  planSeconds,
+  playsAnything,
+  sectionsInScope,
+  timelineOf,
+  type CellPlan,
+  type GridPlan,
+  type LoopFit,
+} from './renderPlan.ts'
+
+const aMinor = declaredKey({ tonic: 9, mode: 'minor' })
+const cMinor = declaredKey({ tonic: 0, mode: 'minor' })
+
+type FragmentInput = { readonly id: string; readonly seconds: number; readonly bpm?: BpmState; readonly key?: KeyState }
+
+const fragment = ({ id, seconds, bpm = unknownBpm, key = unknownKey }: FragmentInput): Fragment => ({
+  id,
+  name: id,
+  origin: { type: 'imported', fileName: `${id}.mp3` },
+  audio: { id: `audio-${id}`, format: 'mp3', audibleSeconds: seconds },
+  metadata: { bpm, key, bars: undefined, instrument: undefined },
+  addedAt: '2026-12-13T10:00:00.000Z',
+})
+
+const declared = (bpm: number): BpmState => ({ type: 'declared', bpm, source: 'file_name' })
+
+const fourBarsAt90 = (4 * 4 * 60) / 90
+
+const library = [
+  fragment({ id: 'drums', seconds: fourBarsAt90, bpm: declared(90), key: aMinor }),
+  fragment({ id: 'keys', seconds: 10, bpm: declared(90) }),
+  fragment({ id: 'found', seconds: 10.67 }),
+  fragment({ id: 'no-length', seconds: 0 }),
+]
+
+const chorus: SectionParams = { name: 'Chorus', bars: 8, tempo: { bpm: 120 }, key: cMinor }
+
+const build = (edits: readonly GridEdit[]): Grid =>
+  edits.reduce((grid, edit) => {
+    const result = applyGridEdit({ grid, edit })
+    if (result.type === 'failed') throw new Error(`${edit.type}: ${JSON.stringify(result.error)}`)
+    return result.value
+  }, emptyGrid)
+
+const loopIn = (fragmentId: string, trackId: string, sectionId = 'chorus'): GridEdit => ({
+  type: 'set_cell',
+  path: [],
+  sectionId,
+  trackId,
+  content: { type: 'loop', fragmentId },
+})
+
+const song = build([
+  { type: 'add_track', path: [], track: { id: 'a', name: 'A' } },
+  { type: 'add_track', path: [], track: { id: 'b', name: 'B' } },
+  { type: 'add_section', path: [], sectionId: 'chorus', params: chorus },
+  loopIn('drums', 'a'),
+])
+
+const cellOf = (plan: GridPlan, trackId: string): CellPlan | undefined =>
+  plan[0]?.tracks.find((track) => track.trackId === trackId)?.cell
+
+const fitOf = (plan: GridPlan, trackId: string): LoopFit | undefined => {
+  const cell = cellOf(plan, trackId)
+  return cell?.type === 'loop' ? cell.fit : undefined
+}
+
+describe('fitLoop', () => {
+  it('stretches a 4-bar loop at 90 BPM to a section at 120 and repeats it for its 8 bars', () => {
+    const fit = fitLoop({
+      loop: { tempo: { type: 'declared', bpm: 90 }, key: aMinor, seconds: fourBarsAt90 },
+      section: chorus,
+    })
+    expect(fit.rate).toBeCloseTo(4 / 3, 12)
+    expect(fit.periodBars).toBe(4)
+    expect(fit.periodSeconds).toBe(8)
+    expect(fit.sourceSeconds).toBeCloseTo(fourBarsAt90, 12)
+    expect(fit.repetitions).toEqual([
+      { startSeconds: 0, seconds: 8 },
+      { startSeconds: 8, seconds: 8 },
+    ])
+  })
+
+  it('transposes A minor to C minor by the shortest shift, +3', () => {
+    const fit = fitLoop({ loop: { tempo: { type: 'declared', bpm: 90 }, key: aMinor, seconds: fourBarsAt90 }, section: chorus })
+    expect(fit.transposition).toEqual({ type: 'transpose', semitones: 3 })
+  })
+
+  it('leaves a loop of unknown key as it is, and says why', () => {
+    const fit = fitLoop({ loop: { tempo: { type: 'declared', bpm: 90 }, key: unknownKey, seconds: 4 }, section: chorus })
+    expect(fit.transposition).toEqual({ type: 'keep_original', reason: 'loop_key_unknown' })
+  })
+
+  it('cuts the last repetition with the section', () => {
+    const fit = fitLoop({
+      loop: { tempo: { type: 'declared', bpm: 120 }, key: unknownKey, seconds: 8 },
+      section: { ...chorus, bars: 6 },
+    })
+    expect(fit.rate).toBe(1)
+    expect(fit.repetitions).toEqual([
+      { startSeconds: 0, seconds: 8 },
+      { startSeconds: 8, seconds: 4 },
+    ])
+  })
+
+  it('keeps the declared tempo of a loop cut a little long, and cuts what overruns its bars', () => {
+    // An MP3 of 4 bars at 90 BPM with 30 ms more at the end.
+    const fit = fitLoop({
+      loop: { tempo: { type: 'declared', bpm: 90 }, key: unknownKey, seconds: fourBarsAt90 + 0.03 },
+      section: chorus,
+    })
+    expect(fit.rate).toBeCloseTo(4 / 3, 12)
+    expect(fit.periodBars).toBe(4)
+    expect(fit.sourceSeconds).toBeCloseTo(fourBarsAt90, 12)
+  })
+
+  it('leaves silence after a loop that falls short of its bars', () => {
+    // 10 s at 90 BPM are 3.75 bars: it restarts every 4.
+    const fit = fitLoop({ loop: { tempo: { type: 'declared', bpm: 90 }, key: unknownKey, seconds: 10 }, section: chorus })
+    expect(fit.periodBars).toBe(4)
+    expect(fit.sourceSeconds).toBe(10)
+    expect(fit.sourceSeconds / fit.rate).toBeLessThan(fit.periodSeconds)
+  })
+
+  it('repeats a loop shorter than a bar every bar', () => {
+    const fit = fitLoop({ loop: { tempo: { type: 'declared', bpm: 120 }, key: unknownKey, seconds: 0.5 }, section: chorus })
+    expect(fit.periodBars).toBe(1)
+    expect(fit.repetitions).toHaveLength(8)
+  })
+})
+
+describe('planGrid', () => {
+  it('plans every track of every section: loops, and silence for empty cells', () => {
+    const plan = planGrid({ grid: song, library })
+    expect(plan).toHaveLength(1)
+    expect(plan[0]).toMatchObject({ sectionId: 'chorus', name: 'Chorus', bars: 8, seconds: 16 })
+    expect(cellOf(plan, 'a')).toMatchObject({
+      type: 'loop',
+      source: { type: 'fragment', fragmentId: 'drums', audioId: 'audio-drums', name: 'drums' },
+      fit: { tempo: { type: 'declared', bpm: 90 }, transposition: { type: 'transpose', semitones: 3 } },
+    })
+    expect(cellOf(plan, 'b')).toEqual({ type: 'silent' })
+  })
+
+  it('estimates an undeclared tempo from the length, read at the section tempo', () => {
+    // 10.67 s at 120 BPM read as 5.3 bars: 4 bars at 90 BPM.
+    const fit = fitOf(planGrid({ grid: build([...editsOf(song), loopIn('found', 'b')]), library }), 'b')
+    expect(fit?.tempo).toMatchObject({ type: 'estimated_from_duration', bars: 4 })
+    expect(fit?.tempo.bpm).toBeCloseTo(89.97, 2)
+    expect(fit?.periodBars).toBe(4)
+    expect(fit?.sourceSeconds).toBeCloseTo(10.67, 12)
+  })
+
+  it('names why a cell cannot play: no tempo to read, or a fragment that is gone', () => {
+    const plan = planGrid({ grid: build([...editsOf(song), loopIn('no-length', 'a'), loopIn('ghost', 'b')]), library })
+    expect(cellOf(plan, 'a')).toEqual({ type: 'unplayable', reason: { type: 'tempo_unknown' } })
+    expect(cellOf(plan, 'b')).toEqual({ type: 'unplayable', reason: { type: 'fragment_missing', fragmentId: 'ghost' } })
+  })
+})
+
+// The edits that rebuild the song above, to extend it.
+const editsOf = (grid: Grid): readonly GridEdit[] => [
+  ...grid.tracks.map((track): GridEdit => ({ type: 'add_track', path: [], track })),
+  ...grid.sections.map(
+    ({ id, name, bars, tempo, key }): GridEdit => ({ type: 'add_section', path: [], sectionId: id, params: { name, bars, tempo, key } }),
+  ),
+  ...grid.sections.flatMap((section) =>
+    Object.entries(section.cells).flatMap(([trackId, cell]): readonly GridEdit[] =>
+      cell.type === 'loop' ? [loopIn(cell.fragmentId, trackId, section.id)] : [],
+    ),
+  ),
+]
+
+describe('nested sections', () => {
+  const into = [{ sectionId: 'chorus', trackId: 'b' }] as const
+  const fill: SectionParams = { name: 'Fill', bars: 2, tempo: { bpm: 90 }, key: aMinor }
+  const nest: readonly GridEdit[] = [
+    ...editsOf(song),
+    { type: 'set_cell', path: [], sectionId: 'chorus', trackId: 'b', content: { type: 'section' } },
+    { type: 'add_track', path: into, track: { id: 'inner', name: 'Inner' } },
+  ]
+
+  it('fits a nested grid like one loop: as long as its sections, at their tempo and key', () => {
+    const grid = build([
+      ...nest,
+      { type: 'add_section', path: into, sectionId: 'fill-1', params: fill },
+      { type: 'add_section', path: into, sectionId: 'fill-2', params: { ...fill, name: 'Fill 2' } },
+      { type: 'set_cell', path: into, sectionId: 'fill-1', trackId: 'inner', content: { type: 'loop', fragmentId: 'keys' } },
+    ])
+    const cell = cellOf(planGrid({ grid, library }), 'b')
+    expect(cell).toMatchObject({
+      type: 'loop',
+      source: { type: 'nested', sections: [{ sectionId: 'fill-1' }, { sectionId: 'fill-2' }] },
+      fit: { periodBars: 4, periodSeconds: 8, transposition: { type: 'transpose', semitones: 3 } },
+    })
+    const fit = cell?.type === 'loop' ? cell.fit : undefined
+    expect(fit?.tempo.bpm).toBeCloseTo(90, 9)
+    expect(fit?.rate).toBeCloseTo(4 / 3, 9)
+    expect(fit?.repetitions).toHaveLength(2)
+  })
+
+  it('plays a nested grid untouched when it has the tempo and key of its section', () => {
+    const grid = build([
+      ...nest,
+      { type: 'add_section', path: into, sectionId: 'same', params: { ...chorus, bars: 2 } },
+      { type: 'set_cell', path: into, sectionId: 'same', trackId: 'inner', content: { type: 'loop', fragmentId: 'keys' } },
+    ])
+    const fit = fitOf(planGrid({ grid, library }), 'b')
+    expect(fit?.rate).toBe(1)
+    expect(fit?.transposition).toEqual({ type: 'transpose', semitones: 0 })
+    expect(fit?.repetitions).toHaveLength(4)
+  })
+
+  it('does not transpose a nested grid whose sections are in different keys', () => {
+    const grid = build([
+      ...nest,
+      { type: 'add_section', path: into, sectionId: 'fill-1', params: fill },
+      { type: 'add_section', path: into, sectionId: 'fill-2', params: { ...fill, key: cMinor } },
+      { type: 'set_cell', path: into, sectionId: 'fill-1', trackId: 'inner', content: { type: 'loop', fragmentId: 'keys' } },
+    ])
+    expect(fitOf(planGrid({ grid, library }), 'b')?.transposition).toEqual({
+      type: 'keep_original',
+      reason: 'loop_key_unknown',
+    })
+  })
+
+  it('names a nested grid with nothing to play', () => {
+    const withoutLoops = build([...nest, { type: 'add_section', path: into, sectionId: 'fill-1', params: fill }])
+    const empty = { type: 'unplayable', reason: { type: 'nested_empty' } }
+    expect(cellOf(planGrid({ grid: build(nest), library }), 'b')).toEqual(empty)
+    expect(cellOf(planGrid({ grid: withoutLoops, library }), 'b')).toEqual(empty)
+  })
+})
+
+describe('what is played, and when', () => {
+  const grid = build([
+    ...editsOf(song),
+    { type: 'add_section', path: [], sectionId: 'outro', params: { ...chorus, name: 'Outro', bars: 4, tempo: { bpm: 90 } } },
+  ])
+  const plan = planGrid({ grid, library })
+
+  it('lines the sections up one after the other', () => {
+    expect(timelineOf(plan)).toEqual([
+      { sectionId: 'chorus', startSeconds: 0, seconds: 16 },
+      { sectionId: 'outro', startSeconds: 16, seconds: fourBarsAt90 },
+    ])
+    expect(planSeconds(plan)).toBeCloseTo(16 + fourBarsAt90, 12)
+  })
+
+  it('plays the whole song or one section', () => {
+    expect(sectionsInScope({ plan, scope: { type: 'song' } })).toBe(plan)
+    expect(sectionsInScope({ plan, scope: { type: 'section', sectionId: 'outro' } }).map(({ name }) => name)).toEqual(['Outro'])
+  })
+
+  it('knows when there is nothing to hear', () => {
+    expect(playsAnything(plan)).toBe(true)
+    expect(playsAnything(sectionsInScope({ plan, scope: { type: 'section', sectionId: 'outro' } }))).toBe(false)
+  })
+})

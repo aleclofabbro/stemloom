@@ -75,6 +75,10 @@ describe('transpositionFor', () => {
       type: 'keep_original',
       reason: 'section_key_unknown',
     })
+    expect(transpositionFor({ loopKey: unknownKey, sectionKey: unknownKey })).toEqual({
+      type: 'keep_original',
+      reason: 'section_key_unknown',
+    })
   })
 })
 

@@ -1,0 +1,224 @@
+// How a grid plays: for every section and track, what the cell sounds like for
+// the whole section. A loop is fitted to its section: stretched to the section
+// tempo, shifted to the section key, restarted every whole number of bars. A
+// nested grid is planned on its own first, then fitted like any other loop.
+// Seconds and ratios only: the audio adapter executes the plan, the cells show it.
+
+import { barsToSeconds, tempoOfBars } from './bars.ts'
+import { loopBpmInSection, type BpmState, type LoopBarCount } from './bpm.ts'
+import type { AudioId, Fragment, FragmentId } from './fragment.ts'
+import { cellAt, sectionSeconds, type Cell, type Grid, type Section, type SectionId, type SectionParams, type TrackId } from './grid.ts'
+import { shareNotes, transpositionFor, unknownKey, type KeyState, type Transposition } from './key.ts'
+
+// --- the plan ---------------------------------------------------------------------------------
+
+/** The tempo a loop is played from. An estimate is worth a flag on the cell. */
+export type LoopTempo =
+  | { readonly type: 'declared'; readonly bpm: number }
+  | { readonly type: 'estimated_from_duration'; readonly bpm: number; readonly bars: LoopBarCount }
+
+/** One pass of a loop within its section. */
+export type Repetition = { readonly startSeconds: number; readonly seconds: number }
+
+export type LoopFit = {
+  readonly tempo: LoopTempo
+  /** Seconds of loop played per second of section: the section tempo over the loop tempo. */
+  readonly rate: number
+  readonly transposition: Transposition
+  /** The loop restarts every this many bars of the section: its own length, in whole bars. */
+  readonly periodBars: number
+  readonly periodSeconds: number
+  /** How much of the loop one pass plays, from its first sound: all of it, unless it overruns its bars. */
+  readonly sourceSeconds: number
+  /** In order; the last one stops with the section. */
+  readonly repetitions: readonly Repetition[]
+}
+
+export type LoopSource =
+  | { readonly type: 'fragment'; readonly fragmentId: FragmentId; readonly audioId: AudioId; readonly name: string }
+  /** A nested grid, played through once: its sections in order, every track. */
+  | { readonly type: 'nested'; readonly sections: GridPlan }
+
+export type UnplayableReason =
+  | { readonly type: 'fragment_missing'; readonly fragmentId: FragmentId }
+  /** No declared tempo, and no length to estimate one from. */
+  | { readonly type: 'tempo_unknown' }
+  /** A nested grid without a single loop to play. */
+  | { readonly type: 'nested_empty' }
+
+export type CellPlan =
+  | { readonly type: 'silent' }
+  | { readonly type: 'loop'; readonly source: LoopSource; readonly fit: LoopFit }
+  | { readonly type: 'unplayable'; readonly reason: UnplayableReason }
+
+export type TrackPlan = { readonly trackId: TrackId; readonly cell: CellPlan }
+
+export type SectionPlan = {
+  readonly sectionId: SectionId
+  readonly name: string
+  readonly bars: number
+  readonly seconds: number
+  readonly tracks: readonly TrackPlan[]
+}
+
+/** The sections of a grid, in the order they play. */
+export type GridPlan = readonly SectionPlan[]
+
+export type PlanGridInput = { readonly grid: Grid; readonly library: readonly Fragment[] }
+
+export const planGrid = ({ grid, library }: PlanGridInput): GridPlan =>
+  grid.sections.map((section) => ({
+    sectionId: section.id,
+    name: section.name,
+    bars: section.bars,
+    seconds: sectionSeconds(section),
+    tracks: grid.tracks.map(({ id }) => ({
+      trackId: id,
+      cell: planCell({ cell: cellAt({ section, trackId: id }), section, library }),
+    })),
+  }))
+
+// --- what is played, and when --------------------------------------------------------------
+
+export type PlayScope = { readonly type: 'song' } | { readonly type: 'section'; readonly sectionId: SectionId }
+
+export type SectionsInScopeInput = { readonly plan: GridPlan; readonly scope: PlayScope }
+
+export const sectionsInScope = ({ plan, scope }: SectionsInScopeInput): GridPlan =>
+  scope.type === 'song' ? plan : plan.filter(({ sectionId }) => sectionId === scope.sectionId)
+
+export type TimelineEntry = { readonly sectionId: SectionId; readonly startSeconds: number; readonly seconds: number }
+
+/** When each section starts, playing them one after the other. */
+export const timelineOf = (plan: GridPlan): readonly TimelineEntry[] =>
+  plan.reduce<readonly TimelineEntry[]>((timeline, { sectionId, seconds }) => {
+    const previous = timeline.at(-1)
+    const startSeconds = previous === undefined ? 0 : previous.startSeconds + previous.seconds
+    return [...timeline, { sectionId, startSeconds, seconds }]
+  }, [])
+
+export const planSeconds = (plan: GridPlan): number => plan.reduce((total, { seconds }) => total + seconds, 0)
+
+/** True when at least one cell has a loop to play. */
+export const playsAnything = (plan: GridPlan): boolean =>
+  plan.some(({ tracks }) => tracks.some(({ cell }) => cell.type === 'loop'))
+
+// --- fitting a loop to a section -------------------------------------------------------------
+
+export type LoopToFit = {
+  readonly tempo: LoopTempo
+  readonly key: KeyState
+  /** Its audible length, at its own tempo. */
+  readonly seconds: number
+}
+
+export type FitLoopInput = { readonly loop: LoopToFit; readonly section: SectionParams }
+
+/**
+ * A 4-bar loop at 90 BPM in an 8-bar section at 120: played at 4/3 of its
+ * speed, it lasts 8 s and plays twice.
+ *
+ * The loop restarts on a bar line, every as many bars as it is long, rounded
+ * to whole bars: the tempo stays the declared one, and a loop cut a little
+ * long (an MP3 with a tail) or a little short still lands on the grid. What
+ * overruns the bars is cut off, what falls short is silence.
+ */
+export const fitLoop = ({ loop, section }: FitLoopInput): LoopFit => {
+  const rate = section.tempo.bpm / loop.tempo.bpm
+  const periodBars = wholeBarsOf(loop)
+  const periodSeconds = barsToSeconds({ bars: periodBars, tempo: section.tempo })
+  return {
+    tempo: loop.tempo,
+    rate,
+    transposition: transpositionFor({ loopKey: loop.key, sectionKey: section.key }),
+    periodBars,
+    periodSeconds,
+    sourceSeconds: Math.min(loop.seconds, periodSeconds * rate),
+    repetitions: repetitionsIn({ periodBars, section }),
+  }
+}
+
+const wholeBarsOf = ({ tempo, seconds }: LoopToFit): number =>
+  Math.max(1, Math.round(seconds / barsToSeconds({ bars: 1, tempo })))
+
+type RepetitionsInput = { readonly periodBars: number; readonly section: SectionParams }
+
+// Counted in bars, which are whole numbers: no rounding piles up along the section.
+const repetitionsIn = ({ periodBars, section }: RepetitionsInput): readonly Repetition[] =>
+  Array.from({ length: Math.ceil(section.bars / periodBars) }, (_, index) => {
+    const startBars = index * periodBars
+    return {
+      startSeconds: barsToSeconds({ bars: startBars, tempo: section.tempo }),
+      seconds: barsToSeconds({ bars: Math.min(periodBars, section.bars - startBars), tempo: section.tempo }),
+    }
+  })
+
+// --- one level down: the cells ---------------------------------------------------------------
+
+type PlanCellInput = { readonly cell: Cell; readonly section: Section; readonly library: readonly Fragment[] }
+
+const planCell = ({ cell, section, library }: PlanCellInput): CellPlan => {
+  switch (cell.type) {
+    case 'empty':
+      return { type: 'silent' }
+    case 'loop':
+      return planFragmentLoop({ fragmentId: cell.fragmentId, section, library })
+    case 'section':
+      return planNestedLoop({ grid: cell.grid, section, library })
+  }
+}
+
+type PlanFragmentLoopInput = {
+  readonly fragmentId: FragmentId
+  readonly section: Section
+  readonly library: readonly Fragment[]
+}
+
+const planFragmentLoop = ({ fragmentId, section, library }: PlanFragmentLoopInput): CellPlan => {
+  const fragment = library.find(({ id }) => id === fragmentId)
+  if (fragment === undefined) return { type: 'unplayable', reason: { type: 'fragment_missing', fragmentId } }
+  const { audio, metadata, name } = fragment
+  const tempo = loopTempoOf(
+    loopBpmInSection({ bpm: metadata.bpm, audibleSeconds: audio.audibleSeconds, sectionTempo: section.tempo }),
+  )
+  if (tempo === undefined) return { type: 'unplayable', reason: { type: 'tempo_unknown' } }
+  return {
+    type: 'loop',
+    source: { type: 'fragment', fragmentId, audioId: audio.id, name },
+    fit: fitLoop({ loop: { tempo, key: metadata.key, seconds: audio.audibleSeconds }, section }),
+  }
+}
+
+const loopTempoOf = (bpm: BpmState): LoopTempo | undefined => {
+  if (bpm.type === 'unknown' || !(bpm.bpm > 0)) return undefined
+  return bpm.type === 'declared' ? { type: 'declared', bpm: bpm.bpm } : bpm
+}
+
+type PlanNestedLoopInput = { readonly grid: Grid; readonly section: Section; readonly library: readonly Fragment[] }
+
+// A nested grid is a loop as long as its sections, in as many bars as they
+// count: its tempo is the one at which those bars last that long, which is the
+// tempo of its sections when they share one.
+const planNestedLoop = ({ grid, section, library }: PlanNestedLoopInput): CellPlan => {
+  const sections = planGrid({ grid, library })
+  if (!playsAnything(sections)) return { type: 'unplayable', reason: { type: 'nested_empty' } }
+  const seconds = planSeconds(sections)
+  const bars = sections.reduce((total, each) => total + each.bars, 0)
+  return {
+    type: 'loop',
+    source: { type: 'nested', sections },
+    fit: fitLoop({
+      loop: { tempo: { type: 'declared', bpm: tempoOfBars({ bars, seconds }).bpm }, key: sharedKeyOf(grid.sections), seconds },
+      section,
+    }),
+  }
+}
+
+// The key every section is in (or its relative); unknown as soon as one differs or has none.
+const sharedKeyOf = (sections: readonly SectionParams[]): KeyState => {
+  const [first] = sections
+  if (first === undefined || first.key.type === 'unknown') return unknownKey
+  const { key } = first.key
+  const shared = sections.every((each) => each.key.type === 'declared' && shareNotes({ a: each.key.key, b: key }))
+  return shared ? first.key : unknownKey
+}

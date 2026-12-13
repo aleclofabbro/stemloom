@@ -83,14 +83,19 @@ export type TranspositionInput = { readonly loopKey: KeyState; readonly sectionK
  *   needs no shift and A minor in G major goes down 5. The loop keeps its own mode.
  * - Tritone: a shift of 6 goes down (-6). Pitching down keeps voices and
  *   transients more natural than pitching up the same amount.
- * - An unknown key on either side leaves the loop as it is, with the reason,
- *   so the cell can show it.
+ * - A section without a key transposes nothing. In a section with one, a loop
+ *   of unknown key is left as it is: the reason says which, so the cell can
+ *   flag the loop that stays out of key.
  */
 export const transpositionFor = ({ loopKey, sectionKey }: TranspositionInput): Transposition => {
-  if (loopKey.type === 'unknown') return { type: 'keep_original', reason: 'loop_key_unknown' }
   if (sectionKey.type === 'unknown') return { type: 'keep_original', reason: 'section_key_unknown' }
+  if (loopKey.type === 'unknown') return { type: 'keep_original', reason: 'loop_key_unknown' }
   return { type: 'transpose', semitones: shortestShift({ from: loopKey.key, to: sectionKey.key }) }
 }
+
+/** The shift to apply, in semitones: none for a loop kept as it is. */
+export const semitonesOf = (transposition: Transposition): number =>
+  transposition.type === 'transpose' ? transposition.semitones : 0
 
 /** True when the two keys use the same notes: the same key, or relative major and minor. */
 export const shareNotes = ({ a, b }: { readonly a: MusicalKey; readonly b: MusicalKey }): boolean =>

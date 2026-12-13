@@ -37,6 +37,7 @@ const path = array(object({ sectionId: string, trackId: string }))
 
 const gridEdit = tagged({
   add_track: object({ path, track: object({ id: string, name: string }) }),
+  rename_track: object({ path, trackId: string, name: string }),
   remove_track: object({ path, trackId: string }),
   add_section: object({ path, sectionId: string, params: sectionParams }),
   remove_section: object({ path, sectionId: string }),

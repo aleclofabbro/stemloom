@@ -5,7 +5,7 @@
 
 import { barsToSeconds, type Tempo } from './bars.ts'
 import type { FragmentId } from './fragment.ts'
-import type { KeyState } from './key.ts'
+import { unknownKey, type KeyState } from './key.ts'
 import { failed, ok, type Result } from './result.ts'
 
 export type TrackId = string
@@ -83,6 +83,13 @@ const crumbsBelow = ({ grid, path, walked }: CrumbsBelowInput): readonly Breadcr
 
 type StepInput = { readonly grid: Grid; readonly step: GridStep }
 
+/** The section whose cell holds the grid at the end of the path; undefined for the song itself. */
+export const enclosingSectionAt = ({ grid, path }: GridAtInput): Section | undefined => {
+  const last = path.at(-1)
+  const parent = last === undefined ? undefined : gridAt({ grid, path: path.slice(0, -1) })
+  return parent?.sections.find(({ id }) => id === last?.sectionId)
+}
+
 const nestedGridAt = ({ grid, step }: StepInput): Grid | undefined => {
   const section = grid.sections.find(({ id }) => id === step.sectionId)
   const cell = section === undefined ? emptyCell : cellAt({ section, trackId: step.trackId })
@@ -106,6 +113,7 @@ export type CellContent =
 /** Every edit applies to the grid at its path: the song, or a nested grid. */
 export type GridEdit =
   | { readonly type: 'add_track'; readonly path: GridPath; readonly track: Track }
+  | { readonly type: 'rename_track'; readonly path: GridPath; readonly trackId: TrackId; readonly name: string }
   | { readonly type: 'remove_track'; readonly path: GridPath; readonly trackId: TrackId }
   | {
       readonly type: 'add_section'
@@ -146,6 +154,8 @@ const editOf = ({ grid, edit }: ApplyGridEditInput): GridEditResult => {
   switch (edit.type) {
     case 'add_track':
       return addTrack({ grid, track: edit.track })
+    case 'rename_track':
+      return renameTrack({ grid, trackId: edit.trackId, name: edit.name })
     case 'remove_track':
       return removeTrack({ grid, trackId: edit.trackId })
     case 'add_section':
@@ -165,6 +175,13 @@ const addTrack = ({ grid, track }: { readonly grid: Grid; readonly track: Track 
   hasTrack({ grid, trackId: track.id })
     ? failed({ type: 'duplicate_id', id: track.id })
     : ok({ ...grid, tracks: [...grid.tracks, track] })
+
+type RenameTrackInput = { readonly grid: Grid; readonly trackId: TrackId; readonly name: string }
+
+const renameTrack = ({ grid, trackId, name }: RenameTrackInput): GridEditResult =>
+  hasTrack({ grid, trackId })
+    ? ok({ ...grid, tracks: grid.tracks.map((track) => (track.id === trackId ? { ...track, name } : track)) })
+    : failed({ type: 'track_not_found', trackId })
 
 const removeTrack = ({ grid, trackId }: { readonly grid: Grid; readonly trackId: TrackId }): GridEditResult => {
   if (!hasTrack({ grid, trackId })) return failed({ type: 'track_not_found', trackId })
@@ -230,6 +247,28 @@ const checkSectionParams = (params: SectionParams): Result<SectionParams, GridEd
 }
 
 const invalidParams = (message: string) => failed<GridEditProblem>({ type: 'invalid_section_params', message })
+
+// --- what new tracks and sections start as --------------------------------------------------
+
+export const newTrackName = (grid: Grid): string => `Track ${String(grid.tracks.length + 1)}`
+
+const firstSectionParams: Omit<SectionParams, 'name'> = { bars: 8, tempo: { bpm: 120 }, key: unknownKey }
+
+export type NewSectionParamsInput = {
+  readonly grid: Grid
+  /** For a nested grid, the section it sits in. */
+  readonly enclosing: SectionParams | undefined
+}
+
+/**
+ * A new section continues the song: the bars, tempo and key of the last
+ * section of its grid; in a nested grid still without sections, those of the
+ * section it sits in, so that it plays there unchanged.
+ */
+export const newSectionParams = ({ grid, enclosing }: NewSectionParamsInput): SectionParams => {
+  const { bars, tempo, key } = grid.sections.at(-1) ?? enclosing ?? firstSectionParams
+  return { name: `Section ${String(grid.sections.length + 1)}`, bars, tempo, key }
+}
 
 // --- walking the grid ----------------------------------------------------------------------
 

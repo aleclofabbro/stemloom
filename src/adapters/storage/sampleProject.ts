@@ -1,4 +1,4 @@
-// A small project for the storage tests: two fragments, one stem, a grid edit.
+// A small project for the storage tests: two fragments, one stem, two grid edits.
 
 import type { Fact, FragmentEntry } from '../../domain/facts.ts'
 import { unknownMetadata } from '../../domain/fragment.ts'
@@ -34,6 +34,7 @@ export const sampleFacts: readonly Fact[] = [
       content: { type: 'section' },
     },
   },
+  { type: 'grid_edited', at, edit: { type: 'rename_track', path: [], trackId: 't', name: 'Low end' } },
 ]
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
