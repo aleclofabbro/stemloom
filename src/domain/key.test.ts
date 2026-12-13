@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { declaredKey, keyName, keysIn, readKey, shareNotes, transpositionFor, unknownKey, type MusicalKey } from './key.ts'
+import {
+  allKeys,
+  declaredKey,
+  keyName,
+  keySpokenName,
+  keysIn,
+  readKey,
+  shareNotes,
+  transpositionFor,
+  unknownKey,
+  type MusicalKey,
+} from './key.ts'
 
 const key = (text: string): MusicalKey => {
   const read = readKey(text)
@@ -72,5 +83,18 @@ describe('shareNotes', () => {
     expect(shareNotes({ a: key('Am'), b: key('Cmaj') })).toBe(true)
     expect(shareNotes({ a: key('Am'), b: key('Am') })).toBe(true)
     expect(shareNotes({ a: key('Am'), b: key('Amaj') })).toBe(false)
+  })
+})
+
+describe('keySpokenName and allKeys', () => {
+  it('says a key in words', () => {
+    expect(keySpokenName(key('Bbm'))).toBe('A# minor')
+    expect(keySpokenName(key('Cmaj'))).toBe('C major')
+  })
+
+  it('lists the 24 keys once each, each readable back from its name', () => {
+    expect(allKeys).toHaveLength(24)
+    expect(new Set(allKeys.map(keyName)).size).toBe(24)
+    expect(allKeys.map((each) => readKey(keyName(each).endsWith('m') ? keyName(each) : `${keyName(each)}maj`))).toEqual(allKeys)
   })
 })

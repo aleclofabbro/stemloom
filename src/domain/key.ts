@@ -55,6 +55,16 @@ const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', '
 /** Short name of a key, as packs write it: "Am", "F#", "C". */
 export const keyName = ({ tonic, mode }: MusicalKey): string => `${noteNames[tonic]}${mode === 'minor' ? 'm' : ''}`
 
+/** Name of a key in words, as a prompt says it: "A minor", "F# major". */
+export const keySpokenName = ({ tonic, mode }: MusicalKey): string => `${noteNames[tonic]} ${mode}`
+
+const pitchClasses = noteNames.map((_, index) => pitchClassOf(index))
+
+/** The 24 keys, majors first, each from C up: what a key picker offers. */
+export const allKeys: readonly MusicalKey[] = (['major', 'minor'] as const).flatMap((mode) =>
+  pitchClasses.map((tonic) => ({ tonic, mode })),
+)
+
 // --- transposition ------------------------------------------------------------------
 
 export type KeepOriginalReason = 'loop_key_unknown' | 'section_key_unknown'

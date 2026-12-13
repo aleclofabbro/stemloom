@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { metadataFromFileName } from './fileName.ts'
+import { fragmentNameOfFile, metadataFromFileName } from './fileName.ts'
 import { unknownMetadata } from './fragment.ts'
 import { keyName } from './key.ts'
 
@@ -46,5 +46,12 @@ describe('metadataFromFileName', () => {
   it('leaves unknown what is written twice with different values', () => {
     expect(read('Loop 90BPM remix 120BPM Am Em.wav')).toMatchObject({ bpm: 'unknown', key: 'unknown' })
     expect(read('Loop 90BPM (90 bpm) Am.wav')).toMatchObject({ bpm: 90, key: 'Am' })
+  })
+})
+
+describe('fragmentNameOfFile', () => {
+  it('drops the extension and keeps the rest as written', () => {
+    expect(fragmentNameOfFile('Drill 90BPM 4Bars Sub Loop Am.wav')).toBe('Drill 90BPM 4Bars Sub Loop Am')
+    expect(fragmentNameOfFile('groove_bass.mp3')).toBe('groove_bass')
   })
 })

@@ -7,9 +7,12 @@ import type { FragmentMetadata } from './fragment.ts'
 import { declaredKey, keysIn, unknownKey, type KeyState, type MusicalKey } from './key.ts'
 
 export const metadataFromFileName = (fileName: string): FragmentMetadata => {
-  const name = withoutExtension(fileName)
+  const name = fragmentNameOfFile(fileName)
   return { bpm: bpmIn(name), key: keyIn(name), bars: barsIn(name), instrument: instrumentIn(name) }
 }
+
+/** The name a file gets in the library: its own, without the extension. */
+export const fragmentNameOfFile = (fileName: string): string => withoutExtension(fileName)
 
 // --- tempo and bars ------------------------------------------------------------------
 

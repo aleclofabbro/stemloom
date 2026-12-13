@@ -1,0 +1,86 @@
+// What the interface says about every named outcome: one sentence per case,
+// matched exhaustively, so a new case cannot go unexplained.
+
+import type { RequestError } from '../app/generate.ts'
+import type { SkipReason } from '../app/importFiles.ts'
+import type { ProjectFileProblem } from '../adapters/storage/projectFile.ts'
+import type { BriefProblem } from '../domain/brief.ts'
+
+export type Explanation = { readonly title: string; readonly detail: string | undefined }
+
+export const explainRequestError = (error: RequestError): Explanation => {
+  switch (error.type) {
+    case 'missing_key':
+      return { title: 'No API key', detail: 'Enter an ElevenLabs API key to generate.' }
+    case 'invalid_key':
+      return { title: 'The API key was refused', detail: `${error.message} Check the key and its permissions.` }
+    case 'bad_prompt':
+      return {
+        title: 'The prompt was refused',
+        detail: error.suggestion === undefined ? error.message : `${error.message} Suggestion: ${error.suggestion}`,
+      }
+    case 'quota_exhausted':
+      return { title: 'Out of credits', detail: `${error.message} Wait for the credits to renew, or raise the key's limit.` }
+    case 'rate_limited':
+      return { title: 'Too many requests', detail: `${error.message} Try again in a little while.` }
+    case 'not_available_on_plan':
+      return { title: 'Not available on this plan', detail: error.message }
+    case 'invalid_request':
+      return { title: 'The request was not valid', detail: error.message }
+    case 'service_unavailable':
+      return { title: 'ElevenLabs is unavailable', detail: `${error.message} Try again later.` }
+    case 'network':
+      return { title: 'Network error', detail: `${error.message} Check the connection.` }
+    case 'unexpected_response':
+      return { title: 'Unexpected reply', detail: error.message }
+    case 'unusable_audio':
+      return { title: 'The audio could not be used', detail: error.message }
+  }
+}
+
+export const explainBriefProblem = (problem: BriefProblem): string => {
+  switch (problem.type) {
+    case 'nothing_described':
+      return 'Describe the music first.'
+    case 'tempo_out_of_range':
+      return `Tempo goes from ${String(problem.min)} to ${String(problem.max)} BPM.`
+    case 'duration_out_of_range':
+      return `A section lasts ${String(problem.min)}–${String(problem.max)} seconds.`
+    case 'missing_language':
+      return 'Say which language the vocals sing in.'
+    case 'missing_lyrics':
+      return 'Write the lyrics for the vocals.'
+    case 'bars_not_whole':
+      return 'Bars are a whole number, 1 or more.'
+    case 'loop_too_long':
+      return `A loop lasts at most 30 s: ${String(problem.maxBars)} bars at this tempo.`
+  }
+}
+
+export const explainSkip = (reason: SkipReason): string => {
+  switch (reason.type) {
+    case 'not_mp3_or_wav':
+      return 'not an MP3 or WAV file'
+    case 'silent':
+      return 'silent'
+    case 'undecodable':
+      return 'the browser could not decode it'
+  }
+}
+
+export const explainProjectFileProblem = (problem: ProjectFileProblem): string => {
+  switch (problem.type) {
+    case 'not_a_zip':
+      return 'This is not a stemloom project file (not a zip).'
+    case 'missing_facts':
+      return 'This zip holds no stemloom project.'
+    case 'unreadable_facts':
+      return `The project history is unreadable: ${problem.message}`
+    case 'unsupported_format':
+      return `Unsupported project file. ${problem.message}`
+    case 'invalid_fact':
+      return `The project history is damaged at ${problem.at}: expected ${problem.expected}.`
+    case 'missing_audio':
+      return `The project file lacks the audio ${problem.audioId}.`
+  }
+}
