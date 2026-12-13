@@ -15,11 +15,13 @@ export type ReplaceSongInput = {
   /** The grid of the song to replace: a nested one, or the song itself when left out. */
   readonly path?: GridPath | undefined
   readonly next: Grid
+  /** The seed a composition came from: recorded with it, so Reshuffle goes on from there after a reload. */
+  readonly seed?: number | undefined
 }
 
 /** The facts recorded, in order. Nothing is recorded if an edit would not apply, or if the log refuses any of them. */
-export const replaceSong = async ({ ports, song, path, next }: ReplaceSongInput): Promise<readonly Fact[]> => {
-  const facts = factsToReplaceSong({ ports, song, path, next })
+export const replaceSong = async ({ ports, song, path, next, seed }: ReplaceSongInput): Promise<readonly Fact[]> => {
+  const facts = factsToReplaceSong({ ports, song, path, next, seed })
   await ports.store.appendFacts(facts)
   return facts
 }
@@ -27,11 +29,14 @@ export const replaceSong = async ({ ports, song, path, next }: ReplaceSongInput)
 export type FactsToReplaceSongInput = Omit<ReplaceSongInput, 'ports'> & { readonly ports: Pick<AppPorts, 'now'> }
 
 /** The same facts, not yet recorded: for a use case that records them together with others. */
-export const factsToReplaceSong = ({ ports, song, path, next }: FactsToReplaceSongInput): readonly Fact[] => {
+export const factsToReplaceSong = ({ ports, song, path = [], next, seed }: FactsToReplaceSongInput): readonly Fact[] => {
   const edits = editsToReplace({ current: song, path, next })
   checkEdits({ song, edits })
   const at = ports.now()
-  return edits.map((edit): Fact => ({ type: 'grid_edited', at, edit }))
+  return [
+    ...edits.map((edit): Fact => ({ type: 'grid_edited', at, edit })),
+    ...(seed === undefined ? [] : [{ type: 'song_composed', at, path, seed } as const]),
+  ]
 }
 
 type CheckEditsInput = { readonly song: Grid; readonly edits: readonly GridEdit[] }

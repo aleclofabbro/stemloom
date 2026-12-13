@@ -46,7 +46,7 @@ describe('keysIn', () => {
 
 describe('transpositionFor', () => {
   const shift = (from: string, to: string) =>
-    transpositionFor({ loopKey: declaredKey(key(from)), sectionKey: declaredKey(key(to)) })
+    transpositionFor({ loopKey: declaredKey(key(from)), loopPitch: 'pitched', sectionKey: declaredKey(key(to)) })
 
   it('takes the shortest way, up or down', () => {
     expect(shift('Cmaj', 'Dmaj')).toEqual({ type: 'transpose', semitones: 2 })
@@ -67,15 +67,15 @@ describe('transpositionFor', () => {
   })
 
   it('keeps the loop as it is when a key is unknown, and says which', () => {
-    expect(transpositionFor({ loopKey: unknownKey, sectionKey: declaredKey(key('Am')) })).toEqual({
+    expect(transpositionFor({ loopKey: unknownKey, loopPitch: 'pitched', sectionKey: declaredKey(key('Am')) })).toEqual({
       type: 'keep_original',
       reason: 'loop_key_unknown',
     })
-    expect(transpositionFor({ loopKey: declaredKey(key('Am')), sectionKey: unknownKey })).toEqual({
+    expect(transpositionFor({ loopKey: declaredKey(key('Am')), loopPitch: 'pitched', sectionKey: unknownKey })).toEqual({
       type: 'keep_original',
       reason: 'section_key_unknown',
     })
-    expect(transpositionFor({ loopKey: unknownKey, sectionKey: unknownKey })).toEqual({
+    expect(transpositionFor({ loopKey: unknownKey, loopPitch: 'pitched', sectionKey: unknownKey })).toEqual({
       type: 'keep_original',
       reason: 'section_key_unknown',
     })
@@ -100,5 +100,17 @@ describe('keySpokenName and allKeys', () => {
     expect(allKeys).toHaveLength(24)
     expect(new Set(allKeys.map(keyName)).size).toBe(24)
     expect(allKeys.map((each) => readKey(keyName(each).endsWith('m') ? keyName(each) : `${keyName(each)}maj`))).toEqual(allKeys)
+  })
+})
+
+describe('transpositionFor, unpitched', () => {
+  it('never moves drums, whatever key they and the section declare', () => {
+    expect(
+      transpositionFor({ loopKey: declaredKey(key('Fm')), loopPitch: 'unpitched', sectionKey: declaredKey(key('Am')) }),
+    ).toEqual({ type: 'keep_original', reason: 'unpitched' })
+    expect(transpositionFor({ loopKey: unknownKey, loopPitch: 'unpitched', sectionKey: declaredKey(key('Am')) })).toEqual({
+      type: 'keep_original',
+      reason: 'unpitched',
+    })
   })
 })

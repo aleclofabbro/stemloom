@@ -27,7 +27,8 @@ type SectionHeaderProps = {
   /** Whether its own play goes round until stopped. */
   readonly looping: boolean
   readonly onToggleLoop: () => void
-  readonly onParams: (params: SectionParams) => void
+  /** Only what changed: two quick changes in a row each keep the other. */
+  readonly onParams: (params: Partial<SectionParams>) => void
   /** How many times in a row it plays in the song. */
   readonly onRepeat: (repeat: number) => void
   /** A copy of its own, right after it. */
@@ -58,7 +59,6 @@ export const SectionHeader = ({
   onExport,
 }: SectionHeaderProps) => {
   const { name, bars, tempo, key } = section
-  const params: SectionParams = { name, bars, tempo, key }
   const idle = activity === 'idle'
   const repeat = repeatOf(section)
   return (
@@ -80,7 +80,7 @@ export const SectionHeader = ({
         label="Section name"
         value={name}
         onCommit={(renamed) => {
-          onParams({ ...params, name: renamed })
+          onParams({ name: renamed })
         }}
       />
       <span class="section-head__end">
@@ -122,7 +122,7 @@ export const SectionHeader = ({
             max={sectionLimits.bars.max}
             step={1}
             onCommit={(changed) => {
-              onParams({ ...params, bars: changed })
+              onParams({ bars: changed })
             }}
           />
           <span class="param__unit">bars</span>
@@ -135,7 +135,7 @@ export const SectionHeader = ({
             max={sectionLimits.bpm.max}
             step={1}
             onCommit={(bpm) => {
-              onParams({ ...params, tempo: { bpm } })
+              onParams({ tempo: { bpm } })
             }}
           />
           <span class="param__unit">BPM</span>
@@ -146,7 +146,7 @@ export const SectionHeader = ({
           noneText="No key"
           size="inline"
           onChange={(changed) => {
-            onParams({ ...params, key: changed })
+            onParams({ key: changed })
           }}
         />
       </div>

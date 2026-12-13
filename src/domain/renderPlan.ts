@@ -4,10 +4,11 @@
 // nested grid is planned on its own first, then fitted like any other loop.
 // Seconds and ratios only: the audio adapter executes the plan, the cells show it.
 
-import { barsToSeconds, tempoOfBars } from './bars.ts'
+import { barsToSeconds, tempoOfBars, wholeBarsIn } from './bars.ts'
 import { loopBpmInSection, type BpmState, type LoopBarCount } from './bpm.ts'
 import type { AudioId, Fragment, FragmentId } from './fragment.ts'
 import { cellAt, playedOnce, repeatOf, sectionSeconds, type Cell, type Grid, type Section, type SectionId, type SectionParams, type TrackId } from './grid.ts'
+import { pitchOf, type Pitch } from './instrument.ts'
 import { shareNotes, transpositionFor, unknownKey, type KeyState, type Transposition } from './key.ts'
 import { volumeGainsOf, type TrackGains } from './mix.ts'
 
@@ -44,6 +45,8 @@ export type UnplayableReason =
   | { readonly type: 'fragment_missing'; readonly fragmentId: FragmentId }
   /** No declared tempo, and no length to estimate one from. */
   | { readonly type: 'tempo_unknown' }
+  /** No declared tempo, and a length no loop has: a one-shot, a whole song. */
+  | { readonly type: 'not_a_loop'; readonly seconds: number }
   /** A nested grid without a single loop to play. */
   | { readonly type: 'nested_empty' }
 
@@ -148,6 +151,8 @@ export const playsAnything = (plan: GridPlan): boolean =>
 export type LoopToFit = {
   readonly tempo: LoopTempo
   readonly key: KeyState
+  /** Drums and percussion keep their sound in any key. */
+  readonly pitch: Pitch
   /** Its audible length, at its own tempo. */
   readonly seconds: number
 }
@@ -170,7 +175,7 @@ export const fitLoop = ({ loop, section }: FitLoopInput): LoopFit => {
   return {
     tempo: loop.tempo,
     rate,
-    transposition: transpositionFor({ loopKey: loop.key, sectionKey: section.key }),
+    transposition: transpositionFor({ loopKey: loop.key, loopPitch: loop.pitch, sectionKey: section.key }),
     periodBars,
     periodSeconds,
     sourceSeconds: Math.min(loop.seconds, periodSeconds * rate),
@@ -178,8 +183,7 @@ export const fitLoop = ({ loop, section }: FitLoopInput): LoopFit => {
   }
 }
 
-const wholeBarsOf = ({ tempo, seconds }: LoopToFit): number =>
-  Math.max(1, Math.round(seconds / barsToSeconds({ bars: 1, tempo })))
+const wholeBarsOf = ({ tempo, seconds }: LoopToFit): number => wholeBarsIn({ seconds, tempo })
 
 type RepetitionsInput = { readonly periodBars: number; readonly section: SectionParams }
 
@@ -221,13 +225,20 @@ const planFragmentLoop = ({ fragmentId, section, library }: PlanFragmentLoopInpu
   const tempo = loopTempoOf(
     loopBpmInSection({ bpm: metadata.bpm, audibleSeconds: audio.audibleSeconds, sectionTempo: section.tempo }),
   )
-  if (tempo === undefined) return { type: 'unplayable', reason: { type: 'tempo_unknown' } }
+  if (tempo === undefined) return { type: 'unplayable', reason: unknownTempoReason(audio.audibleSeconds) }
   return {
     type: 'loop',
     source: { type: 'fragment', fragmentId, audioId: audio.id, name },
-    fit: fitLoop({ loop: { tempo, key: metadata.key, seconds: audio.audibleSeconds }, section }),
+    fit: fitLoop({
+      loop: { tempo, key: metadata.key, pitch: pitchOf(metadata.instrument), seconds: audio.audibleSeconds },
+      section,
+    }),
   }
 }
+
+// With a length to read, a tempo that stays unknown is a length no loop has.
+const unknownTempoReason = (seconds: number): UnplayableReason =>
+  Number.isFinite(seconds) && seconds > 0 ? { type: 'not_a_loop', seconds } : { type: 'tempo_unknown' }
 
 const loopTempoOf = (bpm: BpmState): LoopTempo | undefined => {
   if (bpm.type === 'unknown' || !(bpm.bpm > 0)) return undefined
@@ -248,7 +259,12 @@ const planNestedLoop = ({ grid, section, library }: PlanNestedLoopInput): CellPl
     type: 'loop',
     source: { type: 'nested', sections, gains: volumeGainsOf(grid.tracks) },
     fit: fitLoop({
-      loop: { tempo: { type: 'declared', bpm: tempoOfBars({ bars, seconds }).bpm }, key: sharedKeyOf(grid.sections), seconds },
+      loop: {
+        tempo: { type: 'declared', bpm: tempoOfBars({ bars, seconds }).bpm },
+        key: sharedKeyOf(grid.sections),
+        pitch: 'pitched',
+        seconds,
+      },
       section,
     }),
   }

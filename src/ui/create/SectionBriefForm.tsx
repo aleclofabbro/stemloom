@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks'
 import { generateSection } from '../../app/generate.ts'
-import { planSection, sectionBriefSeconds } from '../../domain/brief.ts'
+import { planSection, sectionBriefSecondsOf } from '../../domain/brief.ts'
+import { formatSeconds } from '../format.ts'
 import type { Generator } from '../generator.ts'
 import type { ProjectSession } from '../project/useOpenProject.ts'
 import { initialSectionForm, sectionBriefOf, type SectionForm } from './briefForm.ts'
@@ -9,12 +10,17 @@ import { RequestStatus } from './RequestStatus.tsx'
 import { idleRequest, type RequestState } from './requestState.ts'
 import { KeyField, NumberField, TextField } from './fields.tsx'
 
+// Whole bars that a section of 8 to 30 s can hold at common tempos.
+const sectionBarChoices = [4, 6, 8, 12, 16] as const
+
 type SectionBriefFormProps = { readonly session: ProjectSession; readonly generator: Generator }
 
 export const SectionBriefForm = ({ session, generator }: SectionBriefFormProps) => {
   const [form, setForm] = useState<SectionForm>(initialSectionForm)
   const [request, setRequest] = useState<RequestState>(idleRequest)
-  const plan = planSection(sectionBriefOf(form))
+  const brief = sectionBriefOf(form)
+  const plan = planSection(brief)
+  const seconds = sectionBriefSecondsOf(brief)
   /** The setter of one field. */
   const field =
     <K extends keyof SectionForm>(name: K) =>
@@ -51,14 +57,25 @@ export const SectionBriefForm = ({ session, generator }: SectionBriefFormProps) 
       <div class="brief__row">
         <NumberField label="BPM" value={form.bpm} onInput={field('bpm')} />
         <KeyField value={form.key} onChange={field('key')} />
-        <NumberField
-          label="Seconds"
-          min={sectionBriefSeconds.min}
-          max={sectionBriefSeconds.max}
-          value={form.seconds}
-          onInput={field('seconds')}
-        />
+        <label class="field">
+          <span class="field__label">Bars</span>
+          <select
+            class="input numeric"
+            value={form.bars}
+            onChange={(event) => {
+              field('bars')(event.currentTarget.value)
+            }}
+          >
+            {sectionBarChoices.map((bars) => (
+              <option key={bars} value={String(bars)}>
+                {bars}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
+      {/* In bars like the grid, so it lands there whole; the seconds follow from the tempo. */}
+      {seconds === undefined ? null : <p class="hint numeric">{formatSeconds(seconds)} · Music</p>}
       <label class="check">
         <input
           type="checkbox"
@@ -97,7 +114,15 @@ export const SectionBriefForm = ({ session, generator }: SectionBriefFormProps) 
         request={request}
         label="Generate section"
       />
-      <RequestStatus state={request} runningText="Composing the section…" />
+      <RequestStatus
+        state={request}
+        runningText="Composing the section…"
+        onUseSuggestion={(suggestion) => {
+          // The suggestion describes the whole music: it becomes the style, the other fields step aside.
+          setForm((current) => ({ ...current, style: suggestion, instruments: '', mood: '' }))
+          setRequest(idleRequest)
+        }}
+      />
     </form>
   )
 }

@@ -57,7 +57,14 @@ const Workspace = ({ session }: { readonly session: ProjectSession }) => {
         <ApiKeyPanel apiKey={apiKey} />
       </Header>
       <main class="workspace">
-        <LibraryPanel session={session} generator={generator} placing={placing} onPlacing={setPlacing} onNotice={setNotice} />
+        <LibraryPanel
+          session={session}
+          generator={generator}
+          placing={placing}
+          onPlacing={setPlacing}
+          onNotice={setNotice}
+          onUndo={steps.undo}
+        />
         <GridArea session={session} generator={generator} steps={steps} placing={placing} onPlacing={setPlacing} onNotice={setNotice} />
       </main>
       <NoticeBar

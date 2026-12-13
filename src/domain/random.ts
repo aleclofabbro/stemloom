@@ -23,8 +23,12 @@ export const seededRandom = (seed: Seed): Random => {
   }
 }
 
-/** The seed after this one: what "reshuffle" moves to. */
-export const nextSeed = (seed: Seed): Seed => mulberry32Output((seedOf(seed) + 0x6d2b79f5) >>> 0)
+/**
+ * The seed after this one: what "reshuffle" moves to. One more, so that it
+ * reads as the next: neighbouring seeds already give unrelated songs, the
+ * generator mixes them apart.
+ */
+export const nextSeed = (seed: Seed): Seed => seedOf(seedOf(seed) + 1)
 
 // --- picking with chance ---------------------------------------------------------------------
 

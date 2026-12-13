@@ -1,28 +1,56 @@
+// The search box, first and wide: every word a row shows can be typed in it.
+// Under it, genre, instrument, tempo and key; beside it, how many rows show.
+
 import { keyName, unknownKey } from '../../domain/key.ts'
-import { libraryFilterOf, type FilterForm } from './filterForm.ts'
+import { emptyFilterForm, isFiltering, libraryFilterOf, type FilterForm } from './filterForm.ts'
 import { KeyPicker } from './KeyPicker.tsx'
 
 type LibraryFiltersProps = {
   readonly form: FilterForm
   readonly genres: readonly string[]
   readonly instruments: readonly string[]
+  /** Rows in view, out of how many. */
+  readonly shown: number
+  readonly total: number
   readonly onChange: (form: FilterForm) => void
 }
 
-export const LibraryFilters = ({ form, genres, instruments, onChange }: LibraryFiltersProps) => {
+export const LibraryFilters = ({ form, genres, instruments, shown, total, onChange }: LibraryFiltersProps) => {
   const key = libraryFilterOf(form).key
+  const filtering = isFiltering(form)
   return (
     <div class="filters">
-      <input
-        class="input filters__search"
-        type="search"
-        placeholder="Search name, origin, key, instrument, genre"
-        aria-label="Search the library"
-        value={form.text}
-        onInput={(event) => {
-          onChange({ ...form, text: event.currentTarget.value })
-        }}
-      />
+      <div class="filters__search-row">
+        <span class="filters__search-box">
+          <span class="filters__search-icon" aria-hidden="true" />
+          <input
+            class="input filters__search"
+            type="search"
+            placeholder="Search: name, Imported, drums, Am, 90 bpm…"
+            aria-label="Search the library: every word a row shows"
+            value={form.text}
+            onInput={(event) => {
+              onChange({ ...form, text: event.currentTarget.value })
+            }}
+          />
+        </span>
+        {filtering ? (
+          <>
+            <span class="meta numeric filters__count" aria-live="polite">
+              {shown} of {total}
+            </span>
+            <button
+              type="button"
+              class="button button--small filters__clear"
+              onClick={() => {
+                onChange(emptyFilterForm)
+              }}
+            >
+              Clear
+            </button>
+          </>
+        ) : null}
+      </div>
       <div class="filters__row filters__row--tags">
         <select
           class="input input--small"

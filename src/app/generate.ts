@@ -12,6 +12,7 @@ import type {
   GenerationError,
   GenerationPort,
   Stem,
+  StemVariant,
 } from '../domain/generation.ts'
 import { failed, ok, type Result } from '../domain/result.ts'
 import { storeNewAudio, type AudioRefusal } from './newAudio.ts'
@@ -65,17 +66,20 @@ export type SeparateStemsInput = {
   readonly ports: AppPorts
   readonly generation: GenerationPort
   readonly parent: Fragment
+  /** Vocals and instrumental, or six parts. Both run on Starter (tried 13 Dec 2026). */
+  readonly variant: StemVariant
 }
 
-/** Two stems only: six need a plan above Starter. Each stem inherits the parent's metadata. */
+/** Each stem inherits the parent's metadata, its instrument the stem's name. */
 export const separateStemsOf = async ({
   ports,
   generation,
   parent,
+  variant,
 }: SeparateStemsInput): Promise<Result<StemsOutcome, RequestError>> => {
   const audio = await ports.store.readAudio(parent.audio.id)
   if (audio === undefined) throw new Error(`The audio of fragment ${parent.id} is missing from the store.`)
-  const reply = await generation.separateStems({ audio, variant: 'two_stems_v1' })
+  const reply = await generation.separateStems({ audio, variant })
   if (reply.type === 'failed') return reply
   const stems = await storeStems({ ports, parent, stems: reply.value })
   if (stems.type === 'failed') return stems

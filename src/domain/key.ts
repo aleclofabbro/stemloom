@@ -1,6 +1,8 @@
 // Musical keys: reading them as packs write them, and the shift that brings a
 // loop into the key of a section.
 
+import type { Pitch } from './instrument.ts'
+
 /** A note without octave: 0 = C, 1 = C♯ … 11 = B. */
 export type PitchClass = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11
 
@@ -67,14 +69,20 @@ export const allKeys: readonly MusicalKey[] = (['major', 'minor'] as const).flat
 
 // --- transposition ------------------------------------------------------------------
 
-export type KeepOriginalReason = 'loop_key_unknown' | 'section_key_unknown'
+/** Why a loop keeps its notes: drums have none to move, or a key is missing. */
+export type KeepOriginalReason = 'unpitched' | 'loop_key_unknown' | 'section_key_unknown'
 
 /** How a loop is pitched in a section. A zero shift means it is already in key. */
 export type Transposition =
   | { readonly type: 'transpose'; readonly semitones: number }
   | { readonly type: 'keep_original'; readonly reason: KeepOriginalReason }
 
-export type TranspositionInput = { readonly loopKey: KeyState; readonly sectionKey: KeyState }
+export type TranspositionInput = {
+  readonly loopKey: KeyState
+  /** Drums and percussion: never transposed, whatever key they declare. */
+  readonly loopPitch: Pitch
+  readonly sectionKey: KeyState
+}
 
 /**
  * The shortest shift from the loop key to the section key, from -6 to +5 semitones.
@@ -83,11 +91,13 @@ export type TranspositionInput = { readonly loopKey: KeyState; readonly sectionK
  *   needs no shift and A minor in G major goes down 5. The loop keeps its own mode.
  * - Tritone: a shift of 6 goes down (-6). Pitching down keeps voices and
  *   transients more natural than pitching up the same amount.
+ * - Drums and percussion have no notes to move: left as they are, key or not.
  * - A section without a key transposes nothing. In a section with one, a loop
  *   of unknown key is left as it is: the reason says which, so the cell can
  *   flag the loop that stays out of key.
  */
-export const transpositionFor = ({ loopKey, sectionKey }: TranspositionInput): Transposition => {
+export const transpositionFor = ({ loopKey, loopPitch, sectionKey }: TranspositionInput): Transposition => {
+  if (loopPitch === 'unpitched') return { type: 'keep_original', reason: 'unpitched' }
   if (sectionKey.type === 'unknown') return { type: 'keep_original', reason: 'section_key_unknown' }
   if (loopKey.type === 'unknown') return { type: 'keep_original', reason: 'loop_key_unknown' }
   return { type: 'transpose', semitones: shortestShift({ from: loopKey.key, to: sectionKey.key }) }

@@ -4,7 +4,7 @@
 
 import type { Fact } from '../../domain/facts.ts'
 import { unknownGenre } from '../../domain/genre.ts'
-import { array, literal, number, object, optional, string, tagged, withDefault, type Decoder } from './decode.ts'
+import { array, literal, number, object, optional, partial, string, tagged, withDefault, type Decoder } from './decode.ts'
 
 const pitchClass = literal(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)
 
@@ -44,7 +44,9 @@ const fragmentEntry = object(fragmentFields)
 
 const tempo = object({ bpm: number })
 
-const sectionParams = object({ name: string, bars: number, tempo, key: keyState })
+const sectionFields = { name: string, bars: number, tempo, key: keyState }
+
+const sectionParams = object(sectionFields)
 
 const cellPlace = object({ sectionId: string, trackId: string })
 
@@ -65,7 +67,8 @@ const gridEdit = tagged({
     trackId: string,
     content: tagged({ empty: object({}), loop: object({ fragmentId: string }), section: object({}) }),
   }),
-  set_section_params: object({ path, sectionId: string, params: sectionParams }),
+  // Older facts carry every field; newer ones only what changed.
+  set_section_params: object({ path, sectionId: string, params: partial(sectionFields) }),
   set_track_volume: object({ path, trackId: string, volume: number }),
   set_section_repeat: object({ path, sectionId: string, repeat: number }),
   duplicate_section: object({ path, sectionId: string, copyId: string, name: string }),
@@ -90,7 +93,10 @@ export const decodeFact: Decoder<Fact> = tagged({
     stems: array(object({ ...fragmentFields, stemName: string })),
   }),
   fragment_metadata_corrected: object({ at: string, fragmentId: string, metadata }),
+  fragment_renamed: object({ at: string, fragmentId: string, name: string }),
+  fragment_removed: object({ at: string, fragmentId: string }),
   grid_edited: object({ at: string, edit: gridEdit }),
+  song_composed: object({ at: string, path, seed: number }),
   step_undone: object({ at: string }),
   step_redone: object({ at: string }),
 })

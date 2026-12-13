@@ -56,3 +56,9 @@ describe('genresIn', () => {
     ])
   })
 })
+
+describe('libraryFilterOf, bounds the wrong way round', () => {
+  it('reads a lowest BPM above the highest as the range meant', () => {
+    expect(libraryFilterOf({ ...emptyFilterForm, bpmMin: '120', bpmMax: '90' }).bpmRange).toEqual({ min: 90, max: 120 })
+  })
+})

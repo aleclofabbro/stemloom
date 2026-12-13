@@ -19,7 +19,7 @@ const lofi: SectionBrief = {
   mood: 'warm, nostalgic.',
   bpm: 90,
   key: am,
-  seconds: 10,
+  bars: 4,
   voice: { type: 'instrumental' },
 }
 
@@ -58,12 +58,13 @@ describe('planSection', () => {
   it('plans the request and declares tempo, key and genre from the brief', () => {
     const plan = planSection(lofi)
     if (plan.type !== 'ok') throw new Error('expected a plan')
-    expect(plan.value.request).toEqual({ prompt: writeSectionPrompt(lofi), durationMs: 10_000, instrumental: true })
+    // 4 bars at 90 BPM.
+    expect(plan.value.request).toEqual({ prompt: writeSectionPrompt(lofi), durationMs: 10_667, instrumental: true })
     expect(plan.value.name).toBe('Lo-fi hip hop')
     expect(plan.value.metadata).toEqual({
       bpm: { type: 'declared', bpm: 90, source: 'brief' },
       key: { type: 'declared', key: am },
-      bars: undefined,
+      bars: 4,
       instrument: undefined,
       genre: { type: 'declared', genre: 'lo-fi', source: 'brief' },
     })
@@ -74,19 +75,25 @@ describe('planSection', () => {
     expect(plan.type === 'ok' ? plan.value.metadata.genre : plan).toEqual({ type: 'unknown' })
   })
 
-  it('keeps tempo and key unknown when the brief leaves them out', () => {
-    const plan = planSection({ ...lofi, bpm: undefined, key: undefined })
-    expect(plan.type === 'ok' ? [plan.value.metadata.bpm.type, plan.value.metadata.key.type] : plan).toEqual([
-      'unknown',
-      'unknown',
+  it('keeps the key unknown when the brief leaves it out', () => {
+    const plan = planSection({ ...lofi, key: undefined })
+    expect(plan.type === 'ok' ? plan.value.metadata.key.type : plan).toBe('unknown')
+  })
+
+  it('says how many bars fit at the tempo when the section is too short or too long', () => {
+    // A bar at 90 BPM lasts 2.67 s: 3 to 11 bars make 8 to 30 s.
+    const outcome = planSection({ ...lofi, bars: 16 })
+    expect(outcome.type === 'failed' ? outcome.error : outcome).toEqual([
+      { type: 'section_bars_out_of_range', minBars: 3, maxBars: 11 },
     ])
   })
 
   it.each([
     [{ style: '', instruments: '', mood: ' ' }, ['nothing_described']],
-    [{ seconds: 7 }, ['duration_out_of_range']],
-    [{ seconds: 31 }, ['duration_out_of_range']],
+    [{ bars: 2 }, ['section_bars_out_of_range']],
+    [{ bars: 16 }, ['section_bars_out_of_range']],
     [{ bpm: 0 }, ['tempo_out_of_range']],
+    [{ bpm: undefined }, ['missing_tempo']],
     [{ voice: { type: 'vocals', language: '', lyrics: '' } }, ['missing_language', 'missing_lyrics']],
   ] as const)('%j is refused: %j', (change, problems) => {
     expect(problemTypes(planSection({ ...lofi, ...change }))).toEqual(problems)
@@ -108,7 +115,7 @@ describe('planLoop', () => {
   })
 
   it('spells the key out when there is one', () => {
-    expect(writeLoopDescription({ ...drums, key: am, bars: 1 })).toBe(
+    expect(writeLoopDescription({ ...drums, bpm: 90, key: am, bars: 1 })).toBe(
       'Tight boom-bap drums, dry. 90 BPM, 1 bar of 4/4, in A minor. Seamless loop.',
     )
   })
@@ -124,6 +131,7 @@ describe('planLoop', () => {
     [{ description: ' ' }, ['nothing_described']],
     [{ bars: 2.5 }, ['bars_not_whole']],
     [{ bpm: Number.NaN }, ['tempo_out_of_range']],
+    [{ bpm: undefined }, ['missing_tempo']],
   ] as const)('%j is refused: %j', (change, problems) => {
     expect(problemTypes(planLoop({ ...drums, ...change }))).toEqual(problems)
   })

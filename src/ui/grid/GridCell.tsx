@@ -329,9 +329,8 @@ const explainSize = (grid: Grid): string =>
 const TranspositionFlag = ({ transposition }: { readonly transposition: Transposition }) => {
   if (transposition.type === 'transpose')
     return transposition.semitones === 0 ? null : <span class="meta">{formatSemitones(transposition.semitones)}</span>
-  // In a section without a key nothing is transposed: no need to say it on every cell.
-  if (transposition.reason === 'section_key_unknown') return null
-  return <span class="flag">key?</span>
+  // Drums have no notes to move, and in a section without a key nothing is transposed: no need to say it on every cell.
+  return transposition.reason === 'loop_key_unknown' ? <span class="flag">key?</span> : null
 }
 
 type CellNoteProps = {

@@ -1,10 +1,14 @@
 // One fragment in the library: its name, genre and origin, the strip that
 // plays it (and drags into the grid, by its id), the button that takes it to
-// the grid without dragging, and the metadata that can be corrected.
+// the grid without dragging, and the metadata that can be corrected. Behind
+// its menu: rename, split into stems, delete; each opens in the row itself.
 
+import { useEffect, useRef, useState } from 'preact/hooks'
 import type { BrowserClips } from '../../adapters/audio/browserClips.ts'
 import type { BpmState } from '../../domain/bpm.ts'
-import type { Fragment, FragmentMetadata, FragmentOrigin } from '../../domain/fragment.ts'
+import { barsOfFragment, withTempo, type Fragment, type FragmentMetadata, type FragmentOrigin } from '../../domain/fragment.ts'
+import type { StemVariant } from '../../domain/generation.ts'
+import { pitchOf } from '../../domain/instrument.ts'
 import type { KeyState } from '../../domain/key.ts'
 import { RequestStatus } from '../create/RequestStatus.tsx'
 import type { RequestState } from '../create/requestState.ts'
@@ -16,13 +20,25 @@ import { startFragmentDrag } from './fragmentDrag.ts'
 import { GenreControl } from './GenreControl.tsx'
 import { KeyPicker } from './KeyPicker.tsx'
 import { LoopToggle } from '../shell/LoopToggle.tsx'
+import { Menu, type MenuItem } from '../shell/Menu.tsx'
 import type { PreviewState } from './usePreview.ts'
 
 /** Whether this fragment can be split now, and why not. */
 export type StemsAction =
   | { readonly type: 'hidden' }
-  | { readonly type: 'available'; readonly run: () => void }
+  /** `spends` when the key is a real one: the split costs credits. */
+  | { readonly type: 'available'; readonly spends: boolean; readonly run: (variant: StemVariant) => void }
   | { readonly type: 'unavailable'; readonly reason: string }
+
+/** What opens in the row, below its line: one at a time. */
+type RowPanel =
+  | { readonly type: 'none' }
+  | { readonly type: 'renaming' }
+  /** The fragment plays in cells: deleting it empties them, so it is said first. */
+  | { readonly type: 'confirming_removal' }
+  | { readonly type: 'choosing_stems' }
+
+const noPanel: RowPanel = { type: 'none' }
 
 /** How this fragment gets into the grid without being dragged, as things stand. */
 export type ToGridAction =
@@ -42,6 +58,10 @@ type FragmentRowProps = {
   readonly looping: boolean
   readonly onToggleLoop: () => void
   readonly onCorrect: (metadata: FragmentMetadata) => void
+  readonly onRename: (name: string) => void
+  /** How many cells of the song play it, nested ones included. */
+  readonly cellsPlaying: number
+  readonly onRemove: () => void
   readonly toGrid: ToGridAction
   readonly stems: StemsAction
   readonly stemsRequest: RequestState
@@ -55,17 +75,36 @@ export const FragmentRow = ({
   looping,
   onToggleLoop,
   onCorrect,
+  onRename,
+  cellsPlaying,
+  onRemove,
   toGrid,
   stems,
   stemsRequest,
 }: FragmentRowProps) => {
   const { metadata } = fragment
+  const [panel, setPanel] = useState<RowPanel>(noPanel)
   const previewHere = preview.type !== 'stopped' && preview.fragmentId === fragment.id ? preview.type : 'stopped'
+  // A new tempo changes the bars the audio lasts: both are corrected together.
   const correct = (bpm: BpmState) => {
-    onCorrect({ ...metadata, bpm })
+    onCorrect(withTempo({ fragment, bpm }))
   }
+  const bars = barsOfFragment(fragment)
+  const unpitched = pitchOf(metadata.instrument) === 'unpitched'
+  const closePanel = () => {
+    setPanel(noPanel)
+  }
+  // What opens in the row comes into view, with the focus on its first control: the row may be the last of the list.
+  const row = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    if (panel.type !== 'confirming_removal' && panel.type !== 'choosing_stems') return
+    const opened = row.current?.querySelector<HTMLElement>('.fragment__panel')
+    opened?.scrollIntoView({ block: 'nearest' })
+    opened?.querySelector<HTMLElement>('input, button')?.focus({ preventScroll: true })
+  }, [panel.type])
   return (
     <li
+      ref={row}
       class={`fragment${previewHere === 'stopped' ? '' : ' is-previewing'}${toGrid.type === 'picked' ? ' is-picked' : ''}`}
       draggable
       onDragStart={(event) => {
@@ -73,9 +112,19 @@ export const FragmentRow = ({
       }}
     >
       <div class="fragment__title">
-        <span class="fragment__name" title={fragment.name}>
-          {fragment.name}
-        </span>
+        {panel.type === 'renaming' ? (
+          <RenameField
+            name={fragment.name}
+            onDone={(name) => {
+              closePanel()
+              if (name !== undefined) onRename(name)
+            }}
+          />
+        ) : (
+          <span class="fragment__name" title={fragment.name}>
+            {fragment.name}
+          </span>
+        )}
         <GenreControl
           genre={metadata.genre}
           label={`Genre of ${fragment.name}`}
@@ -101,10 +150,12 @@ export const FragmentRow = ({
       <div class="fragment__foot">
         <div class="fragment__meta numeric">
           <BpmControl bpm={metadata.bpm} onChange={correct} />
+          {/* Drums and percussion have no key to lack: never transposed, never flagged. */}
           <KeyPicker
             value={metadata.key}
             label={`Key of ${fragment.name}`}
-            noneText="Key?"
+            noneText={unpitched ? 'No key' : 'Key?'}
+            flagsNone={!unpitched}
             size="inline"
             onChange={(key: KeyState) => {
               onCorrect({ ...metadata, key })
@@ -112,9 +163,10 @@ export const FragmentRow = ({
           />
           {/* Before the figures: where the line runs out of room, whole figures go, never half an instrument. */}
           {metadata.instrument === undefined ? null : <span class="chip">{metadata.instrument}</span>}
-          {metadata.bars === undefined ? null : (
+          {/* At its tempo, as a cell plays it: the row and the grid say the same. */}
+          {bars === undefined ? null : (
             <span class="meta">
-              {metadata.bars} {metadata.bars === 1 ? 'bar' : 'bars'}
+              {bars} {bars === 1 ? 'bar' : 'bars'}
             </span>
           )}
           <span class="meta">{formatSeconds(fragment.audio.audibleSeconds)}</span>
@@ -122,13 +174,193 @@ export const FragmentRow = ({
         {/* Secondary: shown when the row is pointed at or holds the focus. */}
         <div class="fragment__actions">
           <BpmCorrections bpm={metadata.bpm} onChange={correct} />
-          <StemsButton name={fragment.name} stems={stems} running={stemsRequest.type === 'running'} />
+          <Menu
+            label={`More for ${fragment.name}`}
+            items={rowMenuItems({
+              stems,
+              running: stemsRequest.type === 'running',
+              onRename: () => {
+                setPanel({ type: 'renaming' })
+              },
+              onStems: () => {
+                setPanel({ type: 'choosing_stems' })
+              },
+              onRemove: () => {
+                if (cellsPlaying === 0) onRemove()
+                else setPanel({ type: 'confirming_removal' })
+              },
+            })}
+          />
         </div>
       </div>
+      {panel.type === 'confirming_removal' ? (
+        <RemovalQuestion
+          name={fragment.name}
+          cells={cellsPlaying}
+          onRemove={() => {
+            closePanel()
+            onRemove()
+          }}
+          onKeep={closePanel}
+        />
+      ) : null}
+      {panel.type === 'choosing_stems' && stems.type === 'available' ? (
+        <StemsChoice
+          name={fragment.name}
+          spends={stems.spends}
+          onSplit={(variant) => {
+            closePanel()
+            stems.run(variant)
+          }}
+          onCancel={closePanel}
+        />
+      ) : null}
       <RequestStatus state={stemsRequest} runningText="Splitting into stems…" />
     </li>
   )
 }
+
+type RowMenuInput = {
+  readonly stems: StemsAction
+  readonly running: boolean
+  readonly onRename: () => void
+  readonly onStems: () => void
+  readonly onRemove: () => void
+}
+
+const rowMenuItems = ({ stems, running, onRename, onStems, onRemove }: RowMenuInput): readonly MenuItem[] => [
+  { label: 'Rename', onSelect: onRename },
+  ...(stems.type === 'hidden'
+    ? []
+    : [
+        {
+          label: 'Split into stems…',
+          title: stems.type === 'available' ? 'Vocals + instrumental, or six parts: one fragment per part' : stems.reason,
+          disabled: stems.type === 'unavailable' || running,
+          onSelect: onStems,
+        },
+      ]),
+  { label: 'Delete', title: 'Out of the library, and out of the cells that play it. Undo brings it back.', onSelect: onRemove },
+]
+
+type RenameFieldProps = {
+  readonly name: string
+  /** The new name, or undefined when nothing changes: blank, the same, or Escape. */
+  readonly onDone: (name: string | undefined) => void
+}
+
+const RenameField = ({ name, onDone }: RenameFieldProps) => {
+  // Escape leaves the field: the blur that follows must not rename.
+  const [cancelled, setCancelled] = useState(false)
+  const done = (typed: string) => {
+    const trimmed = typed.trim()
+    onDone(trimmed === '' || trimmed === name ? undefined : trimmed)
+  }
+  return (
+    <input
+      class="input input--small fragment__rename"
+      type="text"
+      aria-label={`New name for ${name}`}
+      defaultValue={name}
+      ref={(input) => {
+        if (input !== null && document.activeElement !== input) input.select()
+      }}
+      onBlur={(event) => {
+        if (!cancelled) done(event.currentTarget.value)
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') done(event.currentTarget.value)
+        if (event.key !== 'Escape') return
+        event.preventDefault()
+        event.stopPropagation()
+        setCancelled(true)
+        onDone(undefined)
+      }}
+    />
+  )
+}
+
+type RemovalQuestionProps = {
+  readonly name: string
+  readonly cells: number
+  readonly onRemove: () => void
+  readonly onKeep: () => void
+}
+
+const RemovalQuestion = ({ name, cells, onRemove, onKeep }: RemovalQuestionProps) => (
+  <div class="fragment__panel hint hint--warning" role="alert">
+    <span>
+      “{name}” plays in {cells} {cells === 1 ? 'cell' : 'cells'} of the song: deleting it empties {cells === 1 ? 'it' : 'them'}. Undo
+      brings both back.
+    </span>
+    <span class="fragment__panel-actions">
+      <button type="button" class="button button--tonal button--small" onClick={onKeep}>
+        Keep it
+      </button>
+      <button type="button" class="button button--soft button--small" onClick={onRemove}>
+        Delete
+      </button>
+    </span>
+  </div>
+)
+
+type StemsChoiceProps = {
+  readonly name: string
+  readonly spends: boolean
+  readonly onSplit: (variant: StemVariant) => void
+  readonly onCancel: () => void
+}
+
+/** Which separation, said with what it gives back, before anything is spent. */
+const StemsChoice = ({ name, spends, onSplit, onCancel }: StemsChoiceProps) => {
+  const [variant, setVariant] = useState<StemVariant>('two_stems_v1')
+  return (
+    <form
+      class="fragment__panel stems-choice"
+      aria-label={`Split ${name} into stems`}
+      onSubmit={(event) => {
+        event.preventDefault()
+        onSplit(variant)
+      }}
+    >
+      <fieldset class="stems-choice__options">
+        <legend class="field__label">Stems</legend>
+        {stemVariants.map(({ value, label, detail }) => (
+          <label key={value} class="check">
+            <input
+              type="radio"
+              name={`stems-${name}`}
+              checked={variant === value}
+              onChange={() => {
+                setVariant(value)
+              }}
+            />
+            <span>
+              {label} <span class="meta">{detail}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      {variant === 'two_stems_v1' ? (
+        <p class="hint">On music without vocals, the instrumental comes back nearly the same as this, and the vocals silent.</p>
+      ) : null}
+      <p class="hint">{spends ? 'Spends credits of your ElevenLabs key.' : 'The fake generator spends nothing.'}</p>
+      <span class="fragment__panel-actions">
+        <button type="button" class="button button--tonal button--small" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="submit" class="button button--soft button--small">
+          Split
+        </button>
+      </span>
+    </form>
+  )
+}
+
+const stemVariants: readonly { readonly value: StemVariant; readonly label: string; readonly detail: string }[] = [
+  { value: 'two_stems_v1', label: 'Vocals + instrumental', detail: '2 stems' },
+  { value: 'six_stems_v1', label: 'Six parts', detail: 'vocals, drums, bass, guitar, piano, other' },
+]
 
 type ToGridButtonProps = { readonly name: string; readonly toGrid: ToGridAction }
 
@@ -172,24 +404,6 @@ const ToGridButton = ({ name, toGrid }: ToGridButtonProps) => {
         </button>
       )
   }
-}
-
-type StemsButtonProps = { readonly name: string; readonly stems: StemsAction; readonly running: boolean }
-
-const StemsButton = ({ name, stems, running }: StemsButtonProps) => {
-  if (stems.type === 'hidden') return null
-  return (
-    <button
-      type="button"
-      class="button button--tonal button--small"
-      aria-label={`Split ${name} into stems`}
-      title={stems.type === 'available' ? 'Split into stems: one fragment per part' : stems.reason}
-      disabled={stems.type === 'unavailable' || running}
-      onClick={stems.type === 'available' ? stems.run : undefined}
-    >
-      Stems
-    </button>
-  )
 }
 
 const originLabels: Readonly<Record<FragmentOrigin['type'], string>> = {

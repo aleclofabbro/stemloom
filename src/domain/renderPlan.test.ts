@@ -22,14 +22,20 @@ import {
 const aMinor = declaredKey({ tonic: 9, mode: 'minor' })
 const cMinor = declaredKey({ tonic: 0, mode: 'minor' })
 
-type FragmentInput = { readonly id: string; readonly seconds: number; readonly bpm?: BpmState; readonly key?: KeyState }
+type FragmentInput = {
+  readonly id: string
+  readonly seconds: number
+  readonly bpm?: BpmState
+  readonly key?: KeyState
+  readonly instrument?: string
+}
 
-const fragment = ({ id, seconds, bpm = unknownBpm, key = unknownKey }: FragmentInput): Fragment => ({
+const fragment = ({ id, seconds, bpm = unknownBpm, key = unknownKey, instrument }: FragmentInput): Fragment => ({
   id,
   name: id,
   origin: { type: 'imported', fileName: `${id}.mp3` },
   audio: { id: `audio-${id}`, format: 'mp3', audibleSeconds: seconds },
-  metadata: { bpm, key, bars: undefined, instrument: undefined, genre: unknownGenre },
+  metadata: { bpm, key, bars: undefined, instrument, genre: unknownGenre },
   addedAt: '2026-12-13T10:00:00.000Z',
 })
 
@@ -42,6 +48,8 @@ const library = [
   fragment({ id: 'keys', seconds: 10, bpm: declared(90) }),
   fragment({ id: 'found', seconds: 10.67 }),
   fragment({ id: 'no-length', seconds: 0 }),
+  fragment({ id: 'one-shot', seconds: 0.2 }),
+  fragment({ id: 'hats', seconds: fourBarsAt90, bpm: declared(90), key: aMinor, instrument: 'hats' }),
 ]
 
 const chorus: SectionParams = { name: 'Chorus', bars: 8, tempo: { bpm: 120 }, key: cMinor }
@@ -79,7 +87,7 @@ const fitOf = (plan: GridPlan, trackId: string): LoopFit | undefined => {
 describe('fitLoop', () => {
   it('stretches a 4-bar loop at 90 BPM to a section at 120 and repeats it for its 8 bars', () => {
     const fit = fitLoop({
-      loop: { tempo: { type: 'declared', bpm: 90 }, key: aMinor, seconds: fourBarsAt90 },
+      loop: { tempo: { type: 'declared', bpm: 90 }, key: aMinor, pitch: 'pitched', seconds: fourBarsAt90 },
       section: chorus,
     })
     expect(fit.rate).toBeCloseTo(4 / 3, 12)
@@ -93,18 +101,18 @@ describe('fitLoop', () => {
   })
 
   it('transposes A minor to C minor by the shortest shift, +3', () => {
-    const fit = fitLoop({ loop: { tempo: { type: 'declared', bpm: 90 }, key: aMinor, seconds: fourBarsAt90 }, section: chorus })
+    const fit = fitLoop({ loop: { tempo: { type: 'declared', bpm: 90 }, key: aMinor, pitch: 'pitched', seconds: fourBarsAt90 }, section: chorus })
     expect(fit.transposition).toEqual({ type: 'transpose', semitones: 3 })
   })
 
   it('leaves a loop of unknown key as it is, and says why', () => {
-    const fit = fitLoop({ loop: { tempo: { type: 'declared', bpm: 90 }, key: unknownKey, seconds: 4 }, section: chorus })
+    const fit = fitLoop({ loop: { tempo: { type: 'declared', bpm: 90 }, key: unknownKey, pitch: 'pitched', seconds: 4 }, section: chorus })
     expect(fit.transposition).toEqual({ type: 'keep_original', reason: 'loop_key_unknown' })
   })
 
   it('cuts the last repetition with the section', () => {
     const fit = fitLoop({
-      loop: { tempo: { type: 'declared', bpm: 120 }, key: unknownKey, seconds: 8 },
+      loop: { tempo: { type: 'declared', bpm: 120 }, key: unknownKey, pitch: 'pitched', seconds: 8 },
       section: { ...chorus, bars: 6 },
     })
     expect(fit.rate).toBe(1)
@@ -117,7 +125,7 @@ describe('fitLoop', () => {
   it('keeps the declared tempo of a loop cut a little long, and cuts what overruns its bars', () => {
     // An MP3 of 4 bars at 90 BPM with 30 ms more at the end.
     const fit = fitLoop({
-      loop: { tempo: { type: 'declared', bpm: 90 }, key: unknownKey, seconds: fourBarsAt90 + 0.03 },
+      loop: { tempo: { type: 'declared', bpm: 90 }, key: unknownKey, pitch: 'pitched', seconds: fourBarsAt90 + 0.03 },
       section: chorus,
     })
     expect(fit.rate).toBeCloseTo(4 / 3, 12)
@@ -127,14 +135,14 @@ describe('fitLoop', () => {
 
   it('leaves silence after a loop that falls short of its bars', () => {
     // 10 s at 90 BPM are 3.75 bars: it restarts every 4.
-    const fit = fitLoop({ loop: { tempo: { type: 'declared', bpm: 90 }, key: unknownKey, seconds: 10 }, section: chorus })
+    const fit = fitLoop({ loop: { tempo: { type: 'declared', bpm: 90 }, key: unknownKey, pitch: 'pitched', seconds: 10 }, section: chorus })
     expect(fit.periodBars).toBe(4)
     expect(fit.sourceSeconds).toBe(10)
     expect(fit.sourceSeconds / fit.rate).toBeLessThan(fit.periodSeconds)
   })
 
   it('repeats a loop shorter than a bar every bar', () => {
-    const fit = fitLoop({ loop: { tempo: { type: 'declared', bpm: 120 }, key: unknownKey, seconds: 0.5 }, section: chorus })
+    const fit = fitLoop({ loop: { tempo: { type: 'declared', bpm: 120 }, key: unknownKey, pitch: 'pitched', seconds: 0.5 }, section: chorus })
     expect(fit.periodBars).toBe(1)
     expect(fit.repetitions).toHaveLength(8)
   })
@@ -166,6 +174,16 @@ describe('planGrid', () => {
     const plan = planGrid({ grid: build([...editsOf(song), loopIn('no-length', 'a'), loopIn('ghost', 'b')]), library })
     expect(cellOf(plan, 'a')).toEqual({ type: 'unplayable', reason: { type: 'tempo_unknown' } })
     expect(cellOf(plan, 'b')).toEqual({ type: 'unplayable', reason: { type: 'fragment_missing', fragmentId: 'ghost' } })
+  })
+
+  it('plays no one-shot at a made-up tempo: its length is no loop', () => {
+    const plan = planGrid({ grid: build([...editsOf(song), loopIn('one-shot', 'b')]), library })
+    expect(cellOf(plan, 'b')).toEqual({ type: 'unplayable', reason: { type: 'not_a_loop', seconds: 0.2 } })
+  })
+
+  it('never transposes drums and percussion, even with a key declared', () => {
+    const fit = fitOf(planGrid({ grid: build([...editsOf(song), loopIn('hats', 'b')]), library }), 'b')
+    expect(fit?.transposition).toEqual({ type: 'keep_original', reason: 'unpitched' })
   })
 })
 

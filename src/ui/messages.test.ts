@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LoopFit } from '../domain/renderPlan.ts'
-import { explainFit, explainRequestError } from './messages.ts'
+import { explainFit, explainNestedContext, explainRequestError, explainSilentStems } from './messages.ts'
 
 describe('explainRequestError', () => {
   it("shows the generator's suggestion for a refused prompt", () => {
@@ -44,5 +44,31 @@ describe('explainFit', () => {
   it('says why a loop of unknown key is not transposed, but not in a section without a key', () => {
     expect(explainFit({ ...fit, transposition: { type: 'keep_original', reason: 'loop_key_unknown' } })).toContain('key?: not transposed')
     expect(explainFit({ ...fit, transposition: { type: 'keep_original', reason: 'section_key_unknown' } })).not.toContain('key?')
+  })
+})
+
+describe('explainSilentStems', () => {
+  it('says why an instrumental gives back nearly the same audio', () => {
+    expect(explainSilentStems({ variant: 'two_stems_v1', kept: ['instrumental'], silent: ['vocals'] })).toMatch(
+      /^The vocals came back silent and were left out: this has no vocals/,
+    )
+  })
+
+  it('names the silent parts of six, and says nothing when none was silent', () => {
+    expect(explainSilentStems({ variant: 'six_stems_v1', kept: ['drums'], silent: ['guitar', 'vocals'] })).toBe(
+      'Left out, because they came back silent: guitar, vocals. This music has none of those parts.',
+    )
+    expect(explainSilentStems({ variant: 'two_stems_v1', kept: ['vocals', 'instrumental'], silent: [] })).toBeUndefined()
+  })
+})
+
+describe('explainNestedContext', () => {
+  const verse = { name: 'Verse', bars: 4, tempo: { bpm: 90 }, key: { type: 'declared', key: { tonic: 9, mode: 'minor' } } } as const
+
+  it('says the tempo and key it is fitted to, and what the cell cuts', () => {
+    expect(explainNestedContext({ enclosing: verse, bars: 4 })).toBe(
+      'Plays as one loop in Verse, at 90 BPM in Am: its own tempo and key are fitted to those.',
+    )
+    expect(explainNestedContext({ enclosing: verse, bars: 16 })).toMatch(/Its 16 bars are longer than the 4 bars of the cell: only the first 4 play there\.$/)
   })
 })

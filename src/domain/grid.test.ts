@@ -3,6 +3,7 @@ import {
   applyGridEdit,
   breadcrumbsOf,
   cellAt,
+  cellsPlaying,
   copyNameOf,
   emptyGrid,
   enclosingSectionAt,
@@ -11,6 +12,7 @@ import {
   newTrackName,
   repeatOf,
   sectionSeconds,
+  withoutFragment,
   type Grid,
   type GridEdit,
   type SectionParams,
@@ -292,5 +294,36 @@ describe('moving and copying cells', () => {
       'track_not_found',
       'section_not_found',
     ])
+  })
+})
+
+describe('cellsPlaying and withoutFragment', () => {
+  const nested: Grid = {
+    tracks: [{ id: 'n', name: 'N' }],
+    sections: [{ ...verse, id: 'na', cells: { n: { type: 'loop', fragmentId: 'sub' } } }],
+  }
+  const grid: Grid = {
+    tracks: [
+      { id: 'low', name: 'Low' },
+      { id: 'keys', name: 'Keys' },
+    ],
+    sections: [
+      { ...verse, id: 'a', cells: { low: { type: 'loop', fragmentId: 'sub' }, keys: { type: 'loop', fragmentId: 'pad' } } },
+      { ...verse, id: 'b', cells: { low: { type: 'section', grid: nested } } },
+    ],
+  }
+
+  it('counts the cells that play a fragment, nested ones included', () => {
+    expect(cellsPlaying({ grid, fragmentId: 'sub' })).toBe(2)
+    expect(cellsPlaying({ grid, fragmentId: 'pad' })).toBe(1)
+    expect(cellsPlaying({ grid, fragmentId: 'none' })).toBe(0)
+  })
+
+  it('empties them at every level, and leaves the rest', () => {
+    const left = withoutFragment({ grid, fragmentId: 'sub' })
+    expect(cellsPlaying({ grid: left, fragmentId: 'sub' })).toBe(0)
+    expect(cellsPlaying({ grid: left, fragmentId: 'pad' })).toBe(1)
+    expect(left.sections[1]?.cells['low']?.type).toBe('section')
+    expect(withoutFragment({ grid, fragmentId: 'none' })).toBe(grid)
   })
 })

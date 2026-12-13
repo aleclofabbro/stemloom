@@ -1,5 +1,6 @@
 // The library's search fields as typed, and the filter they mean. Blank or
-// unreadable fields filter nothing; a single BPM bound leaves the other open.
+// unreadable fields filter nothing; a single BPM bound leaves the other open;
+// bounds typed the wrong way round are read the right way.
 
 import type { Fragment } from '../../domain/fragment.ts'
 import { genreValueOf } from '../../domain/genre.ts'
@@ -47,7 +48,9 @@ const bpmRangeOf = ({ bpmMin, bpmMax }: FilterForm): BpmRange | undefined => {
   const min = positiveNumber(bpmMin)
   const max = positiveNumber(bpmMax)
   if (min === undefined && max === undefined) return undefined
-  return { min: min ?? 0, max: max ?? Number.POSITIVE_INFINITY }
+  const range = { min: min ?? 0, max: max ?? Number.POSITIVE_INFINITY }
+  // Typed the wrong way round: read as the range meant, not as one nothing falls in.
+  return range.min <= range.max ? range : { min: range.max, max: range.min }
 }
 
 const positiveNumber = (text: string): number | undefined => {

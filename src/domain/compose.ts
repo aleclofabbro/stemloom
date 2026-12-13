@@ -150,7 +150,8 @@ const composeSection = ({ composer, params, sectionIndex, lanes, layout, depth }
   cells: Object.fromEntries(
     lanes.flatMap((lane, trackIndex) => {
       const cell = composeCell({
-        composer,
+        // A nested grid plays in the track's place: made of what the track plays, drums in Drums, keys in Keys.
+        composer: { ...composer, pool: lane.candidates },
         kind: layout({ sectionIndex, trackIndex }),
         fragmentId: lane.fragments[sectionIndex] ?? lane.fragments[0],
         enclosing: { params, tracks: lanes.length, depth },
@@ -218,9 +219,10 @@ const firstLetter = 'A'.charCodeAt(0)
 
 // --- tracks and their fragments ----------------------------------------------------------------
 
-/** A track and the fragment it plays in each section. */
+/** A track, the fragments of its instrument, and the one it plays in each section. */
 type Lane = {
   readonly track: Track
+  readonly candidates: NonEmpty<Fragment>
   readonly fragments: NonEmpty<FragmentId>
 }
 
@@ -242,6 +244,7 @@ const lanesOf = ({ composer, count, sections }: LanesInput): readonly Lane[] => 
     const group = groups[index % groups.length] ?? { name, fragments: composer.pool }
     return {
       track: { id: composer.newId(), name, thread: threads[index] ?? index },
+      candidates: group.fragments,
       fragments: fragmentsAlong({ composer, candidates: group.fragments, sections }),
     }
   })

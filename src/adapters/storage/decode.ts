@@ -60,6 +60,21 @@ export const object =
     return fields.type === 'ok' ? ok(Object.fromEntries(fields.value) as ObjectOf<S>) : fields
   }
 
+/** Some of the fields of a shape: an absent or null one is left out, not read as undefined. */
+export const partial =
+  <S extends Shape>(shape: S): Decoder<Partial<ObjectOf<S>>> =>
+  (value) => {
+    if (!isRecord(value)) return expected('an object')
+    const present = Object.entries(shape).filter(([key]) => value[key] !== undefined && value[key] !== null)
+    const fields = allOk(
+      present.map(([key, decode]) => {
+        const field = within({ key, result: decode(value[key]) })
+        return field.type === 'ok' ? ok([key, field.value] as const) : field
+      }),
+    )
+    return fields.type === 'ok' ? ok(Object.fromEntries(fields.value) as Partial<ObjectOf<S>>) : fields
+  }
+
 type Variants = Readonly<Record<string, Decoder<unknown>>>
 
 type TaggedOf<V extends Variants> = { [K in keyof V]: { readonly type: K } & Decoded<V[K]> }[keyof V]

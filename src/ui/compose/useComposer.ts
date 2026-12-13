@@ -1,11 +1,13 @@
 // Composing as the grid area holds it: the panel's fields, the song they last
 // made, and what replaces the grid in view: the song, or the nested section
-// the view is in, which is composed on its own to fit the cell that holds it. A composition goes straight in while the
-// song is empty or still the one composed here; over work made by hand it
-// waits for a yes. The seed shown is always that of the song in place: a
-// composition that is not confirmed leaves it as it was.
+// the view is in, which is composed on its own to fit the cell that holds it.
+// A composition goes straight in while the grid holds no cell yet or is still
+// the one last composed; over work made by hand it waits for a yes. The seed
+// shown is always that of the song in place: a composition that is not
+// confirmed leaves it as it was. Seed and song composed are facts of the
+// project: after a reload, Reshuffle goes on from them.
 
-import { useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import { isEqual } from 'radashi'
 import { addDemoPack, composeFromDemoPack } from '../../app/demoPack.ts'
 import { replaceSong } from '../../app/replaceSong.ts'
@@ -35,6 +37,10 @@ export type ComposeState =
 export type Composer = {
   readonly form: ComposeForm
   readonly state: ComposeState
+  /** A field was changed since the song in place was composed: it applies from the next press. */
+  readonly changed: boolean
+  /** The library holds nothing to compose from. */
+  readonly libraryIsEmpty: boolean
   /** How many fragments of the library pass the filters. */
   readonly matching: number
   /** Whether the song in place had enough of them not to repeat any. */
@@ -67,21 +73,27 @@ export type UseComposerInput = {
 
 export const useComposer = ({ session, path, enclosing, onComposed, onNotice }: UseComposerInput): Composer => {
   const { ports, project } = session
-  const { library, song } = project
+  const { library, song, composed } = project
   const inView = gridAt({ grid: song, path }) ?? song
-  const [form, setForm] = useState(initialComposeForm)
+  // The seed of the song in place, kept in the project across reloads.
+  const [form, setForm] = useState(() => ({ ...initialComposeForm, seed: composed?.seed ?? initialComposeForm.seed }))
   const [state, setState] = useState<ComposeState>({ type: 'idle' })
-  // The last grid composed here: replacing it again loses nothing made by hand.
-  const [lastComposed, setLastComposed] = useState<Grid>(emptyGrid)
+  const [changed, setChanged] = useState(false)
+  // The grid last composed here: replacing it again loses nothing made by hand.
+  const lastComposed = composed !== undefined && isEqual(composed.path, path) ? composed.grid : emptyGrid
   // Whether the last song had to repeat fragments: said beside the seed, not as a notice at every reshuffle.
   const [supply, setSupply] = useState<FragmentSupply>({ type: 'enough' })
   const filter = compositionFilterOf(form)
+  // A problem with the library ("nothing matches") is answered by fragments coming in, or going.
+  useEffect(() => {
+    setState((current) => (current.type === 'failed' ? { type: 'idle' } : current))
+  }, [library.length])
 
-  const put = async ({ grid, seed }: { readonly grid: Grid; readonly seed: Seed }) => {
+  const put = async ({ grid, seed }: { readonly grid: Grid; readonly seed: Seed | undefined }) => {
     setState({ type: 'applying' })
-    session.record(await replaceSong({ ports, song, path, next: grid }))
-    setLastComposed(grid)
-    setForm((current) => ({ ...current, seed }))
+    session.record(await replaceSong({ ports, song, path, next: grid, seed }))
+    if (seed !== undefined) setForm((current) => ({ ...current, seed }))
+    setChanged(false)
     setState({ type: 'idle' })
   }
 
@@ -96,7 +108,7 @@ export const useComposer = ({ session, path, enclosing, onComposed, onNotice }: 
   const composeFrom = (seed: Seed) => {
     const outcome = composeSong({ library, filter, complexity: complexityOf(form), seed, enclosing })
     if (outcome.type === 'failed') setState({ type: 'failed', problem: outcome.error })
-    else if (isEmptyGrid(inView) || isEqual(inView, lastComposed)) void apply({ composition: outcome.value, seed })
+    else if (holdsNoCell(inView) || isEqual(inView, lastComposed)) void apply({ composition: outcome.value, seed })
     else setState({ type: 'confirming', composition: outcome.value, seed })
   }
 
@@ -108,7 +120,7 @@ export const useComposer = ({ session, path, enclosing, onComposed, onNotice }: 
       return
     }
     session.record(start.value.facts)
-    setLastComposed(start.value.composition.grid)
+    setChanged(false)
     setSupply(start.value.composition.supply)
     setForm({ ...initialComposeForm, genre: demoStartGenre, seed: demoStartSeed })
     setState({ type: 'idle' })
@@ -119,10 +131,14 @@ export const useComposer = ({ session, path, enclosing, onComposed, onNotice }: 
   return {
     form,
     state,
+    changed,
+    libraryIsEmpty: library.length === 0,
     matching: searchLibrary({ fragments: library, filter }).length,
     supply,
     change: (next) => {
       setForm(next)
+      // The seed is said where it is typed, and "Use seed" composes from it.
+      if (next.seed === form.seed) setChanged(true)
       if (state.type !== 'applying') setState({ type: 'idle' })
     },
     compose: () => {
@@ -144,7 +160,11 @@ export const useComposer = ({ session, path, enclosing, onComposed, onNotice }: 
       void addDemoPack({ ports, library }).then(session.record)
     },
     startBlank: () => {
-      void put({ grid: blankGrid({ newId: ports.newId }), seed: form.seed })
+      void put({ grid: blankGrid({ newId: ports.newId }), seed: undefined })
     },
   }
 }
+
+// Tracks and sections alone hold nothing a composition would lose.
+const holdsNoCell = (grid: Grid): boolean =>
+  isEmptyGrid(grid) || grid.sections.every(({ cells }) => Object.keys(cells).length === 0)

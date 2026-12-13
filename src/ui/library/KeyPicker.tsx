@@ -9,11 +9,13 @@ type KeyPickerProps = {
   readonly noneText: string
   /** A form field, a small filter, or a value set in a line of text. */
   readonly size: 'field' | 'small' | 'inline'
+  /** Whether "no key" is drawn as something missing; not for drums, which have none to lack. */
+  readonly flagsNone?: boolean | undefined
 }
 
-export const KeyPicker = ({ value, onChange, label, noneText, size }: KeyPickerProps) => (
+export const KeyPicker = ({ value, onChange, label, noneText, size, flagsNone = true }: KeyPickerProps) => (
   <select
-    class={`input${sizeClasses[size]} numeric${value.type === 'unknown' ? ' is-unknown' : ''}`}
+    class={`input${sizeClasses[size]} numeric${value.type === 'unknown' && flagsNone ? ' is-unknown' : ''}`}
     aria-label={label}
     value={value.type === 'declared' ? keyName(value.key) : ''}
     onChange={(event) => {

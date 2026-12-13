@@ -11,16 +11,16 @@ describe('sectionBriefOf', () => {
       mood: '',
       bpm: undefined,
       key: undefined,
-      seconds: 10,
+      bars: 4,
       voice: { type: 'vocals', language: 'English', lyrics: 'la la' },
     })
   })
 })
 
 describe('loopBriefOf', () => {
-  it('reads the key by its short name, and a blank tempo as no number', () => {
+  it('reads the key by its short name, and a blank tempo as none given', () => {
     const brief = loopBriefOf({ ...initialLoopForm, key: 'F#m', bpm: '' })
     expect(brief.key).toEqual({ tonic: 6, mode: 'minor' })
-    expect(brief.bpm).toBeNaN()
+    expect(brief.bpm).toBeUndefined()
   })
 })

@@ -4,6 +4,7 @@
 // what they add up to.
 
 import { barsToSeconds, type Tempo } from './bars.ts'
+import { bpmLimits } from './bpm.ts'
 import type { FragmentId } from './fragment.ts'
 import { unknownKey, type KeyState } from './key.ts'
 import { failed, ok, type Result } from './result.ts'
@@ -69,6 +70,57 @@ export const sectionSeconds = (section: SectionParams): number =>
 export const playedOnce = 1
 
 export const repeatOf = (section: Pick<Section, 'repeat'>): number => section.repeat ?? playedOnce
+
+// --- the fragments a grid plays --------------------------------------------------------------
+
+export type FragmentInGridInput = { readonly grid: Grid; readonly fragmentId: FragmentId }
+
+/** How many cells play the fragment, in the grid and the grids nested in it. */
+export const cellsPlaying = ({ grid, fragmentId }: FragmentInGridInput): number =>
+  grid.sections
+    .flatMap((section) => Object.values(section.cells))
+    .reduce((count, cell) => count + cellsOfCellPlaying({ cell, fragmentId }), 0)
+
+/** The grid with every cell that plays the fragment emptied, at every level. */
+export const withoutFragment = ({ grid, fragmentId }: FragmentInGridInput): Grid =>
+  cellsPlaying({ grid, fragmentId }) === 0
+    ? grid
+    : {
+        ...grid,
+        sections: grid.sections.map((section) => ({
+          ...section,
+          cells: Object.fromEntries(
+            Object.entries(section.cells).flatMap(([trackId, cell]) => {
+              const kept = cellWithout({ cell, fragmentId })
+              return kept.type === 'empty' ? [] : [[trackId, kept]]
+            }),
+          ),
+        })),
+      }
+
+type CellFragmentInput = { readonly cell: Cell; readonly fragmentId: FragmentId }
+
+const cellsOfCellPlaying = ({ cell, fragmentId }: CellFragmentInput): number => {
+  switch (cell.type) {
+    case 'empty':
+      return 0
+    case 'loop':
+      return cell.fragmentId === fragmentId ? 1 : 0
+    case 'section':
+      return cellsPlaying({ grid: cell.grid, fragmentId })
+  }
+}
+
+const cellWithout = ({ cell, fragmentId }: CellFragmentInput): Cell => {
+  switch (cell.type) {
+    case 'empty':
+      return cell
+    case 'loop':
+      return cell.fragmentId === fragmentId ? emptyCell : cell
+    case 'section':
+      return { type: 'section', grid: withoutFragment({ grid: cell.grid, fragmentId }) }
+  }
+}
 
 // --- navigation ---------------------------------------------------------------------------
 
@@ -158,7 +210,11 @@ export type GridEdit =
       readonly type: 'set_section_params'
       readonly path: GridPath
       readonly sectionId: SectionId
-      readonly params: SectionParams
+      /**
+       * Only what changes: two edits made in quick succession (bars, then
+       * tempo) each keep the other's change, whatever the screen showed.
+       */
+      readonly params: Partial<SectionParams>
     }
   | { readonly type: 'set_track_volume'; readonly path: GridPath; readonly trackId: TrackId; readonly volume: number }
   | { readonly type: 'set_section_repeat'; readonly path: GridPath; readonly sectionId: SectionId; readonly repeat: number }
@@ -290,13 +346,17 @@ const setCell = ({ grid, sectionId, trackId, content }: SetCellInput): GridEditR
   })
 }
 
-type SetSectionParamsInput = { readonly grid: Grid; readonly sectionId: SectionId; readonly params: SectionParams }
+type SetSectionParamsInput = { readonly grid: Grid; readonly sectionId: SectionId; readonly params: Partial<SectionParams> }
 
-const setSectionParams = ({ grid, sectionId, params }: SetSectionParamsInput): GridEditResult => {
-  const checked = checkSectionParams(params)
-  if (checked.type === 'failed') return checked
-  return changeSection({ grid, sectionId, change: (section) => ok({ ...section, ...checked.value }) })
-}
+const setSectionParams = ({ grid, sectionId, params }: SetSectionParamsInput): GridEditResult =>
+  changeSection({
+    grid,
+    sectionId,
+    change: (section) => {
+      const checked = checkSectionParams({ ...section, ...params })
+      return checked.type === 'failed' ? checked : ok({ ...section, ...params })
+    },
+  })
 
 type SetSectionRepeatInput = { readonly grid: Grid; readonly sectionId: SectionId; readonly repeat: number }
 
@@ -387,7 +447,7 @@ const checkVolume = (volume: number): Result<number, GridEditProblem> => {
 
 export const repeatLimits = { min: 1, max: 16 } as const
 
-export const sectionLimits = { bars: { min: 1, max: 256 }, bpm: { min: 20, max: 400 } } as const
+export const sectionLimits = { bars: { min: 1, max: 256 }, bpm: bpmLimits } as const
 
 const checkSectionParams = (params: SectionParams): Result<SectionParams, GridEditProblem> => {
   const { bars, bpm } = sectionLimits

@@ -1,5 +1,18 @@
 // Inputs that speak when the user is done with them (Enter, or leaving the
 // field), not at every keystroke: each commit becomes a fact in the history.
+// Escape puts back what the field showed, and leaves it.
+
+import type { TargetedKeyboardEvent } from 'preact'
+
+type EscapeInput = { readonly event: TargetedKeyboardEvent<HTMLInputElement>; readonly value: string }
+
+// Put back before leaving: the field then has nothing new to commit.
+const revertOnEscape = ({ event, value }: EscapeInput): void => {
+  if (event.key !== 'Escape') return
+  event.preventDefault()
+  event.currentTarget.value = value
+  event.currentTarget.blur()
+}
 
 type CommitTextProps = {
   readonly value: string
@@ -16,6 +29,9 @@ export const CommitText = ({ value, label, class: className, onCommit }: CommitT
     aria-label={label}
     title={value}
     value={value}
+    onKeyDown={(event) => {
+      revertOnEscape({ event, value })
+    }}
     onChange={(event) => {
       const typed = event.currentTarget.value.trim()
       event.currentTarget.value = value
@@ -46,6 +62,9 @@ export const CommitNumber = ({ value, label, min, max, step, onCommit }: CommitN
     max={max}
     step={step}
     value={value}
+    onKeyDown={(event) => {
+      revertOnEscape({ event, value: String(value) })
+    }}
     onChange={(event) => {
       const text = event.currentTarget.value
       const typed = Number(text)

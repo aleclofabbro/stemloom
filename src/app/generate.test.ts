@@ -12,7 +12,7 @@ const sectionPlan = planSection({
   mood: '',
   bpm: 90,
   key: undefined,
-  seconds: 8,
+  bars: 4,
   voice: { type: 'instrumental' },
 })
 if (loopPlan.type !== 'ok' || sectionPlan.type !== 'ok') throw new Error('plans')
@@ -38,17 +38,17 @@ describe('generateLoop', () => {
 })
 
 describe('separateStemsOf', () => {
-  it('adds two stems of a section, inheriting its metadata, with the stem as instrument', async () => {
+  it('adds the stems of a section that sound, inheriting its metadata, with the stem as instrument', async () => {
     const ports = await testPorts()
     const generation = createFakeGeneration()
     await generateSection({ ports, generation, plan: sectionPlan.value })
     const [section] = foldFacts(await ports.store.readFacts()).library
     if (section === undefined) throw new Error('no section')
-    const result = await separateStemsOf({ ports, generation, parent: section })
-    expect(result.type === 'ok' ? result.value.silentStems : result).toEqual([])
+    const result = await separateStemsOf({ ports, generation, parent: section, variant: 'two_stems_v1' })
+    // The fake's vocals are silent, like those of real instrumental music: left out, by name.
+    expect(result.type === 'ok' ? result.value.silentStems : result).toEqual(['vocals'])
     const stems = foldFacts(await ports.store.readFacts()).library.slice(1)
     expect(stems.map(({ name, origin, metadata }) => [name, origin, metadata.bpm, metadata.instrument])).toEqual([
-      ['Lo-fi · vocals', { type: 'stem_of', parentId: section.id, stemName: 'vocals' }, section.metadata.bpm, 'vocals'],
       [
         'Lo-fi · instrumental',
         { type: 'stem_of', parentId: section.id, stemName: 'instrumental' },
@@ -56,5 +56,16 @@ describe('separateStemsOf', () => {
         'instrumental',
       ],
     ])
+  })
+
+  it('asks for six stems when told to', async () => {
+    const ports = await testPorts()
+    const generation = createFakeGeneration()
+    await generateSection({ ports, generation, plan: sectionPlan.value })
+    const [section] = foldFacts(await ports.store.readFacts()).library
+    if (section === undefined) throw new Error('no section')
+    await separateStemsOf({ ports, generation, parent: section, variant: 'six_stems_v1' })
+    const stems = foldFacts(await ports.store.readFacts()).library.slice(1)
+    expect(stems.map(({ metadata }) => metadata.instrument)).toEqual(['drums', 'bass', 'guitar', 'piano', 'other'])
   })
 })

@@ -78,7 +78,14 @@ export const LoopBriefForm = ({ session, generator }: LoopBriefFormProps) => {
         request={request}
         label="Generate loop"
       />
-      <RequestStatus state={request} runningText="Generating the loop…" />
+      <RequestStatus
+        state={request}
+        runningText="Generating the loop…"
+        onUseSuggestion={(suggestion) => {
+          setForm((current) => ({ ...current, description: suggestion }))
+          setRequest(idleRequest)
+        }}
+      />
     </form>
   )
 }

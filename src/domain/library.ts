@@ -1,7 +1,7 @@
 // Finding fragments in the library: by text, genre, tempo range, key and instrument.
 
 import { bpmValueOf } from './bpm.ts'
-import type { Fragment, FragmentOrigin } from './fragment.ts'
+import { barsOfFragment, type Fragment, type FragmentOrigin } from './fragment.ts'
 import { genreValueOf, type Genre } from './genre.ts'
 import { keyName, shareNotes, type MusicalKey } from './key.ts'
 
@@ -9,7 +9,11 @@ export type BpmRange = { readonly min: number; readonly max: number }
 
 /** Every filter given must match; an absent one lets everything through. */
 export type LibraryFilter = {
-  /** Words that must all appear in the name, the origin, the instrument, the genre or the key. */
+  /**
+   * Words that must all appear among those a fragment's row shows: name, origin
+   * badge, genre, instrument, key, tempo and bars; and in where it came from
+   * (file name, brief, stem).
+   */
   readonly text?: string
   /** A fragment of unknown genre is left out. */
   readonly genre?: Genre
@@ -60,16 +64,33 @@ const matchesInstrument = ({
 }: MatchInput<{ readonly instrument: string | undefined }>): boolean =>
   instrument === undefined || fragment.metadata.instrument?.toLowerCase() === instrument.toLowerCase()
 
-const searchableTextOf = ({ name, origin, metadata }: Fragment): string =>
-  [
+const searchableTextOf = (fragment: Fragment): string => {
+  const { name, origin, metadata } = fragment
+  const bpm = bpmValueOf(metadata.bpm)
+  const bars = barsOfFragment(fragment)
+  return [
     name,
+    originBadgeWords[origin.type],
     originText(origin),
     metadata.instrument ?? '',
     genreValueOf(metadata.genre) ?? '',
     metadata.key.type === 'declared' ? keyName(metadata.key.key) : '',
+    bpm === undefined ? '' : `${String(Math.round(bpm * 10) / 10)} bpm`,
+    bars === undefined ? '' : `${String(bars)} ${bars === 1 ? 'bar' : 'bars'}`,
   ]
     .join(' ')
     .toLowerCase()
+}
+
+/** The word on the origin badge of the row, and the words for what it is. */
+const originBadgeWords: Readonly<Record<FragmentOrigin['type'], string>> = {
+  imported: 'imported',
+  generated_loop: 'loop generated',
+  generated_section: 'section generated',
+  demo: 'demo',
+  stem_of: 'stem',
+  rendered_song: 'render rendered',
+}
 
 const originText = (origin: FragmentOrigin): string => {
   switch (origin.type) {
@@ -80,11 +101,11 @@ const originText = (origin: FragmentOrigin): string => {
     case 'generated_section':
       return origin.prompt
     case 'demo':
-      return 'demo'
+      return ''
     case 'stem_of':
       return origin.stemName
     case 'rendered_song':
-      return `rendered ${origin.renderer} ${origin.from}`
+      return `${origin.renderer} ${origin.from}`
   }
 }
 
@@ -93,3 +114,24 @@ const wordsOf = (text: string): readonly string[] =>
     .toLowerCase()
     .split(/\s+/)
     .filter((word) => word !== '')
+
+// --- the same file, twice ------------------------------------------------------------------
+
+export type ImportedTwinInput = {
+  readonly library: readonly Fragment[]
+  readonly fileName: string
+  /** The audible length of the file being imported. */
+  readonly audibleSeconds: number
+}
+
+// A millisecond: decoders agree within that on the same file.
+const sameLengthTolerance = 0.001
+
+/** A fragment already imported from a file of that name and length: the same file, brought in again. */
+export const importedTwin = ({ library, fileName, audibleSeconds }: ImportedTwinInput): Fragment | undefined =>
+  library.find(
+    ({ origin, audio }) =>
+      origin.type === 'imported' &&
+      origin.fileName === fileName &&
+      Math.abs(audio.audibleSeconds - audibleSeconds) < sameLengthTolerance,
+  )

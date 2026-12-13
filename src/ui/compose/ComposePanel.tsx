@@ -101,7 +101,7 @@ export const ComposePanel = ({ composer, genres, gridIsEmpty, nestedIn }: Compos
 
 type ComposeStatusProps = { readonly composer: Composer; readonly nested: boolean }
 
-const ComposeStatus = ({ composer: { state, matching, supply, form }, nested }: ComposeStatusProps) => {
+const ComposeStatus = ({ composer: { state, matching, supply, form, changed, libraryIsEmpty }, nested }: ComposeStatusProps) => {
   switch (state.type) {
     case 'idle':
       return (
@@ -112,12 +112,14 @@ const ComposeStatus = ({ composer: { state, matching, supply, form }, nested }: 
           {/* Said in the line, not only in its tooltip: with few fragments the song repeats them. */}
           {supply.type === 'repeated' ? <span class="compose__repeats">some repeat</span> : null}
           <span class="compose__seed-note">seed {form.seed}</span>
+          {/* The fields shape the next song, not the one in place: said, so a change does not look ignored. */}
+          {changed ? <span class="compose__pending">changes apply at the next {nested ? 'Compose' : 'Reshuffle'}</span> : null}
         </span>
       )
     case 'failed':
       return (
         <span class="compose__status hint hint--warning" role="alert">
-          {explainComposeProblem(state.problem)}
+          {explainComposeProblem({ problem: state.problem, libraryIsEmpty })}
         </span>
       )
     case 'confirming':

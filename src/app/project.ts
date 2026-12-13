@@ -1,5 +1,5 @@
-// The project as a whole: metadata corrections, and the project file that
-// saves it or moves it to another browser.
+// The project as a whole: fragments corrected, renamed or removed, and the
+// project file that saves it or moves it to another browser.
 
 import { readProjectFile, writeProjectFile, type ProjectFileProblem } from '../adapters/storage/projectFile.ts'
 import type { ProjectStore } from '../adapters/storage/indexedDbStore.ts'
@@ -17,6 +17,23 @@ export type CorrectMetadataInput = {
 
 export const correctMetadata = async ({ ports, fragmentId, metadata }: CorrectMetadataInput): Promise<Fact> => {
   const fact: Fact = { type: 'fragment_metadata_corrected', at: ports.now(), fragmentId, metadata }
+  await ports.store.appendFact(fact)
+  return fact
+}
+
+export type RenameFragmentInput = { readonly ports: AppPorts; readonly fragmentId: FragmentId; readonly name: string }
+
+export const renameFragment = async ({ ports, fragmentId, name }: RenameFragmentInput): Promise<Fact> => {
+  const fact: Fact = { type: 'fragment_renamed', at: ports.now(), fragmentId, name }
+  await ports.store.appendFact(fact)
+  return fact
+}
+
+export type RemoveFragmentInput = { readonly ports: AppPorts; readonly fragmentId: FragmentId }
+
+/** Out of the library, and out of every cell that played it: one step, which Undo takes back. */
+export const removeFragment = async ({ ports, fragmentId }: RemoveFragmentInput): Promise<Fact> => {
+  const fact: Fact = { type: 'fragment_removed', at: ports.now(), fragmentId }
   await ports.store.appendFact(fact)
   return fact
 }

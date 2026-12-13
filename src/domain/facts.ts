@@ -2,7 +2,16 @@
 // song are not stored, they are what the facts add up to.
 
 import type { AudioId, AudioRef, Fragment, FragmentId, FragmentMetadata, FragmentOrigin, SongRenderSource } from './fragment.ts'
-import { applyGridEdit, emptyGrid, type Grid, type GridEdit, type GridEditProblem } from './grid.ts'
+import {
+  applyGridEdit,
+  emptyGrid,
+  gridAt,
+  withoutFragment,
+  type Grid,
+  type GridEdit,
+  type GridEditProblem,
+  type GridPath,
+} from './grid.ts'
 
 /** A fragment as a fact brings it in; its origin is the kind of fact. */
 export type FragmentEntry = {
@@ -50,7 +59,19 @@ export type Fact =
       readonly fragmentId: FragmentId
       readonly metadata: FragmentMetadata
     }
+  /** A new name for a fragment: what the library and the cells show. */
+  | { readonly type: 'fragment_renamed'; readonly at: string; readonly fragmentId: FragmentId; readonly name: string }
+  /**
+   * The fragment leaves the library, and the cells that played it are emptied
+   * with it: one step, undone as one. Its audio stays, for the undo.
+   */
+  | { readonly type: 'fragment_removed'; readonly at: string; readonly fragmentId: FragmentId }
   | { readonly type: 'grid_edited'; readonly at: string; readonly edit: GridEdit }
+  /**
+   * The grid at `path` is the one composed from this seed: the edits recorded
+   * at the same moment put it there. What Reshuffle goes on from after a reload.
+   */
+  | { readonly type: 'song_composed'; readonly at: string; readonly path: GridPath; readonly seed: number }
   /** The last step is taken back: the log keeps both the step and its undoing. */
   | { readonly type: 'step_undone'; readonly at: string }
   /** The step last taken back is taken again. */
@@ -63,11 +84,22 @@ export type FactRejection =
   | { readonly type: 'grid_edit_failed'; readonly problem: GridEditProblem }
   | { readonly type: 'nothing_to_undo' }
   | { readonly type: 'nothing_to_redo' }
+  /** The grid a composition was recorded for is not in the song. */
+  | { readonly type: 'composed_grid_missing' }
 
 export type RejectedFact = { readonly fact: Fact; readonly reason: FactRejection }
 
+/** The grid the composer last put in place, and the seed it came from. */
+export type Composed = {
+  readonly seed: number
+  /** Where in the song: empty for the song itself. */
+  readonly path: GridPath
+  /** As composed: once it is edited by hand, the grid at `path` differs from it. */
+  readonly grid: Grid
+}
+
 /** The project as a step found it, or left it: what Undo and Redo go back to. */
-export type Moment = { readonly library: readonly Fragment[]; readonly song: Grid }
+export type Moment = Pick<Project, 'library' | 'song' | 'removed' | 'composed'>
 
 /**
  * A step is what one gesture changed: the edits and corrections recorded at
@@ -87,13 +119,24 @@ export type Project = {
   /** In the order the fragments came in. */
   readonly library: readonly Fragment[]
   readonly song: Grid
+  /** The fragments taken out of the library, in the order they went. */
+  readonly removed: readonly FragmentId[]
+  /** The last composition, if any. */
+  readonly composed: Composed | undefined
   readonly rejected: readonly RejectedFact[]
   readonly history: History
 }
 
 const noHistory: History = { past: [], future: [], stepAt: undefined }
 
-export const emptyProject: Project = { library: [], song: emptyGrid, rejected: [], history: noHistory }
+export const emptyProject: Project = {
+  library: [],
+  song: emptyGrid,
+  removed: [],
+  composed: undefined,
+  rejected: [],
+  history: noHistory,
+}
 
 export const canUndo = ({ history }: Project): boolean => history.past.length > 0
 
@@ -136,10 +179,16 @@ const rememberStep = ({ before, after, fact }: RememberStepInput): Project => {
   return { ...after, history: { past: [...before.history.past, momentOf(before)], future: [], stepAt: fact.at } }
 }
 
-const isUndoable = (fact: ChangingFact): boolean =>
-  fact.type === 'grid_edited' || fact.type === 'fragment_metadata_corrected'
+const undoableFacts: ReadonlySet<Fact['type']> = new Set([
+  'grid_edited',
+  'fragment_metadata_corrected',
+  'fragment_renamed',
+  'fragment_removed',
+])
 
-const momentOf = ({ library, song }: Project): Moment => ({ library, song })
+const isUndoable = (fact: ChangingFact): boolean => undoableFacts.has(fact.type)
+
+const momentOf = ({ library, song, removed, composed }: Project): Moment => ({ library, song, removed, composed })
 
 const stepBack = ({ project, fact }: FactInput<'step_undone'>): Project => {
   const { past, future } = project.history
@@ -163,12 +212,18 @@ const stepForward = ({ project, fact }: FactInput<'step_redone'>): Project => {
 
 type BackToInput = { readonly project: Project; readonly moment: Moment }
 
-// The song and the library of the moment; the fragments that came in since stay, after them.
+// The moment as it was; the fragments that came in since stay, after its own.
 const backTo = ({ project, moment }: BackToInput): Project => ({
   ...project,
-  song: moment.song,
-  library: [...moment.library, ...project.library.filter(({ id }) => !moment.library.some((kept) => kept.id === id))],
+  ...moment,
+  library: [...moment.library, ...project.library.filter(({ id }) => cameInSince({ moment, fragmentId: id }))],
 })
+
+type CameInSinceInput = { readonly moment: Moment; readonly fragmentId: FragmentId }
+
+// Neither in the library of the moment nor taken out of it by then.
+const cameInSince = ({ moment, fragmentId }: CameInSinceInput): boolean =>
+  !moment.library.some(({ id }) => id === fragmentId) && !moment.removed.includes(fragmentId)
 
 // --- one level down: what each fact changes ---------------------------------------------------------
 
@@ -184,8 +239,14 @@ const changeProject = ({ project, fact }: { readonly project: Project; readonly 
       return separateStems({ project, fact })
     case 'fragment_metadata_corrected':
       return correctMetadata({ project, fact })
+    case 'fragment_renamed':
+      return renameFragment({ project, fact })
+    case 'fragment_removed':
+      return removeFragment({ project, fact })
     case 'grid_edited':
       return editSong({ project, fact })
+    case 'song_composed':
+      return rememberComposition({ project, fact })
   }
 }
 
@@ -232,15 +293,42 @@ const separateStems = ({ project, fact }: FactInput<'stems_separated'>): Project
   return addFragments({ project, fact, fragments: stems })
 }
 
-const correctMetadata = ({ project, fact }: FactInput<'fragment_metadata_corrected'>): Project => {
+const correctMetadata = ({ project, fact }: FactInput<'fragment_metadata_corrected'>): Project =>
+  changeFragment({ project, fact, change: (fragment) => ({ ...fragment, metadata: fact.metadata }) })
+
+const renameFragment = ({ project, fact }: FactInput<'fragment_renamed'>): Project =>
+  changeFragment({ project, fact, change: (fragment) => ({ ...fragment, name: fact.name }) })
+
+type ChangeFragmentInput = {
+  readonly project: Project
+  readonly fact: FactOf<'fragment_metadata_corrected' | 'fragment_renamed'>
+  readonly change: (fragment: Fragment) => Fragment
+}
+
+const changeFragment = ({ project, fact, change }: ChangeFragmentInput): Project => {
   if (!isInLibrary({ project, fragmentId: fact.fragmentId }))
     return reject({ project, fact, reason: { type: 'unknown_fragment', fragmentId: fact.fragmentId } })
   return {
     ...project,
-    library: project.library.map((fragment) =>
-      fragment.id === fact.fragmentId ? { ...fragment, metadata: fact.metadata } : fragment,
-    ),
+    library: project.library.map((fragment) => (fragment.id === fact.fragmentId ? change(fragment) : fragment)),
   }
+}
+
+const removeFragment = ({ project, fact }: FactInput<'fragment_removed'>): Project => {
+  const { fragmentId } = fact
+  if (!isInLibrary({ project, fragmentId })) return reject({ project, fact, reason: { type: 'unknown_fragment', fragmentId } })
+  return {
+    ...project,
+    library: project.library.filter(({ id }) => id !== fragmentId),
+    song: withoutFragment({ grid: project.song, fragmentId }),
+    removed: [...project.removed, fragmentId],
+  }
+}
+
+const rememberComposition = ({ project, fact }: FactInput<'song_composed'>): Project => {
+  const grid = gridAt({ grid: project.song, path: fact.path })
+  if (grid === undefined) return reject({ project, fact, reason: { type: 'composed_grid_missing' } })
+  return { ...project, composed: { seed: fact.seed, path: fact.path, grid } }
 }
 
 // A loop cell must point at a fragment of the library.
@@ -276,7 +364,10 @@ const fragmentEntriesOf = (fact: Fact): readonly FragmentEntry[] => {
     case 'stems_separated':
       return fact.stems
     case 'fragment_metadata_corrected':
+    case 'fragment_renamed':
+    case 'fragment_removed':
     case 'grid_edited':
+    case 'song_composed':
     case 'step_undone':
     case 'step_redone':
       return []

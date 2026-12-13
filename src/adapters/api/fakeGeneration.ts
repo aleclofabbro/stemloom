@@ -78,12 +78,17 @@ const fakeLoop = (request: GenerateLoopRequest): GenerationResult<AudioData> => 
   return ok(clickTrack({ seconds: request.durationSeconds, bpm }))
 }
 
-// Every fake stem is the whole input: it decodes and plays like the real thing.
+// Every fake stem is the whole input, so it decodes and plays like the real thing; but the vocals
+// come back silent, as they do from the real separation of the instrumental music the fake makes.
 const fakeStems = (request: SeparateStemsRequest): GenerationResult<readonly Stem[]> => {
   const checked = checkSeparateStems(request)
   if (checked.type === 'failed') return checked
-  return ok(stemNames[request.variant].map((name) => ({ name, audio: copyOf(request.audio) })))
+  return ok(
+    stemNames[request.variant].map((name) => ({ name, audio: name === 'vocals' ? silence() : copyOf(request.audio) })),
+  )
 }
+
+const silence = (): AudioData => wavOf(new Float32Array(sampleRate))
 
 type Songs = Map<SongId, AudioData>
 

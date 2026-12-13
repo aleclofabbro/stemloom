@@ -8,10 +8,12 @@ import type { LeftOutLoop } from '../adapters/audio/gridRenderer.ts'
 import type { BriefProblem } from '../domain/brief.ts'
 import type { ComposeProblem, FragmentSupply } from '../domain/compose.ts'
 import type { SongRenderSource } from '../domain/fragment.ts'
-import type { Grid, GridEditProblem } from '../domain/grid.ts'
+import type { StemVariant } from '../domain/generation.ts'
+import type { Grid, GridEditProblem, SectionParams } from '../domain/grid.ts'
+import { keyName } from '../domain/key.ts'
 import type { LoopFit, UnplayableReason } from '../domain/renderPlan.ts'
 import type { LeftJoint, RenderProblem } from '../domain/songRender.ts'
-import { formatBpm, formatClock, formatRate, formatSemitones } from './format.ts'
+import { formatBpm, formatClock, formatRate, formatSeconds, formatSemitones } from './format.ts'
 
 export type Explanation = { readonly title: string; readonly detail: string | undefined }
 
@@ -49,10 +51,12 @@ export const explainBriefProblem = (problem: BriefProblem): string => {
   switch (problem.type) {
     case 'nothing_described':
       return 'Describe the music first.'
+    case 'missing_tempo':
+      return 'Give the tempo: it turns the bars into seconds.'
     case 'tempo_out_of_range':
       return `Tempo goes from ${String(problem.min)} to ${String(problem.max)} BPM.`
-    case 'duration_out_of_range':
-      return `A section lasts ${String(problem.min)}–${String(problem.max)} seconds.`
+    case 'section_bars_out_of_range':
+      return `A section lasts 8 to 30 s: ${String(problem.minBars)} to ${String(problem.maxBars)} bars at this tempo.`
     case 'missing_language':
       return 'Say which language the vocals sing in.'
     case 'missing_lyrics':
@@ -72,6 +76,8 @@ export const explainSkip = (reason: SkipReason): string => {
       return 'silent'
     case 'undecodable':
       return 'the browser could not decode it'
+    case 'already_in_library':
+      return `already in the library as “${reason.name}”`
   }
 }
 
@@ -115,6 +121,11 @@ export const explainUnplayable = (reason: UnplayableReason): Explanation => {
       return { title: 'Fragment missing', detail: 'It is no longer in the library. Clear the cell or drop another loop.' }
     case 'tempo_unknown':
       return { title: 'Tempo unknown', detail: 'Set the BPM of this fragment in the library.' }
+    case 'not_a_loop':
+      return {
+        title: 'Tempo unknown',
+        detail: `${formatSeconds(reason.seconds)} is no loop's length: its tempo cannot be read from it. Set its BPM in the library, and it plays once per bar or more.`,
+      }
     case 'nested_empty':
       return { title: 'Nothing to play yet', detail: 'Open the section and add loops to it.' }
   }
@@ -144,10 +155,10 @@ const explainTransposition = ({ transposition }: LoopFit): string | undefined =>
     return transposition.semitones === 0
       ? undefined
       : `${formatSemitones(transposition.semitones)}: semitones it is moved by, to the section key.`
-  // In a section without a key nothing is transposed: no need to say it on every cell.
-  return transposition.reason === 'section_key_unknown'
-    ? undefined
-    : 'key?: not transposed, because its key is unknown. Set it in the library.'
+  // Drums have no notes to move, and in a section without a key nothing is transposed: no need to say it on every cell.
+  return transposition.reason === 'loop_key_unknown'
+    ? 'key?: not transposed, because its key is unknown. Set it in the library.'
+    : undefined
 }
 
 export const explainLeftOut = (loops: readonly LeftOutLoop[]): string => {
@@ -155,10 +166,14 @@ export const explainLeftOut = (loops: readonly LeftOutLoop[]): string => {
   return `Left out: ${names.join(', ')}.`
 }
 
-export const explainComposeProblem = (problem: ComposeProblem): string => {
+type ComposeProblemInput = { readonly problem: ComposeProblem; readonly libraryIsEmpty: boolean }
+
+export const explainComposeProblem = ({ problem, libraryIsEmpty }: ComposeProblemInput): string => {
   switch (problem.type) {
     case 'no_matching_fragments':
-      return 'No fragment matches these filters.'
+      return libraryIsEmpty
+        ? 'The library is empty: import loops, generate some, or start from the demo loops.'
+        : 'No fragment matches these filters: widen the genre, tempo or key.'
     case 'complexity_out_of_range':
       return `${capitalized(problem.field)} goes from ${String(problem.min)} to ${String(problem.max)}.`
   }
@@ -219,3 +234,42 @@ const formatMoment = (iso: string): string => {
 const countOf = (count: number, word: string): string => `${String(count)} ${word}${count === 1 ? '' : 's'}`
 
 const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
+
+type StemsOutcomeInput = {
+  readonly variant: StemVariant
+  readonly kept: readonly string[]
+  readonly silent: readonly string[]
+}
+
+/** What came back from a split, in a sentence. */
+export const explainStemsKept = ({ kept }: Pick<StemsOutcomeInput, 'kept'>): string =>
+  kept.length === 0 ? 'No stem came back with sound.' : `Added to the library: ${kept.join(', ')}.`
+
+/** The stems that came back silent and were left out; undefined when none was. */
+export const explainSilentStems = ({ variant, kept, silent }: StemsOutcomeInput): string | undefined => {
+  if (silent.length === 0) return undefined
+  if (variant === 'two_stems_v1' && silent.includes('vocals') && kept.length > 0)
+    return 'The vocals came back silent and were left out: this has no vocals, so the instrumental is nearly the same as the original. Six parts split it further.'
+  return `Left out, because they came back silent: ${silent.join(', ')}. This music has none of ${silent.length === 1 ? 'that part' : 'those parts'}.`
+}
+
+/** A failed split, with what six parts need when the plan lacks them. */
+export const stemsRequestError = ({ error, variant }: { readonly error: RequestError; readonly variant: StemVariant }): RequestError =>
+  error.type === 'not_available_on_plan' && variant === 'six_stems_v1'
+    ? { ...error, message: `${error.message} Six parts are not on the plan of this key; Vocals + instrumental is.` }
+    : error
+
+type NestedContextInput = {
+  /** The section whose cell holds the grid in view. */
+  readonly enclosing: SectionParams
+  /** The bars of the grid in view, every pass of its sections. */
+  readonly bars: number
+}
+
+/** Inside a nested section, what it is fitted to out there: tempo, key and length, and what is cut. */
+export const explainNestedContext = ({ enclosing, bars }: NestedContextInput): string => {
+  const key = enclosing.key.type === 'declared' ? ` in ${keyName(enclosing.key.key)}` : ''
+  const fitted = `Plays as one loop in ${enclosing.name}, at ${formatBpm(enclosing.tempo.bpm)} BPM${key}: its own tempo and key are fitted to those.`
+  if (bars <= enclosing.bars) return fitted
+  return `${fitted} Its ${countOf(bars, 'bar')} are longer than the ${countOf(enclosing.bars, 'bar')} of the cell: only the first ${String(enclosing.bars)} play there.`
+}

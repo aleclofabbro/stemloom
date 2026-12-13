@@ -3,20 +3,30 @@
 // Beside the grid where there is room; on a narrow screen, a sheet that waits
 // at the foot of the page, its title in view, and comes up over the grid.
 // A fragment goes to the grid by dragging, or by its "To grid" button; a cell
-// that asked for a loop gets the one chosen here.
+// that asked for a loop gets the one chosen here. What the library lacks is a
+// link away: ElevenMusic Sounds, whose loops are downloaded and dropped here.
 
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { editGrid } from '../../app/editGrid.ts'
 import { separateStemsOf } from '../../app/generate.ts'
 import { importAudioFiles, type ImportOutcome } from '../../app/importFiles.ts'
-import { correctMetadata } from '../../app/project.ts'
-import type { Fragment, FragmentId } from '../../domain/fragment.ts'
+import { correctMetadata, removeFragment, renameFragment } from '../../app/project.ts'
+import { foldFacts } from '../../domain/facts.ts'
+import { isSeparable, type Fragment, type FragmentId } from '../../domain/fragment.ts'
+import type { StemVariant } from '../../domain/generation.ts'
 import { knownGenres } from '../../domain/genre.ts'
+import { cellsPlaying } from '../../domain/grid.ts'
 import { searchLibrary } from '../../domain/library.ts'
 import { CreatePanel } from '../create/CreatePanel.tsx'
 import { idleRequest, type RequestState } from '../create/requestState.ts'
 import { needsKeyReason, type Generator } from '../generator.ts'
-import { explainGridEditProblem, explainSkip } from '../messages.ts'
+import {
+  explainGridEditProblem,
+  explainSilentStems,
+  explainSkip,
+  explainStemsKept,
+  stemsRequestError,
+} from '../messages.ts'
 import type { ProjectSession } from '../project/useOpenProject.ts'
 import { explainPlacing, placingNothing, type Placing } from '../placing.ts'
 import type { Notice } from '../shell/notice.ts'
@@ -36,7 +46,12 @@ type LibraryPanelProps = {
   readonly placing: Placing
   readonly onPlacing: (placing: Placing) => void
   readonly onNotice: (notice: Notice) => void
+  /** Takes the last step back: offered after a fragment is deleted. */
+  readonly onUndo: () => void
 }
+
+/** Where ElevenMusic keeps its free loops and sounds: a link only, the API does not list them. */
+export const elevenMusicSoundsUrl = 'https://elevenmusic.io/sounds'
 
 /** Where the library is: beside the grid, or a sheet at the foot of a narrow screen. */
 type LibraryPlace = 'beside' | 'sheet_closed' | 'sheet_open'
@@ -44,7 +59,7 @@ type LibraryPlace = 'beside' | 'sheet_closed' | 'sheet_open'
 /** One split at a time: the request and the fragment it is for. */
 type StemsRequest = { readonly fragmentId: FragmentId | undefined; readonly state: RequestState }
 
-export const LibraryPanel = ({ session, generator, placing, onPlacing, onNotice }: LibraryPanelProps) => {
+export const LibraryPanel = ({ session, generator, placing, onPlacing, onNotice, onUndo }: LibraryPanelProps) => {
   const { library } = session.project
   const [filterForm, setFilterForm] = useState(emptyFilterForm)
   const [creating, setCreating] = useState(false)
@@ -62,26 +77,54 @@ export const LibraryPanel = ({ session, generator, placing, onPlacing, onNotice 
   const importFiles = async (files: readonly File[]) => {
     if (files.length === 0) return
     setImporting(true)
-    const outcome = await importAudioFiles({ ports: session.ports, files })
+    const outcome = await importAudioFiles({ ports: session.ports, library, files })
     setImporting(false)
     session.record(outcome.facts)
-    onNotice(importNotice(outcome))
+    onNotice(
+      importNotice({
+        outcome,
+        hidden: hiddenByFilters({ outcome, filtering: isFiltering(filterForm), shownBy: libraryFilterOf(filterForm) }),
+        clearFilters: () => {
+          setFilterForm(emptyFilterForm)
+        },
+      }),
+    )
     // What came in is worth a look.
     if (outcome.facts.length > 0) setSheetUp(true)
   }
 
-  const separate = async (fragment: Fragment) => {
+  const separate = async ({ fragment, variant }: { readonly fragment: Fragment; readonly variant: StemVariant }) => {
     if (generator.type !== 'ready') return
     setStems({ fragmentId: fragment.id, state: { type: 'running' } })
-    const result = await separateStemsOf({ ports: session.ports, generation: generator.port, parent: fragment })
+    const result = await separateStemsOf({ ports: session.ports, generation: generator.port, parent: fragment, variant })
     if (result.type === 'failed') {
-      setStems({ fragmentId: fragment.id, state: result })
+      setStems({ fragmentId: fragment.id, state: { type: 'failed', error: stemsRequestError({ error: result.error, variant }) } })
       return
     }
-    session.record([result.value.fact])
-    const silent = result.value.silentStems
-    const message = silent.length === 0 ? 'Stems added to the library.' : `Stems added; left out, silent: ${silent.join(', ')}.`
-    setStems({ fragmentId: fragment.id, state: { type: 'done', message } })
+    const { fact, silentStems } = result.value
+    session.record([fact])
+    const kept = fact.type === 'stems_separated' ? fact.stems.map(({ stemName }) => stemName) : []
+    const message = explainStemsKept({ kept })
+    const warning = explainSilentStems({ variant, kept, silent: silentStems })
+    setStems({
+      fragmentId: fragment.id,
+      state: warning === undefined ? { type: 'done', message } : { type: 'done_with_warning', message, warning },
+    })
+    // Said in the row and in the notice: the row may be out of view by now.
+    onNotice({ type: 'info', text: warning === undefined ? message : `${message} ${warning}` })
+  }
+
+  const rename = async ({ fragment, name }: { readonly fragment: Fragment; readonly name: string }) => {
+    session.record([await renameFragment({ ports: session.ports, fragmentId: fragment.id, name })])
+  }
+
+  // Deleted at once: the way back is in the notice, and in Undo.
+  const remove = async (fragment: Fragment) => {
+    const cells = cellsPlaying({ grid: session.project.song, fragmentId: fragment.id })
+    session.record([await removeFragment({ ports: session.ports, fragmentId: fragment.id })])
+    if (placing.type === 'fragment' && placing.fragmentId === fragment.id) onPlacing(placingNothing)
+    const emptied = cells === 0 ? '' : ` ${String(cells)} ${cells === 1 ? 'cell' : 'cells'} emptied.`
+    onNotice({ type: 'info', text: `Deleted “${fragment.name}”.${emptied}`, action: { label: 'Undo', run: onUndo } })
   }
 
   // A cell that asks for a loop brings the library up, with the focus in it; a loop picked up here needs the grid in view.
@@ -126,13 +169,14 @@ export const LibraryPanel = ({ session, generator, placing, onPlacing, onNotice 
   }
 
   const stemsActionOf = (fragment: Fragment): StemsAction => {
-    if (fragment.origin.type === 'stem_of') return { type: 'hidden' }
+    if (!isSeparable(fragment)) return { type: 'hidden' }
     if (generator.type === 'needs_key') return { type: 'unavailable', reason: needsKeyReason }
     if (stems.state.type === 'running') return { type: 'unavailable', reason: 'Another split is running.' }
     return {
       type: 'available',
-      run: () => {
-        void separate(fragment)
+      spends: generator.source !== 'fake',
+      run: (variant) => {
+        void separate({ fragment, variant })
       },
     }
   }
@@ -238,9 +282,19 @@ export const LibraryPanel = ({ session, generator, placing, onPlacing, onNotice 
               </button>
             </div>
           ) : null}
-          {creating ? <CreatePanel session={session} generator={generator} /> : null}
+          {/* Closed, it stays mounted: a request under way goes on, and the brief and its outcome are there on reopening. */}
+          <div hidden={!creating}>
+            <CreatePanel session={session} generator={generator} />
+          </div>
           {library.length === 0 ? null : (
-            <LibraryFilters form={filterForm} genres={genres} instruments={instrumentsIn(library)} onChange={setFilterForm} />
+            <LibraryFilters
+              form={filterForm}
+              genres={genres}
+              instruments={instrumentsIn(library)}
+              shown={shown.length}
+              total={library.length}
+              onChange={setFilterForm}
+            />
           )}
           <GenreSuggestions genres={[...new Set([...genres, ...knownGenres])].sort()} />
           <ul class="fragment-list">
@@ -262,24 +316,33 @@ export const LibraryPanel = ({ session, generator, placing, onPlacing, onNotice 
                     session.record([fact])
                   })
                 }}
+                onRename={(name) => {
+                  void rename({ fragment, name })
+                }}
+                cellsPlaying={cellsPlaying({ grid: session.project.song, fragmentId: fragment.id })}
+                onRemove={() => {
+                  void remove(fragment)
+                }}
                 toGrid={toGridActionOf(fragment)}
                 stems={stemsActionOf(fragment)}
                 stemsRequest={stems.fragmentId === fragment.id ? stems.state : idleRequest}
               />
             ))}
           </ul>
-          <EmptyState total={library.length} shown={shown.length} filtering={isFiltering(filterForm)} />
-          <p class="legend numeric">
-            <span class="legend__item">
-              <span class="bpm__value--declared">90</span> declared
-            </span>
-            <span class="legend__item">
-              <span class="bpm__value--estimated_from_duration">~90</span> estimated
-            </span>
-            <span class="legend__item">
-              <span class="bpm__value--unknown">?</span> unknown
-            </span>
-          </p>
+          <EmptyState
+            total={library.length}
+            shown={shown.length}
+            filtering={isFiltering(filterForm)}
+            onClearFilters={() => {
+              setFilterForm(emptyFilterForm)
+            }}
+          />
+          {library.length === 0 ? null : (
+            <p class="library__foot">
+              <BpmLegend library={library} />
+              <SoundsLink />
+            </p>
+          )}
         </div>
         <div class="drop-overlay" aria-hidden="true">
           Drop MP3 or WAV files
@@ -307,9 +370,14 @@ const LibraryTitle = ({ count, place, onToggle }: LibraryTitleProps) => (
   </h2>
 )
 
-type EmptyStateProps = { readonly total: number; readonly shown: number; readonly filtering: boolean }
+type EmptyStateProps = {
+  readonly total: number
+  readonly shown: number
+  readonly filtering: boolean
+  readonly onClearFilters: () => void
+}
 
-const EmptyState = ({ total, shown, filtering }: EmptyStateProps) => {
+const EmptyState = ({ total, shown, filtering, onClearFilters }: EmptyStateProps) => {
   if (total === 0)
     return (
       <div class="empty">
@@ -318,15 +386,79 @@ const EmptyState = ({ total, shown, filtering }: EmptyStateProps) => {
           MP3 or WAV. Tempo, bars, key, stem and genre are read from names like{' '}
           <span class="numeric">Drill 90BPM 4Bars Sub Loop Am.wav</span>. Or generate a loop or a section.
         </p>
+        <p>
+          <SoundsLink />
+        </p>
       </div>
     )
-  if (shown === 0 && filtering) return <p class="empty">No fragment matches these filters.</p>
+  if (shown === 0 && filtering)
+    return (
+      <div class="empty">
+        <p>Nothing in the library matches.</p>
+        <p class="empty__actions">
+          <button type="button" class="button button--tonal button--small" onClick={onClearFilters}>
+            Clear filters
+          </button>
+          <SoundsLink />
+        </p>
+      </div>
+    )
   return null
 }
 
-const importNotice = ({ facts, skipped }: ImportOutcome): Notice => {
+/** Out to ElevenMusic Sounds, in a tab of its own: download a loop there, drop it here. */
+const SoundsLink = () => (
+  <a
+    class="sounds-link"
+    href={elevenMusicSoundsUrl}
+    target="_blank"
+    rel="noopener noreferrer"
+    title="Free loops and sounds by ElevenLabs: download one, then drop it here"
+  >
+    Find more on ElevenMusic Sounds
+    <span aria-hidden="true"> ↗</span>
+  </a>
+)
+
+/** What the tempo figures of the rows mean: only the kinds the library shows. */
+const BpmLegend = ({ library }: { readonly library: readonly Fragment[] }) => {
+  const hasUnknown = library.some(({ metadata }) => metadata.bpm.type === 'unknown')
+  return (
+    <span class="legend numeric">
+      <span class="legend__item">
+        <span class="bpm__value--declared">90</span> BPM declared
+      </span>
+      {hasUnknown ? (
+        <span class="legend__item">
+          <span class="bpm__value--unknown">?</span> unknown: set it, or a cell guesses it from the length
+        </span>
+      ) : null}
+    </span>
+  )
+}
+
+type HiddenByFiltersInput = {
+  readonly outcome: ImportOutcome
+  readonly filtering: boolean
+  readonly shownBy: ReturnType<typeof libraryFilterOf>
+}
+
+// How many of the files just imported the filters keep out of sight.
+const hiddenByFilters = ({ outcome, filtering, shownBy }: HiddenByFiltersInput): number => {
+  if (!filtering) return 0
+  const { library } = foldFacts(outcome.facts)
+  return library.length - searchLibrary({ fragments: library, filter: shownBy }).length
+}
+
+type ImportNoticeInput = { readonly outcome: ImportOutcome; readonly hidden: number; readonly clearFilters: () => void }
+
+const importNotice = ({ outcome: { facts, skipped }, hidden, clearFilters }: ImportNoticeInput): Notice => {
   const imported = `Imported ${String(facts.length)} ${facts.length === 1 ? 'file' : 'files'}.`
-  if (skipped.length === 0) return { type: 'info', text: imported }
+  const hiddenText = hidden === 0 ? '' : ` ${String(hidden)} hidden by the filters.`
+  const action = hidden === 0 ? undefined : { label: 'Clear filters', run: clearFilters }
+  if (skipped.length === 0) return { type: 'info', text: `${imported}${hiddenText}`, action }
   const reasons = skipped.map(({ fileName, reason }) => `${fileName} (${explainSkip(reason)})`).join(', ')
-  return { type: facts.length === 0 ? 'error' : 'info', text: `${imported} Skipped: ${reasons}.` }
+  return facts.length === 0
+    ? { type: 'error', text: `${imported} Skipped: ${reasons}.` }
+    : { type: 'info', text: `${imported}${hiddenText} Skipped: ${reasons}.`, action }
 }

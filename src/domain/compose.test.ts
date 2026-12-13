@@ -181,3 +181,29 @@ describe('composing a nested section', () => {
     expect(short.type === 'ok' && short.value.grid.sections.map(({ bars }) => bars)).toEqual([1, 1])
   })
 })
+
+describe('composeSong, the roles of the tracks', () => {
+  // The instrument of every fragment a grid plays, nested grids included.
+  const instrumentsIn = (grid: Grid): readonly (string | undefined)[] =>
+    grid.sections.flatMap((section) =>
+      Object.values(section.cells).flatMap((cell: Cell) => {
+        if (cell.type === 'loop') return [library.find(({ id }) => id === cell.fragmentId)?.metadata.instrument]
+        return cell.type === 'section' ? instrumentsIn(cell.grid) : []
+      }),
+    )
+
+  it('fills a nested section with the instrument of the track it sits in', () => {
+    ;[1, 2, 3, 4, 5, 6, 7, 8].forEach((seed) => {
+      const composed = compose({ seed }, { depth: 2 })
+      if (composed.type === 'failed') throw new Error('composed')
+      const { grid } = composed.value
+      grid.sections.forEach((section) => {
+        grid.tracks.forEach((track) => {
+          const cell = cellAt({ section, trackId: track.id })
+          if (cell.type !== 'section') return
+          expect(new Set(instrumentsIn(cell.grid))).toEqual(new Set([track.name.toLowerCase().replace(/ \d+$/, '')]))
+        })
+      })
+    })
+  })
+})

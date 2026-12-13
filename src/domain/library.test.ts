@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { unknownMetadata, type Fragment, type FragmentMetadata } from './fragment.ts'
 import { declaredKey, readKey } from './key.ts'
-import { searchLibrary, type LibraryFilter } from './library.ts'
+import { importedTwin, searchLibrary, type LibraryFilter } from './library.ts'
 
 const fragment = (id: string, name: string, metadata: Partial<FragmentMetadata>): Fragment => ({
   id,
@@ -60,5 +60,32 @@ describe('searchLibrary', () => {
   it('filters by instrument and combines filters', () => {
     expect(ids({ instrument: 'Keys' })).toEqual(['keys'])
     expect(ids({ key: c, bpmRange: { min: 80, max: 100 } })).toEqual(['sub'])
+  })
+})
+
+describe('searchLibrary, every word the row shows', () => {
+  const demo: Fragment = { ...fragment('demo', 'Four on the floor', { instrument: 'drums' }), origin: { type: 'demo' } }
+  const stem: Fragment = { ...fragment('stem', 'Song · vocals', {}), origin: { type: 'stem_of', parentId: 'x', stemName: 'vocals' } }
+  const all = [...fragments, demo, stem]
+  const found = (text: string) => searchLibrary({ fragments: all, filter: { text } }).map(({ id }) => id)
+
+  it('finds the origin badges', () => {
+    expect(found('imported')).toEqual(['sub', 'keys', 'pad'])
+    expect(found('demo')).toEqual(['demo'])
+    expect(found('stem')).toEqual(['stem'])
+  })
+
+  it('finds the tempo and the bars as the row writes them', () => {
+    // 4 s: 2 bars at 120 BPM, and 1.5 bars at 90, played as 2.
+    expect(found('120 bpm')).toEqual(['keys'])
+    expect(found('2 bars')).toEqual(['sub', 'keys'])
+  })
+})
+
+describe('importedTwin', () => {
+  it('knows a file brought in again by its name and length', () => {
+    expect(importedTwin({ library: fragments, fileName: 'Drill Sub.wav', audibleSeconds: 4.0004 })?.id).toBe('sub')
+    expect(importedTwin({ library: fragments, fileName: 'Drill Sub.wav', audibleSeconds: 5 })).toBeUndefined()
+    expect(importedTwin({ library: fragments, fileName: 'Other.wav', audibleSeconds: 4 })).toBeUndefined()
   })
 })

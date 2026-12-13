@@ -2719,3 +2719,193 @@ select.input--inline {
     display: none;
   }
 }
+
+/* --- round 4: library search, rows, stems, links ------------------------------------------------ */
+
+/* The search box first and wide: the way into a library of many loops. */
+.filters__search-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.filters__search-box {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.filters__search {
+  width: 100%;
+  min-height: 36px;
+  padding-left: calc(var(--space-3) + 16px);
+  border-color: var(--color-line-strong);
+  font-size: var(--text-sm);
+}
+
+/* A magnifier drawn in CSS: a ring and a handle. */
+.filters__search-icon {
+  position: absolute;
+  top: 50%;
+  left: var(--space-3);
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid var(--color-text-subtle);
+  border-radius: 50%;
+  transform: translateY(-60%);
+  pointer-events: none;
+}
+
+.filters__search-icon::after {
+  content: '';
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+  width: 5px;
+  height: 1.5px;
+  background: var(--color-text-subtle);
+  transform: rotate(45deg);
+}
+
+.filters__count {
+  flex: none;
+  white-space: nowrap;
+}
+
+.filters__clear {
+  flex: none;
+}
+
+/* Under the list: what the tempo figures mean, and where more loops are. */
+.library__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin: auto 0 0;
+  padding-top: var(--space-3);
+}
+
+.library__foot .legend {
+  margin: 0;
+  padding: 0;
+  flex-wrap: wrap;
+}
+
+.sounds-link {
+  color: var(--color-accent);
+  font-size: var(--text-xs);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--color-accent) 40%, transparent);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.sounds-link:hover {
+  color: var(--color-accent-strong);
+  text-decoration-color: currentColor;
+}
+
+.empty__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+}
+
+/*
+  A tempo being typed: the field, and the limits when what was typed is out of
+  them. The line of figures is clipped to one row: the limits hang below it,
+  placed against the row's foot, outside the clipping.
+*/
+.bpm-edit {
+  display: inline-flex;
+}
+
+.bpm-edit__problem {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 2;
+  margin-top: 2px;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  color: var(--color-guess);
+  font-size: var(--text-xs);
+  white-space: normal;
+}
+
+.fragment__rename {
+  flex: 1;
+  min-width: 0;
+}
+
+/* What opens in a row: a question, or the choice of stems. */
+.fragment__panel {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+}
+
+.fragment__panel-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.stems-choice__options {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.stems-choice__options legend {
+  margin-bottom: var(--space-1);
+  padding: 0;
+}
+
+.stems-choice .hint {
+  margin: 0;
+}
+
+.status--done .hint--warning {
+  display: block;
+}
+
+.status--done:has(.hint--warning) {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-guess) 10%, transparent);
+}
+
+.status__action {
+  justify-self: start;
+}
+
+.compose__pending {
+  color: var(--color-guess);
+}
+
+/* Inside a nested section: what it is fitted to, out in the cell that holds it. */
+.nested-context {
+  margin: 0;
+  padding: var(--space-1) var(--space-4);
+}
+
+/* A row's menu opens upwards: the last rows sit on the foot of the list, where a menu below would be cut. */
+.fragment .menu__items {
+  top: auto;
+  bottom: calc(100% + var(--space-1));
+}

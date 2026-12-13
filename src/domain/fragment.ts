@@ -1,7 +1,8 @@
 // The fragments of the library: every piece of audio the user can put in a
 // cell, where it came from, and what is known of it.
 
-import { unknownBpm, type BpmState } from './bpm.ts'
+import { wholeBarsIn } from './bars.ts'
+import { bpmValueOf, unknownBpm, type BpmState } from './bpm.ts'
 import type { AudioFormat } from './generation.ts'
 import { unknownGenre, type GenreState } from './genre.ts'
 import { unknownKey, type KeyState } from './key.ts'
@@ -72,3 +73,24 @@ export type Fragment = {
   /** When it entered the library, ISO 8601. */
   readonly addedAt: string
 }
+
+/** How many bars the fragment lasts: at its tempo when one is known, as the grid plays it; else as declared. */
+export const barsOfFragment = ({ metadata, audio }: Pick<Fragment, 'metadata' | 'audio'>): number | undefined => {
+  const bpm = bpmValueOf(metadata.bpm)
+  return bpm === undefined ? metadata.bars : wholeBarsIn({ seconds: audio.audibleSeconds, tempo: { bpm } })
+}
+
+export type WithTempoInput = { readonly fragment: Pick<Fragment, 'metadata' | 'audio'>; readonly bpm: BpmState }
+
+/** The metadata with another tempo, and the bars its audio lasts at that tempo: the two never disagree. */
+export const withTempo = ({ fragment, bpm }: WithTempoInput): FragmentMetadata => {
+  const metadata = { ...fragment.metadata, bpm }
+  return { ...metadata, bars: barsOfFragment({ metadata, audio: fragment.audio }) }
+}
+
+// Shorter than this, a fragment is a one-shot: nothing to separate.
+const shortestToSeparate = 2
+
+/** Whether splitting it into stems makes sense: not a stem already, not a demo loop made of a few synth voices, not a one-shot. */
+export const isSeparable = ({ origin, audio }: Pick<Fragment, 'origin' | 'audio'>): boolean =>
+  origin.type !== 'stem_of' && origin.type !== 'demo' && audio.audibleSeconds >= shortestToSeparate

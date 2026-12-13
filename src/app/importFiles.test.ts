@@ -18,6 +18,7 @@ describe('importAudioFiles', () => {
     const ports = await testPorts()
     const outcome = await importAudioFiles({
       ports,
+      library: [],
       files: [
         fileOf({ name: 'Drill 90BPM 4Bars Sub Loop Am.wav', bytes: wav(2) }),
         fileOf({ name: 'notes.txt', type: 'text/plain', bytes: new Uint8Array([1]) }),
@@ -37,6 +38,23 @@ describe('importAudioFiles', () => {
       format: 'wav',
       bytes: wav(2),
     })
+  })
+})
+
+describe('importAudioFiles, the same file twice', () => {
+  it('leaves out a file already in the library, or twice in the same drop, and says under which name', async () => {
+    const ports = await testPorts()
+    const drill = () => fileOf({ name: 'Drill 90BPM 4Bars Sub Loop Am.wav', bytes: wav(2) })
+    const first = await importAudioFiles({ ports, library: [], files: [drill(), drill()] })
+    expect(first.facts).toHaveLength(1)
+    expect(first.skipped).toEqual([
+      { fileName: 'Drill 90BPM 4Bars Sub Loop Am.wav', reason: { type: 'already_in_library', name: 'Drill 90BPM 4Bars Sub Loop Am' } },
+    ])
+    const { library } = foldFacts(await ports.store.readFacts())
+    const again = await importAudioFiles({ ports, library, files: [drill(), fileOf({ name: 'Drill 90BPM 4Bars Sub Loop Am.wav', bytes: wav(3) })] })
+    // The same name with another length is another file.
+    expect(again.facts).toHaveLength(1)
+    expect(again.skipped.map(({ reason }) => reason.type)).toEqual(['already_in_library'])
   })
 })
 

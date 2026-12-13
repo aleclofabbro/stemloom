@@ -174,3 +174,76 @@ describe('undo and redo', () => {
     expect(trackIds([added('a', 't1'), refused, undone('t3')])).toEqual([])
   })
 })
+
+describe('renaming and removing fragments', () => {
+  const later = (type: 'step_undone' | 'step_redone', when: string): Fact => ({ type, at: when })
+  const songUsingSub = history.slice(0, 8)
+  const removed: Fact = { type: 'fragment_removed', at: 't9', fragmentId: 'sub' }
+  const subCell = (facts: readonly Fact[]) => {
+    const [section] = foldFacts(facts).song.sections
+    return section === undefined ? undefined : cellAt({ section, trackId: 'low' })
+  }
+  const libraryIds = (facts: readonly Fact[]) => foldFacts(facts).library.map(({ id }) => id)
+
+  it('renames a fragment, and takes the name back with Undo', () => {
+    const renamed: Fact = { type: 'fragment_renamed', at: 't9', fragmentId: 'hats', name: 'Trap hats' }
+    expect(foldFacts([...history, renamed]).library.find(({ id }) => id === 'hats')?.name).toBe('Trap hats')
+    expect(foldFacts([...history, renamed, later('step_undone', 't10')]).library.find(({ id }) => id === 'hats')?.name).toBe('hats')
+  })
+
+  it('removes a fragment and empties the cells that played it, as one step', () => {
+    expect(subCell(songUsingSub)).toEqual({ type: 'loop', fragmentId: 'sub' })
+    expect(libraryIds([...songUsingSub, removed])).not.toContain('sub')
+    expect(subCell([...songUsingSub, removed])).toEqual({ type: 'empty' })
+  })
+
+  it('puts the fragment and its cells back with Undo, and takes them away again with Redo', () => {
+    const undone = [...songUsingSub, removed, later('step_undone', 't10')]
+    expect(libraryIds(undone)).toEqual(['sub', 'hats', 'song', 'song-vocals', 'song-instrumental'])
+    expect(subCell(undone)).toEqual({ type: 'loop', fragmentId: 'sub' })
+    const redone = [...undone, later('step_redone', 't11')]
+    expect(libraryIds(redone)).not.toContain('sub')
+    expect(subCell(redone)).toEqual({ type: 'empty' })
+  })
+
+  it('keeps a fragment imported after the removal through Undo and Redo', () => {
+    const imported: Fact = { type: 'fragment_imported', at: 't10', fragment: entry('new'), fileName: 'new.wav' }
+    const facts = [...songUsingSub, removed, imported, later('step_undone', 't11'), later('step_redone', 't12')]
+    expect(libraryIds(facts)).toEqual(['hats', 'song', 'song-vocals', 'song-instrumental', 'new'])
+  })
+
+  it('refuses to remove or rename a fragment that is not there', () => {
+    const { rejected } = foldFacts([removed, { type: 'fragment_renamed', at, fragmentId: 'ghost', name: 'x' }])
+    expect(rejected.map(({ reason }) => reason)).toEqual([
+      { type: 'unknown_fragment', fragmentId: 'sub' },
+      { type: 'unknown_fragment', fragmentId: 'ghost' },
+    ])
+  })
+})
+
+describe('song_composed', () => {
+  it('remembers the seed and the grid composed, which a reload folds back', () => {
+    const composed: Fact = { type: 'song_composed', at, path: [], seed: 42 }
+    const project = foldFacts([...history, composed])
+    expect(project.composed?.seed).toBe(42)
+    expect(project.composed?.grid).toBe(project.song)
+  })
+
+  it('rejects a composition recorded for a grid that is not in the song', () => {
+    const lost: Fact = { type: 'song_composed', at, path: [{ sectionId: 'a', trackId: 'low' }], seed: 3 }
+    expect(foldFacts([...history, lost]).rejected.map(({ reason }) => reason)).toEqual([{ type: 'composed_grid_missing' }])
+  })
+})
+
+describe('section params, changed in quick succession', () => {
+  it('keeps both changes when each edit carries only its own', () => {
+    const bars: Fact = { type: 'grid_edited', at: 't1', edit: { type: 'set_section_params', path: [], sectionId: 'a', params: { bars: 8 } } }
+    const tempo: Fact = {
+      type: 'grid_edited',
+      at: 't2',
+      edit: { type: 'set_section_params', path: [], sectionId: 'a', params: { tempo: { bpm: 100 } } },
+    }
+    const [section] = foldFacts([...history, bars, tempo]).song.sections
+    expect(section).toMatchObject({ bars: 8, tempo: { bpm: 100 } })
+  })
+})

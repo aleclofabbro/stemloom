@@ -53,7 +53,7 @@ export const composeFromDemoPack = async ({
   const { library } = added.reduce((folded, fact) => recordFact({ project: folded, fact }), project)
   const composed = composeSong({ library, filter: { genre: demoStartGenre }, complexity, seed })
   if (composed.type === 'failed') return composed
-  const facts = [...added, ...factsToReplaceSong({ ports, song: project.song, next: composed.value.grid })]
+  const facts = [...added, ...factsToReplaceSong({ ports, song: project.song, next: composed.value.grid, seed })]
   await ports.store.appendFacts(facts)
   return ok({ facts, composition: composed.value })
 }

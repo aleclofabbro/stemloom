@@ -4,7 +4,7 @@
 // brief does not say stays unknown; a genre is one its style or description names.
 
 import { barsToSeconds } from './bars.ts'
-import { unknownBpm, type BpmState } from './bpm.ts'
+import type { BpmState } from './bpm.ts'
 import type { FragmentMetadata } from './fragment.ts'
 import { genreStateIn } from './genre.ts'
 import { loopDurationSeconds, type ComposeSectionRequest, type GenerateLoopRequest } from './generation.ts'
@@ -20,30 +20,35 @@ export type SectionBrief = {
   readonly style: string
   readonly instruments: string
   readonly mood: string
+  /** It turns the bars into seconds: a section without one is refused, the prompt can do without. */
   readonly bpm: number | undefined
   readonly key: MusicalKey | undefined
-  readonly seconds: number
+  /** Asked in bars, like a loop and like the grid: the seconds follow from the tempo. */
+  readonly bars: number
   readonly voice: Voice
 }
 
 export type LoopBrief = {
   /** What the loop sounds like: "tight boom-bap drums, dry". */
   readonly description: string
-  /** A loop needs a tempo: it is what turns bars into seconds. */
-  readonly bpm: number
+  /** A loop needs a tempo: it is what turns bars into seconds. Undefined when not given. */
+  readonly bpm: number | undefined
   readonly key: MusicalKey | undefined
   readonly bars: number
 }
 
 /** Short sections: enough to loop, cheap to try. */
-export const sectionBriefSeconds = { min: 8, max: 30, default: 10 } as const
+export const sectionBriefSeconds = { min: 8, max: 30 } as const
 
 const briefBpm = sectionLimits.bpm
 
 export type BriefProblem =
   | { readonly type: 'nothing_described' }
+  /** No tempo: the bars cannot be turned into seconds. */
+  | { readonly type: 'missing_tempo' }
   | { readonly type: 'tempo_out_of_range'; readonly min: number; readonly max: number }
-  | { readonly type: 'duration_out_of_range'; readonly min: number; readonly max: number }
+  /** The bars last too little or too long for a section, at this tempo: these many fit. */
+  | { readonly type: 'section_bars_out_of_range'; readonly minBars: number; readonly maxBars: number }
   | { readonly type: 'missing_language' }
   | { readonly type: 'missing_lyrics' }
   | { readonly type: 'bars_not_whole' }
@@ -61,29 +66,35 @@ export type PlanOutcome<R> = Result<GenerationPlan<R>, readonly BriefProblem[]>
 
 export const planSection = (brief: SectionBrief): PlanOutcome<ComposeSectionRequest> => {
   const problems = sectionProblems(brief)
-  if (problems.length > 0) return failed(problems)
+  const { bpm } = brief
+  if (problems.length > 0 || bpm === undefined) return failed(problems)
   return ok({
     request: {
       prompt: writeSectionPrompt(brief),
-      durationMs: Math.round(brief.seconds * 1000),
+      durationMs: Math.round(barsToSeconds({ bars: brief.bars, tempo: { bpm } }) * 1000),
       instrumental: brief.voice.type === 'instrumental',
     },
     name: shortName({ fields: [brief.style, brief.instruments, brief.mood], fallback: 'Section' }),
-    metadata: declaredMetadata({ bpm: brief.bpm, key: brief.key, bars: undefined, genreText: brief.style }),
+    metadata: declaredMetadata({ bpm, key: brief.key, bars: brief.bars, genreText: brief.style }),
   })
 }
 
+/** How long the section asked for lasts, when its tempo is given. */
+export const sectionBriefSecondsOf = ({ bars, bpm }: Pick<SectionBrief, 'bars' | 'bpm'>): number | undefined =>
+  bpm === undefined || !isWithin(bpm, briefBpm) ? undefined : barsToSeconds({ bars, tempo: { bpm } })
+
 export const planLoop = (brief: LoopBrief): PlanOutcome<GenerateLoopRequest> => {
   const problems = loopProblems(brief)
-  if (problems.length > 0) return failed(problems)
+  const { bpm } = brief
+  if (problems.length > 0 || bpm === undefined) return failed(problems)
   return ok({
     request: {
-      description: writeLoopDescription(brief),
-      durationSeconds: loopSecondsOf(brief),
+      description: writeLoopDescription({ ...brief, bpm }),
+      durationSeconds: loopSecondsOf({ bars: brief.bars, bpm }),
       promptInfluence: loopPromptInfluence,
     },
     name: shortName({ fields: [brief.description], fallback: 'Loop' }),
-    metadata: declaredMetadata({ bpm: brief.bpm, key: brief.key, bars: brief.bars, genreText: brief.description }),
+    metadata: declaredMetadata({ bpm, key: brief.key, bars: brief.bars, genreText: brief.description }),
   })
 }
 
@@ -107,7 +118,7 @@ export const writeSectionPrompt = ({ style, instruments, mood, bpm, key, voice }
     .join(' ')
 
 /** The Sound Effects description: what it sounds like, then tempo, bars and key spelled out. */
-export const writeLoopDescription = ({ description, bpm, key, bars }: LoopBrief): string =>
+export const writeLoopDescription = ({ description, bpm, key, bars }: LoopBrief & { readonly bpm: number }): string =>
   `${withoutFinalStop(description.trim())}. ${String(bpm)} BPM, ${String(bars)} ${bars === 1 ? 'bar' : 'bars'} of 4/4` +
   `${key === undefined ? '' : `, in ${keySpokenName(key)}`}. Seamless loop.`
 
@@ -129,14 +140,32 @@ const withoutFinalStop = (text: string): string => text.replace(/[.\s]+$/, '')
 
 // --- problems --------------------------------------------------------------------------------
 
-const sectionProblems = (brief: SectionBrief): readonly BriefProblem[] => [
-  ...([brief.style, brief.instruments, brief.mood].every(isBlank) ? [{ type: 'nothing_described' } as const] : []),
-  ...(brief.bpm === undefined ? [] : tempoProblems(brief.bpm)),
-  ...(isWithin(brief.seconds, sectionBriefSeconds)
-    ? []
-    : [{ type: 'duration_out_of_range', min: sectionBriefSeconds.min, max: sectionBriefSeconds.max } as const]),
-  ...(brief.voice.type === 'vocals' ? vocalsProblems(brief.voice) : []),
-]
+const sectionProblems = (brief: SectionBrief): readonly BriefProblem[] => {
+  const tempo = tempoProblems(brief.bpm)
+  const bars = Number.isInteger(brief.bars) && brief.bars >= 1 ? [] : [{ type: 'bars_not_whole' } as const]
+  const seconds = sectionBriefSecondsOf(brief)
+  const length =
+    tempo.length > 0 || bars.length > 0 || seconds === undefined || isWithin(seconds, sectionBriefSeconds)
+      ? []
+      : [sectionBarsProblem(brief.bpm ?? Number.NaN)]
+  return [
+    ...([brief.style, brief.instruments, brief.mood].every(isBlank) ? [{ type: 'nothing_described' } as const] : []),
+    ...tempo,
+    ...bars,
+    ...length,
+    ...(brief.voice.type === 'vocals' ? vocalsProblems(brief.voice) : []),
+  ]
+}
+
+// The whole bars of this tempo that last from 8 to 30 s.
+const sectionBarsProblem = (bpm: number): BriefProblem => {
+  const bar = barsToSeconds({ bars: 1, tempo: { bpm } })
+  return {
+    type: 'section_bars_out_of_range',
+    minBars: Math.ceil(sectionBriefSeconds.min / bar),
+    maxBars: Math.floor(sectionBriefSeconds.max / bar),
+  }
+}
 
 const vocalsProblems = ({ language, lyrics }: Extract<Voice, { readonly type: 'vocals' }>): readonly BriefProblem[] => [
   ...(isBlank(language) ? [{ type: 'missing_language' } as const] : []),
@@ -144,18 +173,22 @@ const vocalsProblems = ({ language, lyrics }: Extract<Voice, { readonly type: 'v
 ]
 
 const loopProblems = (brief: LoopBrief): readonly BriefProblem[] => {
-  const tempo = tempoProblems(brief.bpm)
+  const { bpm } = brief
+  const tempo = tempoProblems(bpm)
   const bars = Number.isInteger(brief.bars) && brief.bars >= 1 ? [] : [{ type: 'bars_not_whole' } as const]
   const tooLong =
+    bpm !== undefined &&
     tempo.length === 0 &&
     bars.length === 0 &&
-    barsToSeconds({ bars: brief.bars, tempo: { bpm: brief.bpm } }) > loopDurationSeconds.max
-  const length = tooLong ? [{ type: 'loop_too_long', maxBars: maxLoopBars(brief.bpm) } as const] : []
+    barsToSeconds({ bars: brief.bars, tempo: { bpm } }) > loopDurationSeconds.max
+  const length = tooLong ? [{ type: 'loop_too_long', maxBars: maxLoopBars(bpm) } as const] : []
   return [...(isBlank(brief.description) ? [{ type: 'nothing_described' } as const] : []), ...tempo, ...bars, ...length]
 }
 
-const tempoProblems = (bpm: number): readonly BriefProblem[] =>
-  isWithin(bpm, briefBpm) ? [] : [{ type: 'tempo_out_of_range', min: briefBpm.min, max: briefBpm.max }]
+const tempoProblems = (bpm: number | undefined): readonly BriefProblem[] => {
+  if (bpm === undefined) return [{ type: 'missing_tempo' }]
+  return isWithin(bpm, briefBpm) ? [] : [{ type: 'tempo_out_of_range', min: briefBpm.min, max: briefBpm.max }]
+}
 
 const maxLoopBars = (bpm: number): number =>
   Math.floor(loopDurationSeconds.max / barsToSeconds({ bars: 1, tempo: { bpm } }))
@@ -166,11 +199,11 @@ const maxLoopBars = (bpm: number): number =>
 const loopPromptInfluence = 0.5
 
 // Hundredths of a second: precise enough for the tempo (under 1 ms per bar at 90 BPM).
-const loopSecondsOf = ({ bars, bpm }: LoopBrief): number =>
+const loopSecondsOf = ({ bars, bpm }: { readonly bars: number; readonly bpm: number }): number =>
   Math.round(barsToSeconds({ bars, tempo: { bpm } }) * 100) / 100
 
 type DeclaredInput = {
-  readonly bpm: number | undefined
+  readonly bpm: number
   readonly key: MusicalKey | undefined
   readonly bars: number | undefined
   /** The field a genre is read from: the style of a section, the description of a loop. */
@@ -178,7 +211,7 @@ type DeclaredInput = {
 }
 
 const declaredMetadata = ({ bpm, key, bars, genreText }: DeclaredInput): FragmentMetadata => ({
-  bpm: bpm === undefined ? unknownBpm : briefBpmState(bpm),
+  bpm: briefBpmState(bpm),
   key: key === undefined ? unknownKey : declaredKey(key),
   bars,
   instrument: undefined,

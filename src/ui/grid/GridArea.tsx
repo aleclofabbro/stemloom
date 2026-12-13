@@ -21,12 +21,12 @@ import {
   type TrackId,
 } from '../../domain/grid.ts'
 import { audibleTrackIds, openMix, toggleMute, toggleSolo, trackGainsOf } from '../../domain/mix.ts'
-import { planGrid } from '../../domain/renderPlan.ts'
+import { planBars, planGrid } from '../../domain/renderPlan.ts'
 import { ComposePanel } from '../compose/ComposePanel.tsx'
 import type { Generator } from '../generator.ts'
 import { useComposer } from '../compose/useComposer.ts'
 import { genresIn } from '../library/filterForm.ts'
-import { explainGridEditProblem } from '../messages.ts'
+import { explainGridEditProblem, explainNestedContext } from '../messages.ts'
 import { explainPlacing, placingNothing, type Placing } from '../placing.ts'
 import type { ProjectSession } from '../project/useOpenProject.ts'
 import { RenderDialog } from '../render/RenderDialog.tsx'
@@ -129,10 +129,11 @@ export const GridArea = ({ session, generator, steps, placing, onPlacing, onNoti
   }
 
   const here = crumbs.at(-1)
+  const enclosing = enclosingSectionAt({ grid: song, path })
   const composer = useComposer({
     session,
     path,
-    enclosing: enclosingSectionAt({ grid: song, path }),
+    enclosing,
     // The grid is new: Reshuffle stays at hand.
     onComposed: () => {
       setComposing(true)
@@ -199,6 +200,9 @@ export const GridArea = ({ session, generator, steps, placing, onPlacing, onNoti
           nestedIn={path.length === 0 ? undefined : here?.label}
         />
       ) : null}
+      {enclosing === undefined ? null : (
+        <p class="nested-context hint">{explainNestedContext({ enclosing, bars: planBars(plan) })}</p>
+      )}
       {placing.type === 'nothing' ? null : (
         <div class="placing" role="status">
           <span class="placing__text">{explainPlacing(placing)}</span>
@@ -220,7 +224,7 @@ export const GridArea = ({ session, generator, steps, placing, onPlacing, onNoti
         <GridTable
           grid={grid}
           plan={plan}
-          enclosing={enclosingSectionAt({ grid: song, path })}
+          enclosing={enclosing}
           clips={session.clips}
           ids={session.ports.newId}
           tracks={tracks}
