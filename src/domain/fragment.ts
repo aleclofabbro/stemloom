@@ -3,6 +3,7 @@
 
 import { unknownBpm, type BpmState } from './bpm.ts'
 import type { AudioFormat } from './generation.ts'
+import { unknownGenre, type GenreState } from './genre.ts'
 import { unknownKey, type KeyState } from './key.ts'
 
 export type FragmentId = string
@@ -32,6 +33,8 @@ export type FragmentMetadata = {
   readonly bars: number | undefined
   /** Instrument or stem, when known: "bass", "drums", "vocals". */
   readonly instrument: string | undefined
+  /** A tag such as "lo-fi" or "house": what a composition picks its fragments by. */
+  readonly genre: GenreState
 }
 
 export const unknownMetadata: FragmentMetadata = {
@@ -39,6 +42,7 @@ export const unknownMetadata: FragmentMetadata = {
   key: unknownKey,
   bars: undefined,
   instrument: undefined,
+  genre: unknownGenre,
 }
 
 export type Fragment = {

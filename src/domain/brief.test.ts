@@ -55,7 +55,7 @@ describe('writeSectionPrompt', () => {
 })
 
 describe('planSection', () => {
-  it('plans the request and declares tempo and key from the brief', () => {
+  it('plans the request and declares tempo, key and genre from the brief', () => {
     const plan = planSection(lofi)
     if (plan.type !== 'ok') throw new Error('expected a plan')
     expect(plan.value.request).toEqual({ prompt: writeSectionPrompt(lofi), durationMs: 10_000, instrumental: true })
@@ -65,7 +65,13 @@ describe('planSection', () => {
       key: { type: 'declared', key: am },
       bars: undefined,
       instrument: undefined,
+      genre: { type: 'declared', genre: 'lo-fi', source: 'brief' },
     })
+  })
+
+  it('leaves the genre unknown when the style names none of the vocabulary', () => {
+    const plan = planSection({ ...lofi, style: 'dreamy cinematic' })
+    expect(plan.type === 'ok' ? plan.value.metadata.genre : plan).toEqual({ type: 'unknown' })
   })
 
   it('keeps tempo and key unknown when the brief leaves them out', () => {
@@ -88,7 +94,7 @@ describe('planSection', () => {
 })
 
 describe('planLoop', () => {
-  it('turns bars into seconds at the tempo and declares tempo and bars', () => {
+  it('turns bars into seconds at the tempo and declares tempo, bars and genre', () => {
     const plan = planLoop(drums)
     if (plan.type !== 'ok') throw new Error('expected a plan')
     expect(plan.value.request).toEqual({
@@ -98,6 +104,7 @@ describe('planLoop', () => {
     })
     expect(plan.value.metadata.bpm).toEqual({ type: 'declared', bpm: 90, source: 'brief' })
     expect(plan.value.metadata.bars).toBe(4)
+    expect(plan.value.metadata.genre).toEqual({ type: 'declared', genre: 'boom bap', source: 'brief' })
   })
 
   it('spells the key out when there is one', () => {

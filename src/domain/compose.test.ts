@@ -1,0 +1,158 @@
+import { describe, expect, it } from 'vitest'
+import {
+  composeSong,
+  defaultComplexity,
+  defaultSeed,
+  loopCellsIn,
+  type Complexity,
+  type ComposeSongInput,
+  type Composition,
+} from './compose.ts'
+import { unknownMetadata, type Fragment, type FragmentMetadata } from './fragment.ts'
+import { cellAt, type Cell, type Grid } from './grid.ts'
+import { declaredKey, readKey } from './key.ts'
+
+const fragment = (id: string, metadata: Partial<FragmentMetadata>): Fragment => ({
+  id,
+  name: id,
+  origin: { type: 'imported', fileName: `${id}.wav` },
+  audio: { id: `audio-${id}`, format: 'wav', audibleSeconds: 8 },
+  metadata: { ...unknownMetadata, ...metadata },
+  addedAt: '2026-12-13T10:00:00Z',
+})
+
+const am = readKey('Am')
+if (am === undefined) throw new Error('key')
+
+const lofi = { type: 'declared', genre: 'lo-fi', source: 'file_name' } as const
+const house = { type: 'declared', genre: 'house', source: 'manual' } as const
+const bpm = (value: number) => ({ type: 'declared', bpm: value, source: 'file_name' }) as const
+
+const library: readonly Fragment[] = [
+  ...['drums', 'bass', 'keys'].flatMap((instrument) =>
+    [1, 2, 3].map((n) =>
+      fragment(`lofi-${instrument}-${String(n)}`, { genre: lofi, instrument, bpm: bpm(84 + n * 2), key: declaredKey(am) }),
+    ),
+  ),
+  fragment('house-drums', { genre: house, instrument: 'drums', bpm: bpm(124) }),
+  fragment('house-chords', { genre: house, instrument: 'keys', bpm: bpm(124) }),
+  fragment('untagged', {}),
+]
+
+const compose = (overrides: Partial<ComposeSongInput> = {}, complexity: Partial<Complexity> = {}) =>
+  composeSong({
+    library,
+    filter: { genre: 'lo-fi' },
+    seed: defaultSeed,
+    ...overrides,
+    complexity: { ...defaultComplexity, ...complexity },
+  })
+
+const composed = (outcome: ReturnType<typeof composeSong>): Composition => {
+  if (outcome.type !== 'ok') throw new Error(`expected a composition, got ${outcome.error.type}`)
+  return outcome.value
+}
+
+const cellsOf = (grid: Grid): readonly Cell[] =>
+  grid.sections.flatMap((section) => grid.tracks.map(({ id }) => cellAt({ section, trackId: id })))
+
+const depthOf = (grid: Grid): number =>
+  Math.max(0, ...cellsOf(grid).map((cell) => (cell.type === 'section' ? 1 + depthOf(cell.grid) : 0)))
+
+const fragmentIdsIn = (grid: Grid): readonly string[] =>
+  cellsOf(grid).flatMap((cell) => {
+    if (cell.type === 'loop') return [cell.fragmentId]
+    return cell.type === 'section' ? fragmentIdsIn(cell.grid) : []
+  })
+
+describe('composeSong', () => {
+  it('gives the same song for the same seed, and another for another seed', () => {
+    expect(compose()).toEqual(compose())
+    expect(composed(compose({ seed: 7 })).grid).not.toEqual(composed(compose()).grid)
+  })
+
+  it('makes as many tracks and sections as asked', () => {
+    const { grid } = composed(compose({}, { tracks: 3, sections: 6 }))
+    expect(grid.tracks).toHaveLength(3)
+    expect(grid.sections.map(({ name }) => name)).toEqual(['Intro', 'Verse', 'Chorus', 'Verse 2', 'Chorus 2', 'Outro'])
+  })
+
+  it.each([0, 1, 2] as const)('nests sections exactly %i levels deep', (depth) => {
+    expect(depthOf(composed(compose({}, { depth })).grid)).toBe(depth)
+  })
+
+  it('fits a nested grid in its cell: same tempo and key, bars that add up to the section', () => {
+    const { grid } = composed(compose({}, { depth: 1, density: 1 }))
+    const outer = grid.sections.find((section) => cellsOf({ ...grid, sections: [section] }).some(({ type }) => type === 'section'))
+    const nested = outer === undefined ? undefined : Object.values(outer.cells).find((cell) => cell.type === 'section')
+    if (outer === undefined || nested?.type !== 'section') throw new Error('expected a nested grid')
+    expect(nested.grid.sections.reduce((bars, section) => bars + section.bars, 0)).toBe(outer.bars)
+    expect(nested.grid.sections.every(({ tempo, key }) => tempo === outer.tempo && key === outer.key)).toBe(true)
+  })
+
+  it.each([
+    [0, 0],
+    [0.5, 8],
+    [0.75, 12],
+    [1, 16],
+  ])('fills the share of cells the density says: %f of 16 is %i', (density, sounding) => {
+    const { grid } = composed(compose({}, { tracks: 4, sections: 4, density }))
+    expect(cellsOf(grid).filter(({ type }) => type !== 'empty')).toHaveLength(sounding)
+  })
+
+  it('keeps the same fragments in every section at variety 0', () => {
+    const { grid } = composed(compose({}, { variety: 0, density: 1, depth: 0, sections: 5 }))
+    grid.tracks.forEach(({ id }) => {
+      const played = grid.sections.map((section) => cellAt({ section, trackId: id }))
+      expect(new Set(played.map((cell) => (cell.type === 'loop' ? cell.fragmentId : cell.type))).size).toBe(1)
+    })
+  })
+
+  it('changes fragment at every section at variety 1, when the track has another', () => {
+    const { grid } = composed(compose({}, { variety: 1, density: 1, depth: 0, tracks: 3, sections: 4 }))
+    grid.tracks.forEach(({ id }) => {
+      const played = grid.sections.map((section) => cellAt({ section, trackId: id }))
+      played.slice(1).forEach((cell, index) => {
+        expect(cell).not.toEqual(played[index])
+      })
+    })
+  })
+
+  it('takes fragments of the genre only, one instrument per track', () => {
+    const { grid } = composed(compose({}, { tracks: 3, depth: 0, density: 1 }))
+    expect(fragmentIdsIn(grid).every((id) => id.startsWith('lofi-'))).toBe(true)
+    expect(grid.tracks.map(({ name }) => name).sort()).toEqual(['Bass', 'Drums', 'Keys'])
+  })
+
+  it('sets the song tempo to the median of the fragments, and the key to the filter or the commonest', () => {
+    const { grid } = composed(compose())
+    expect(grid.sections.every(({ tempo }) => tempo.bpm === 88)).toBe(true)
+    expect(grid.sections.every(({ key }) => key.type === 'declared' && key.key === am)).toBe(true)
+    const c = readKey('Cmaj')
+    if (c === undefined) throw new Error('key')
+    const inC = composed(compose({ filter: { genre: 'lo-fi', key: c } }))
+    expect(inC.grid.sections[0]?.key).toEqual({ type: 'declared', key: { tonic: 0, mode: 'major' } })
+  })
+
+  it('says when the fragments are fewer than the loop cells, and repeats them', () => {
+    const outcome = composed(compose({ filter: { genre: 'house' } }, { depth: 0, density: 1 }))
+    expect(outcome.supply).toEqual({ type: 'repeated', fragments: 2, loopCells: 16 })
+    expect(composed(compose({}, { tracks: 2, sections: 2, depth: 0 })).supply).toEqual({ type: 'enough' })
+    expect(loopCellsIn(outcome.grid)).toBe(16)
+  })
+
+  it('fails when no fragment passes the filters', () => {
+    expect(compose({ filter: { genre: 'techno' } })).toEqual({ type: 'failed', error: { type: 'no_matching_fragments' } })
+    expect(compose({ library: [] })).toEqual({ type: 'failed', error: { type: 'no_matching_fragments' } })
+    expect(compose({ filter: { genre: 'lo-fi', bpmRange: { min: 120, max: 130 } } }).type).toBe('failed')
+  })
+
+  it('refuses a complexity out of range', () => {
+    expect(compose({}, { tracks: 0 })).toEqual({
+      type: 'failed',
+      error: { type: 'complexity_out_of_range', field: 'tracks', min: 1, max: 8 },
+    })
+    expect(compose({}, { density: 1.5 }).type).toBe('failed')
+    expect(compose({}, { sections: 2.5 }).type).toBe('failed')
+  })
+})

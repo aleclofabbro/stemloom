@@ -3,7 +3,8 @@
 // because a project file can come from anywhere.
 
 import type { Fact } from '../../domain/facts.ts'
-import { array, literal, number, object, optional, string, tagged, type Decoder } from './decode.ts'
+import { unknownGenre } from '../../domain/genre.ts'
+import { array, literal, number, object, optional, string, tagged, withDefault, type Decoder } from './decode.ts'
 
 const pitchClass = literal(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)
 
@@ -18,7 +19,19 @@ const bpmState = tagged({
   unknown: object({}),
 })
 
-const metadata = object({ bpm: bpmState, key: keyState, bars: optional(number), instrument: optional(string) })
+const genreState = tagged({
+  declared: object({ genre: string, source: literal('brief', 'file_name', 'manual') }),
+  unknown: object({}),
+})
+
+const metadata = object({
+  bpm: bpmState,
+  key: keyState,
+  bars: optional(number),
+  instrument: optional(string),
+  // Facts written before genres existed have none: unknown.
+  genre: withDefault({ decode: genreState, fallback: unknownGenre }),
+})
 
 const fragmentFields = {
   id: string,

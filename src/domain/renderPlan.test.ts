@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { unknownBpm, type BpmState } from './bpm.ts'
 import type { Fragment } from './fragment.ts'
+import { unknownGenre } from './genre.ts'
 import { applyGridEdit, emptyGrid, type Grid, type GridEdit, type SectionParams } from './grid.ts'
 import { declaredKey, unknownKey, type KeyState } from './key.ts'
 import {
@@ -25,7 +26,7 @@ const fragment = ({ id, seconds, bpm = unknownBpm, key = unknownKey }: FragmentI
   name: id,
   origin: { type: 'imported', fileName: `${id}.mp3` },
   audio: { id: `audio-${id}`, format: 'mp3', audibleSeconds: seconds },
-  metadata: { bpm, key, bars: undefined, instrument: undefined },
+  metadata: { bpm, key, bars: undefined, instrument: undefined, genre: unknownGenre },
   addedAt: '2026-12-13T10:00:00.000Z',
 })
 

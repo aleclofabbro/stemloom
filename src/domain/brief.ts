@@ -1,11 +1,12 @@
 // The guided brief: a few fields the user fills in, and what they become, the
 // request for the generator (with the long English prompt it wants) and the
 // metadata the new fragment is declared with. Nothing is guessed: what the
-// brief does not say stays unknown.
+// brief does not say stays unknown; a genre is one its style or description names.
 
 import { barsToSeconds } from './bars.ts'
 import { unknownBpm, type BpmState } from './bpm.ts'
 import type { FragmentMetadata } from './fragment.ts'
+import { genreStateIn } from './genre.ts'
 import { loopDurationSeconds, type ComposeSectionRequest, type GenerateLoopRequest } from './generation.ts'
 import { sectionLimits } from './grid.ts'
 import { declaredKey, keySpokenName, unknownKey, type MusicalKey } from './key.ts'
@@ -68,7 +69,7 @@ export const planSection = (brief: SectionBrief): PlanOutcome<ComposeSectionRequ
       instrumental: brief.voice.type === 'instrumental',
     },
     name: shortName({ fields: [brief.style, brief.instruments, brief.mood], fallback: 'Section' }),
-    metadata: declaredMetadata({ bpm: brief.bpm, key: brief.key, bars: undefined }),
+    metadata: declaredMetadata({ bpm: brief.bpm, key: brief.key, bars: undefined, genreText: brief.style }),
   })
 }
 
@@ -82,7 +83,7 @@ export const planLoop = (brief: LoopBrief): PlanOutcome<GenerateLoopRequest> => 
       promptInfluence: loopPromptInfluence,
     },
     name: shortName({ fields: [brief.description], fallback: 'Loop' }),
-    metadata: declaredMetadata({ bpm: brief.bpm, key: brief.key, bars: brief.bars }),
+    metadata: declaredMetadata({ bpm: brief.bpm, key: brief.key, bars: brief.bars, genreText: brief.description }),
   })
 }
 
@@ -172,13 +173,16 @@ type DeclaredInput = {
   readonly bpm: number | undefined
   readonly key: MusicalKey | undefined
   readonly bars: number | undefined
+  /** The field a genre is read from: the style of a section, the description of a loop. */
+  readonly genreText: string
 }
 
-const declaredMetadata = ({ bpm, key, bars }: DeclaredInput): FragmentMetadata => ({
+const declaredMetadata = ({ bpm, key, bars, genreText }: DeclaredInput): FragmentMetadata => ({
   bpm: bpm === undefined ? unknownBpm : briefBpmState(bpm),
   key: key === undefined ? unknownKey : declaredKey(key),
   bars,
   instrument: undefined,
+  genre: genreStateIn({ text: genreText, source: 'brief' }),
 })
 
 const briefBpmState = (bpm: number): BpmState => ({ type: 'declared', bpm, source: 'brief' })

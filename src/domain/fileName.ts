@@ -1,14 +1,22 @@
 // What the name of a pack loop says about it: "Drill 90BPM 4Bars Sub Loop Am.wav",
-// "Groove_120 bpm_C#min_bass.mp3". Only what is written is read: anything
-// missing, or written twice with different values, stays unknown.
+// "Groove_120 bpm_C#min_bass.mp3": tempo, bars, key, instrument and genre. Only
+// what is written is read: anything missing, or written twice with different
+// values, stays unknown (a genre named twice is the first one).
 
 import { unknownBpm, type BpmState } from './bpm.ts'
 import type { FragmentMetadata } from './fragment.ts'
+import { genreStateIn } from './genre.ts'
 import { declaredKey, keysIn, unknownKey, type KeyState, type MusicalKey } from './key.ts'
 
 export const metadataFromFileName = (fileName: string): FragmentMetadata => {
   const name = fragmentNameOfFile(fileName)
-  return { bpm: bpmIn(name), key: keyIn(name), bars: barsIn(name), instrument: instrumentIn(name) }
+  return {
+    bpm: bpmIn(name),
+    key: keyIn(name),
+    bars: barsIn(name),
+    instrument: instrumentIn(name),
+    genre: genreStateIn({ text: name, source: 'file_name' }),
+  }
 }
 
 /** The name a file gets in the library: its own, without the extension. */

@@ -30,6 +30,12 @@ export const optional =
   (value) =>
     value === undefined || value === null ? ok(undefined) : decode(value)
 
+/** Absent or null reads as the fallback: a field added after older facts were written. */
+export const withDefault =
+  <T>({ decode, fallback }: { readonly decode: Decoder<T>; readonly fallback: T }): Decoder<T> =>
+  (value) =>
+    value === undefined || value === null ? ok(fallback) : decode(value)
+
 export const array =
   <T>(decodeItem: Decoder<T>): Decoder<readonly T[]> =>
   (value) =>

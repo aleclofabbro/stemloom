@@ -28,6 +28,16 @@ describe('metadataFromFileName', () => {
     expect(read('Keys F maj 8 bar 98-bpm.wav')).toEqual({ bpm: 98, bars: 8, key: 'F', instrument: 'keys' })
   })
 
+  it('reads a genre of the vocabulary, as coming from the file name', () => {
+    expect(metadataFromFileName('LoFi_Keys_85bpm_Am.wav').genre).toEqual({
+      type: 'declared',
+      genre: 'lo-fi',
+      source: 'file_name',
+    })
+    expect(metadataFromFileName('Drill 90BPM 4Bars Sub Loop Am.wav').genre).toMatchObject({ genre: 'drill' })
+    expect(metadataFromFileName('Warehouse Chords 124bpm.wav').genre).toEqual({ type: 'unknown' })
+  })
+
   it('declares the tempo as coming from the file name', () => {
     expect(metadataFromFileName('Loop 90BPM.wav').bpm).toEqual({ type: 'declared', bpm: 90, source: 'file_name' })
   })

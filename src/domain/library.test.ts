@@ -20,7 +20,11 @@ if (am === undefined || em === undefined || c === undefined) throw new Error('ke
 const fragments = [
   fragment('sub', 'Drill Sub', { bpm: { type: 'declared', bpm: 90, source: 'file_name' }, key: declaredKey(am), instrument: 'sub' }),
   fragment('keys', 'Warm Keys', { bpm: { type: 'declared', bpm: 120, source: 'brief' }, key: declaredKey(c), instrument: 'keys' }),
-  fragment('pad', 'Dark Pad', { key: declaredKey(em), instrument: 'pad' }),
+  fragment('pad', 'Dark Pad', {
+    key: declaredKey(em),
+    instrument: 'pad',
+    genre: { type: 'declared', genre: 'lo-fi', source: 'manual' },
+  }),
 ]
 
 const ids = (filter: LibraryFilter) => searchLibrary({ fragments, filter }).map(({ id }) => id)
@@ -45,6 +49,12 @@ describe('searchLibrary', () => {
   it('filters by key, relative keys included', () => {
     expect(ids({ key: c })).toEqual(['sub', 'keys'])
     expect(ids({ key: em })).toEqual(['pad'])
+  })
+
+  it('filters by genre, leaving out unknown genres, and finds the genre as text', () => {
+    expect(ids({ genre: 'Lo-Fi' })).toEqual(['pad'])
+    expect(ids({ genre: 'house' })).toEqual([])
+    expect(ids({ text: 'lo-fi' })).toEqual(['pad'])
   })
 
   it('filters by instrument and combines filters', () => {
