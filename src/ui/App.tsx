@@ -14,12 +14,14 @@ import { useOpenProject, type ProjectSession } from './project/useOpenProject.ts
 import { useStoragePersistence } from './project/useStoragePersistence.ts'
 import { Footer } from './shell/Footer.tsx'
 import { Header } from './shell/Header.tsx'
+import { HelpMenu } from './shell/HelpMenu.tsx'
 import { noNotice, type Notice } from './shell/notice.ts'
 import { NoticeBar } from './shell/NoticeBar.tsx'
 import { ProjectMenu } from './shell/ProjectMenu.tsx'
 import { createTransport, TransportContext, useSpaceBarTransport } from './shell/transport.ts'
 import { StepButtons } from './steps/StepButtons.tsx'
 import { useSteps } from './steps/useSteps.ts'
+import { TipsContext, useTipsState } from './tips/useTips.ts'
 
 export const App = () => {
   const opening = useOpenProject()
@@ -48,31 +50,35 @@ const Workspace = ({ session }: { readonly session: ProjectSession }) => {
   const steps = useSteps({ session, onNotice: setNotice })
   // A loop on its way to a cell: picked in the library or in the grid, put down in the other.
   const [placing, setPlacing] = useState<Placing>(placingNothing)
+  const tips = useTipsState()
   return (
-    <TransportContext.Provider value={transport}>
-      <Header>
-        {import.meta.env.DEV ? <DevFakeToggle setting={fake} onChange={setFake} /> : null}
-        <StepButtons steps={steps} />
-        <ProjectMenu session={session} steps={steps} onNotice={setNotice} />
-        <ApiKeyPanel apiKey={apiKey} />
-      </Header>
-      <main class="workspace">
-        <LibraryPanel
-          session={session}
-          generator={generator}
-          placing={placing}
-          onPlacing={setPlacing}
-          onNotice={setNotice}
-          onUndo={steps.undo}
+    <TipsContext.Provider value={tips}>
+      <TransportContext.Provider value={transport}>
+        <Header>
+          {import.meta.env.DEV ? <DevFakeToggle setting={fake} onChange={setFake} /> : null}
+          <StepButtons steps={steps} />
+          <ProjectMenu session={session} steps={steps} onNotice={setNotice} />
+          <ApiKeyPanel apiKey={apiKey} />
+          <HelpMenu />
+        </Header>
+        <main class="workspace">
+          <LibraryPanel
+            session={session}
+            generator={generator}
+            placing={placing}
+            onPlacing={setPlacing}
+            onNotice={setNotice}
+            onUndo={steps.undo}
+          />
+          <GridArea session={session} generator={generator} steps={steps} placing={placing} onPlacing={setPlacing} onNotice={setNotice} />
+        </main>
+        <NoticeBar
+          notice={notice}
+          onDismiss={() => {
+            setNotice(noNotice)
+          }}
         />
-        <GridArea session={session} generator={generator} steps={steps} placing={placing} onPlacing={setPlacing} onNotice={setNotice} />
-      </main>
-      <NoticeBar
-        notice={notice}
-        onDismiss={() => {
-          setNotice(noNotice)
-        }}
-      />
-    </TransportContext.Provider>
+      </TransportContext.Provider>
+    </TipsContext.Provider>
   )
 }

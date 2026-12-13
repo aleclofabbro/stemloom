@@ -16,6 +16,7 @@ import { isSeparable, type Fragment, type FragmentId } from '../../domain/fragme
 import type { StemVariant } from '../../domain/generation.ts'
 import { knownGenres } from '../../domain/genre.ts'
 import { cellsPlaying } from '../../domain/grid.ts'
+import { pitchOf } from '../../domain/instrument.ts'
 import { searchLibrary } from '../../domain/library.ts'
 import { CreatePanel } from '../create/CreatePanel.tsx'
 import { idleRequest, type RequestState } from '../create/requestState.ts'
@@ -38,6 +39,7 @@ import { FragmentRow, type StemsAction, type ToGridAction } from './FragmentRow.
 import { GenreSuggestions } from './GenreControl.tsx'
 import { LibraryFilters } from './LibraryFilters.tsx'
 import { usePreview } from './usePreview.ts'
+import { useTips } from '../tips/useTips.ts'
 
 type LibraryPanelProps = {
   readonly session: ProjectSession
@@ -61,6 +63,7 @@ type StemsRequest = { readonly fragmentId: FragmentId | undefined; readonly stat
 
 export const LibraryPanel = ({ session, generator, placing, onPlacing, onNotice, onUndo }: LibraryPanelProps) => {
   const { library } = session.project
+  const tips = useTips()
   const [filterForm, setFilterForm] = useState(emptyFilterForm)
   const [creating, setCreating] = useState(false)
   const [dropping, setDropping] = useState(false)
@@ -89,6 +92,7 @@ export const LibraryPanel = ({ session, generator, placing, onPlacing, onNotice,
         },
       }),
     )
+    if (foldFacts(outcome.facts).library.some(isGuessed)) tips.offer('guess')
     // What came in is worth a look.
     if (outcome.facts.length > 0) setSheetUp(true)
   }
@@ -436,6 +440,10 @@ const BpmLegend = ({ library }: { readonly library: readonly Fragment[] }) => {
     </span>
   )
 }
+
+// A tempo or a key nobody declared: the grid will guess the one and leave the other alone.
+const isGuessed = ({ metadata }: Fragment): boolean =>
+  metadata.bpm.type !== 'declared' || (metadata.key.type !== 'declared' && pitchOf(metadata.instrument) === 'pitched')
 
 type HiddenByFiltersInput = {
   readonly outcome: ImportOutcome

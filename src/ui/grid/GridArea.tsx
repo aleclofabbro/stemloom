@@ -21,7 +21,7 @@ import {
   type TrackId,
 } from '../../domain/grid.ts'
 import { audibleTrackIds, openMix, toggleMute, toggleSolo, trackGainsOf } from '../../domain/mix.ts'
-import { planBars, planGrid } from '../../domain/renderPlan.ts'
+import { planBars, planGrid, playsAnything } from '../../domain/renderPlan.ts'
 import { ComposePanel } from '../compose/ComposePanel.tsx'
 import type { Generator } from '../generator.ts'
 import { useComposer } from '../compose/useComposer.ts'
@@ -35,6 +35,9 @@ import { noNotice, type Notice } from '../shell/notice.ts'
 import { songRegionId } from '../shell/regions.ts'
 import { typesText } from '../shell/transport.ts'
 import type { Steps } from '../steps/useSteps.ts'
+import { tipAfterEdit, tipAfterListening } from '../../domain/tips.ts'
+import { TipLine } from '../tips/TipLine.tsx'
+import { hasKeyboard, useTips } from '../tips/useTips.ts'
 import { lossOf, type GridEditHere } from './gridEdits.ts'
 import { GridStart } from './GridStart.tsx'
 import { GridTable } from './GridTable.tsx'
@@ -58,6 +61,7 @@ const sectionsLoopByDefault = true
 
 export const GridArea = ({ session, generator, steps, placing, onPlacing, onNotice }: GridAreaProps) => {
   const { song, library } = session.project
+  const tips = useTips()
   const { path: askedPath, go } = useGridPathInUrl()
   const [composing, setComposing] = useState(false)
   // A path that leads nowhere any more (another project was opened, a step was undone) shows the song.
@@ -102,6 +106,8 @@ export const GridArea = ({ session, generator, steps, placing, onPlacing, onNoti
     if (result.type === 'ok') {
       session.record(result.value)
       onNotice(loss === undefined ? noNotice : { type: 'info', text: loss, action: { label: 'Undo', run: steps.undo } })
+      // What took something away has said "Undo" itself; a volume is not worth a tip.
+      if (first !== undefined && loss === undefined && first.type !== 'set_track_volume') tips.offer(tipAfterEdit(first.type))
     } else onNotice({ type: 'error', text: explainGridEditProblem(result.error) })
     heres.forEach((here) => {
       if (here.type !== 'set_track_volume') return
@@ -148,6 +154,21 @@ export const GridArea = ({ session, generator, steps, placing, onPlacing, onNoti
     if (started && !wasStarted.current) playRef.current?.focus()
     wasStarted.current = started
   }, [started])
+  // Tips, each at its moment. A song to look at: what a cell is, and what a nested one is.
+  const playable = playsAnything(plan)
+  const showsNested = grid.sections.some(({ cells }) => Object.values(cells).some((cell) => cell.type === 'section'))
+  useEffect(() => {
+    if (playable) tips.offer('song')
+    if (showsNested) tips.offer('nested')
+  }, [playable, showsNested, tips.round])
+  // The song plays: the space bar. It stops: how to change it, then what Render is for.
+  const songSounds = player.state.type === 'playing' && player.state.scope.type === 'song'
+  const songSounded = useRef(false)
+  useEffect(() => {
+    if (songSounds && hasKeyboard()) tips.offer('space')
+    if (!songSounds && songSounded.current) tips.offer(tipAfterListening(tips.seen))
+    songSounded.current = songSounds
+  }, [songSounds])
   const closeCompose = () => {
     composer.cancel()
     setComposing(false)
@@ -203,6 +224,7 @@ export const GridArea = ({ session, generator, steps, placing, onPlacing, onNoti
       {enclosing === undefined ? null : (
         <p class="nested-context hint">{explainNestedContext({ enclosing, bars: planBars(plan) })}</p>
       )}
+      <TipLine />
       {placing.type === 'nothing' ? null : (
         <div class="placing" role="status">
           <span class="placing__text">{explainPlacing(placing)}</span>

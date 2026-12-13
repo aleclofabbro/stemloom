@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState } from 'preact/hooks'
 
-export type MenuItem = {
+export type MenuAction = {
   readonly label: string
   /** Why it cannot be chosen now, or what it does, as a tooltip. */
   readonly title?: string | undefined
@@ -12,13 +12,20 @@ export type MenuItem = {
   readonly onSelect: () => void
 }
 
+/** A way out of the app: a page that opens in a tab of its own. */
+export type MenuLink = { readonly label: string; readonly title?: string | undefined; readonly href: string }
+
+export type MenuItem = MenuAction | MenuLink
+
 type MenuProps = {
   /** What the menu is for: "More for Verse". */
   readonly label: string
   readonly items: readonly MenuItem[]
+  /** What the button shows, when the three dots would not say it. */
+  readonly opener?: string
 }
 
-export const Menu = ({ label, items }: MenuProps) => {
+export const Menu = ({ label, items, opener: openerText = '⋯' }: MenuProps) => {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const opener = useRef<HTMLButtonElement>(null)
@@ -54,26 +61,43 @@ export const Menu = ({ label, items }: MenuProps) => {
           setOpen(!open)
         }}
       >
-        <span aria-hidden="true">⋯</span>
+        <span aria-hidden="true">{openerText}</span>
       </button>
       {open ? (
         <div class="menu__items">
-          {items.map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              class="menu__item"
-              title={item.title}
-              disabled={item.disabled}
-              onClick={() => {
-                setOpen(false)
-                opener.current?.focus()
-                item.onSelect()
-              }}
-            >
-              {item.label}
-            </button>
-          ))}
+          {items.map((item) =>
+            'href' in item ? (
+              <a
+                key={item.label}
+                class="menu__item"
+                href={item.href}
+                target="_blank"
+                rel="noreferrer"
+                title={item.title}
+                onClick={() => {
+                  setOpen(false)
+                }}
+              >
+                {item.label}
+                <span aria-hidden="true">↗</span>
+              </a>
+            ) : (
+              <button
+                key={item.label}
+                type="button"
+                class="menu__item"
+                title={item.title}
+                disabled={item.disabled}
+                onClick={() => {
+                  setOpen(false)
+                  opener.current?.focus()
+                  item.onSelect()
+                }}
+              >
+                {item.label}
+              </button>
+            ),
+          )}
         </div>
       ) : null}
     </div>

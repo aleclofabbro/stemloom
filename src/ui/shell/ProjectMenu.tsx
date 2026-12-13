@@ -11,7 +11,7 @@ import { emptyGrid, isEmptyGrid } from '../../domain/grid.ts'
 import { explainProjectFileProblem } from '../messages.ts'
 import type { ProjectSession } from '../project/useOpenProject.ts'
 import type { Steps } from '../steps/useSteps.ts'
-import { Menu, type MenuItem } from './Menu.tsx'
+import { Menu, type MenuAction } from './Menu.tsx'
 import { saveFile } from './saveFile.ts'
 import type { Notice } from './notice.ts'
 import { narrowScreen, useMediaQuery } from './useMediaQuery.ts'
@@ -61,7 +61,7 @@ export const ProjectMenu = ({ session, steps, onNotice }: ProjectMenuProps) => {
       })
   }
 
-  const items: readonly MenuItem[] = [
+  const items: readonly MenuAction[] = [
     {
       label: 'New song',
       title: 'Empty the song and start again; the library stays',
