@@ -4,6 +4,8 @@
 
 **[Try the demo](https://aleclofabbro.github.io/stemloom/)** · [Watch the video (1:50)](https://youtu.be/Op7f7E9ur6g) · [User guide](docs/guide.md) · no install, no account; a key only for generation
 
+<a href="https://youtu.be/Op7f7E9ur6g"><img src="https://img.youtube.com/vi/Op7f7E9ur6g/maxresdefault.jpg" alt="Watch the stemloom video on YouTube (1:50)" width="640"></a>
+
 ![The grid while it plays: four tracks, four sections, a library beside it](docs/images/grid.png)
 
 | Render with ElevenMusic | On a phone |
