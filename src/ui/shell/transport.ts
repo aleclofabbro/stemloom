@@ -26,6 +26,8 @@ export type Transport = {
   readonly begin: (holder: Holder) => () => void
   /** Space bar: stops what plays, or plays again the last one used. */
   readonly toggle: () => void
+  /** Something outside the app's players takes the sound (the video): whatever plays stops. */
+  readonly stop: () => void
   readonly offerStart: (input: { readonly kind: StarterKind; readonly start: (scope: TransportScope) => void }) => () => void
 }
 
@@ -47,6 +49,9 @@ export const createTransport = (): Transport => {
         return
       }
       if (state.last !== undefined) starters.get(starterKindOf(state.last))?.(state.last)
+    },
+    stop: () => {
+      if (state.type === 'playing') state.holder.stop()
     },
     offerStart: ({ kind, start }) => {
       starters.set(kind, start)
@@ -86,7 +91,7 @@ export const useStarter = ({ kind, start }: UseStarterInput): void => {
 export const useSpaceBarTransport = (transport: Transport): void => {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== ' ' || event.ctrlKey || event.metaKey || event.altKey || typesText(event.target)) return
+      if (event.key !== ' ' || event.ctrlKey || event.metaKey || event.altKey || typesText(event.target) || keepsSpaceBar(event.target)) return
       // A focused button would also be pressed by the space bar: Solo would toggle again.
       event.preventDefault()
       if (event.type === 'keydown' && !event.repeat) transport.toggle()
@@ -99,6 +104,10 @@ export const useSpaceBarTransport = (transport: Transport): void => {
     }
   }, [transport])
 }
+
+// The video's dialog: the space bar presses its buttons, it does not start the song behind.
+const keepsSpaceBar = (target: EventTarget | null): boolean =>
+  target instanceof Element && target.closest('[data-space-bar="own"]') !== null
 
 // Inputs where the space bar would only press them like a button: the transport takes it.
 // Any other (text, number, a checkbox to tick) keeps its own use of the key.

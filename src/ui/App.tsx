@@ -22,6 +22,8 @@ import { createTransport, TransportContext, useSpaceBarTransport } from './shell
 import { StepButtons } from './steps/StepButtons.tsx'
 import { useSteps } from './steps/useSteps.ts'
 import { TipsContext, useTipsState } from './tips/useTips.ts'
+import { VideoContext, useVideoState } from './video/useVideo.ts'
+import { VideoDialog } from './video/VideoDialog.tsx'
 
 export const App = () => {
   const opening = useOpenProject()
@@ -51,7 +53,9 @@ const Workspace = ({ session }: { readonly session: ProjectSession }) => {
   // A loop on its way to a cell: picked in the library or in the grid, put down in the other.
   const [placing, setPlacing] = useState<Placing>(placingNothing)
   const tips = useTipsState()
+  const video = useVideoState()
   return (
+    <VideoContext.Provider value={video}>
     <TipsContext.Provider value={tips}>
       <TransportContext.Provider value={transport}>
         <Header>
@@ -78,7 +82,9 @@ const Workspace = ({ session }: { readonly session: ProjectSession }) => {
             setNotice(noNotice)
           }}
         />
+        <VideoDialog />
       </TransportContext.Provider>
     </TipsContext.Provider>
+    </VideoContext.Provider>
   )
 }

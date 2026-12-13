@@ -2958,3 +2958,212 @@ a.menu__item {
 a.menu__item:hover {
   background: var(--color-field-hover);
 }
+
+/* --- the video: an invitation made once, and its player ------------------------------------------------ */
+
+/* The invitation: a card in the corner the start screen leaves free. It lies over nothing one can press. */
+.video-invite {
+  position: fixed;
+  right: var(--gutter);
+  bottom: var(--space-7);
+  z-index: 6;
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  align-items: center;
+  gap: var(--space-3);
+  width: 328px;
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-2);
+  box-shadow: var(--shadow-raised);
+  animation: notice-in var(--duration-normal) var(--easing-standard);
+}
+
+.video-invite__note,
+.video-invite__actions {
+  grid-column: 1 / -1;
+}
+
+.video-invite__poster,
+.video-dialog__poster {
+  position: relative;
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  border: none;
+  background: var(--color-bg);
+  cursor: pointer;
+}
+
+.video-invite__poster {
+  border-radius: var(--radius-md);
+}
+
+.video-invite__poster img,
+.video-dialog__poster img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.7;
+  transition: opacity var(--duration-fast) var(--easing-standard);
+}
+
+.video-invite__poster img {
+  height: auto;
+  aspect-ratio: 16 / 9;
+}
+
+.video-invite__poster:hover img,
+.video-dialog__poster:hover img {
+  opacity: 0.9;
+}
+
+/* The one thing to press on a picture: the accent, as for Play everywhere else. */
+.video-invite__play,
+.video-dialog__play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  width: var(--video-play-size);
+  height: var(--video-play-size);
+  margin: auto;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  box-shadow: var(--shadow-raised);
+}
+
+.video-invite__play {
+  --video-play-size: var(--control-height);
+}
+
+.video-dialog__play {
+  --video-play-size: var(--space-7);
+}
+
+.video-invite__title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+.video-invite__note {
+  margin: 0;
+  line-height: var(--leading-normal);
+}
+
+.video-invite__actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* Where the page leaves no free corner, narrow or low: the invitation is a line above the start, as a tip is. */
+@media (max-width: 899px), (max-height: 699px) {
+  .video-invite {
+    position: static;
+    display: flex;
+    align-items: center;
+    flex: none;
+    width: auto;
+    margin: 0 var(--gutter) var(--space-2);
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    box-shadow: none;
+  }
+
+  .video-invite__poster {
+    display: none;
+  }
+
+  .video-invite__title {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .video-invite__note {
+    display: none;
+  }
+
+  .video-invite__actions {
+    flex: none;
+  }
+}
+
+/* The player: as wide as the page allows, and never taller than it. */
+.video-dialog {
+  width: min(56rem, calc(100vw - 2 * var(--space-4)), calc((100dvh - 11rem) * 16 / 9));
+  min-width: min(20rem, calc(100vw - 2 * var(--space-4)));
+  max-height: calc(100dvh - 2 * var(--space-4));
+  padding: 0;
+  overflow: auto;
+  border: none;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  box-shadow: var(--shadow-raised);
+}
+
+.video-dialog::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+
+.video-dialog__box {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.video-dialog__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.video-dialog__title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
+}
+
+.video-dialog__frame {
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+
+.video-dialog__frame iframe,
+.video-dialog__poster {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: none;
+}
+
+.video-dialog__note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+}
+
+.video-dialog__note a {
+  color: var(--color-accent);
+  white-space: nowrap;
+}
+
+@media (max-width: 599px) {
+  .video-dialog__box {
+    padding: var(--space-3);
+  }
+}
+
+/* The same triangle as every Play, at the size of its disc. */
+.video-dialog__play .icon-play {
+  scale: 1.8;
+}

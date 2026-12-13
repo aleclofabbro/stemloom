@@ -4,7 +4,7 @@
 
 **[Try the demo](https://aleclofabbro.github.io/stemloom/)** · [Watch the video (1:50)](https://youtu.be/Op7f7E9ur6g) · [User guide](docs/guide.md) · no install, no account; a key only for generation
 
-<a href="https://youtu.be/Op7f7E9ur6g"><img src="https://img.youtube.com/vi/Op7f7E9ur6g/maxresdefault.jpg" alt="Watch the stemloom video on YouTube (1:50)" width="640"></a>
+<a href="https://youtu.be/Op7f7E9ur6g"><img src="docs/images/video-thumbnail.jpg" alt="Play the stemloom video on YouTube (1:50)" width="640"></a>
 
 ![The grid while it plays: four tracks, four sections, a library beside it](docs/images/grid.png)
 
@@ -24,7 +24,7 @@
 - **Generation with ElevenLabs.** Loops from Sound Effects, sections from the music model through a guided brief, stems in 2 or 6 parts.
 - **Render with ElevenMusic.** The mechanical mix goes up, and the model plays the song again with generated transitions across the joints.
 - **One transport.** A fragment, a section or the song: one thing plays at a time, edits are heard while it plays, the space bar stops and restarts.
-- **Undo for everything**, WAV export, project export to a `.zip`, a layout for phones, one-line tips that show once.
+- **Undo for everything**, WAV export, project export to a `.zip`, a layout for phones, one-line tips that show once, the video a press away under **?**.
 
 Everything except generation works without a key.
 
@@ -56,10 +56,11 @@ stemloom has no server. The key is the user's own, typed by them, and the browse
 **The threat**: any script that runs in the page can read the key. So:
 
 - **No third-party script, font or analytics.** Everything is served from the app's origin; the font is self-hosted.
+- **One third-party frame, only on request.** The video under **?** plays in an iframe from `youtube-nocookie.com`. The invitation to it and its poster are files of the app, and the frame is added to the page only when the user presses play: until then nothing is asked of YouTube. A frame is another origin, so the same-origin policy keeps it away from this page, its storage and the key; it is sandboxed so that it cannot navigate the page either, and `frame-src` in the policy below allows that one host and no other. It is the one place where a referrer is sent, because YouTube's player refuses to play without one: the app's origin, never the full address. Once it plays, YouTube sees the visit as it would on any site that embeds a video.
 - **A Content Security Policy** ([`index.html`](index.html)) with `connect-src 'self' https://api.elevenlabs.io`: even injected code could not send the key elsewhere by `fetch`, XHR or WebSocket. `script-src` is `'self'` plus `'wasm-unsafe-eval'` for the stretcher: no inline script, no `eval`. (`style-src` allows inline styles, which the build tool needs in development.)
 - **In memory by default.** The key lives in the tab and is gone when it closes. It is written to `localStorage` only if the user ticks *Remember on this device*; *Forget key* removes it.
 - **Never in the project.** The exported `.zip` and the IndexedDB log hold audio and facts, not the key.
-- **No referrer** (`<meta name="referrer" content="no-referrer">`), and the key travels in a request header, never in a URL.
+- **No referrer** (`<meta name="referrer" content="no-referrer">`; the video's frame, above, is the one exception), and the key travels in a request header, never in a URL.
 
 What this does not cover: a malicious browser extension, a compromised device, or a supply-chain attack on a dependency (five at runtime, pinned by the lockfile). A meta CSP cannot set `frame-ancestors` either, and GitHub Pages sets no headers.
 

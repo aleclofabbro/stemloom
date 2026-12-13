@@ -6,6 +6,10 @@
     <!--
       Content Security Policy. The app talks to one host only, ElevenLabs' API,
       with the user's own key: no third-party script, no other connection.
+      - frame-src https://www.youtube-nocookie.com: the one frame of the app, the
+        video under "?", added to the page only when the user presses play. A
+        frame is another origin: it cannot read this page, its storage or the key.
+        Its poster is a file of the app, so img-src names no other host.
       - script-src 'wasm-unsafe-eval': Signalsmith Stretch compiles WebAssembly.
       - img-src / media-src blob: and data:: waveforms and decoded audio.
       - style-src 'unsafe-inline': Vite injects styles as <style> tags in dev.
@@ -21,7 +25,7 @@
     -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://api.elevenlabs.io; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://api.elevenlabs.io; frame-src https://www.youtube-nocookie.com; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:"
     />
     <meta name="referrer" content="no-referrer" />
     <title>stemloom</title>

@@ -40,6 +40,7 @@ import { TipLine } from '../tips/TipLine.tsx'
 import { hasKeyboard, useTips } from '../tips/useTips.ts'
 import { lossOf, type GridEditHere } from './gridEdits.ts'
 import { GridStart } from './GridStart.tsx'
+import { VideoInvite } from '../video/VideoInvite.tsx'
 import { GridTable } from './GridTable.tsx'
 import { GridToolbar } from './GridToolbar.tsx'
 import { hashOfPath, useGridPathInUrl } from './pathInUrl.ts'
@@ -240,6 +241,8 @@ export const GridArea = ({ session, generator, steps, placing, onPlacing, onNoti
           </button>
         </div>
       )}
+      {/* On the start screen only, and never beside a tip: once a song is there, the line under the toolbar is theirs. */}
+      {isEmptyGrid(song) ? <VideoInvite waiting={tips.showing !== undefined} /> : null}
       {isEmptyGrid(song) ? (
         <GridStart composer={composer} libraryIsEmpty={library.length === 0} canAddDemoLoops={lacksDemoLoops(library)} />
       ) : (

@@ -173,3 +173,5 @@ In a field you are typing in, keys type: Space, Ctrl+Z and Escape keep their usu
 ## Tips
 
 The app shows a one-line tip the first time each of a few moments comes: your first song, your first Play, your first edit. A tip never blocks anything; **Got it** sends it away. **?** in the header has **Show tips again** and a link to this guide.
+
+The first time you open the app, the start screen also invites you to a [1:50 video](https://youtu.be/Op7f7E9ur6g) of the whole thing. **Not now**, or starting a song, sends the invitation away for good; **?** → **Watch the video** opens it at any time. The video plays from YouTube, inside the app, and nothing is loaded from YouTube until you press play.
