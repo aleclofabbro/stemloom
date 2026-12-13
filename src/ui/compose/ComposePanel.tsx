@@ -1,79 +1,34 @@
 // Compose: a whole song at random from the library, to start from a grid that
-// already has some shape. Genre first, tempo and key if wanted, a few knobs
-// for the shape, and a seed; "Reshuffle" tries the next seed. The song it
-// makes replaces the current one, after asking if that holds work of its own.
+// already has some shape. One line: the genre, how many tracks and sections,
+// and Reshuffle, the gesture the panel is for: another song at every press.
+// Tempo, key, nesting, density, variety and the seed wait under "More". The
+// song it makes replaces the current one, after asking if that holds work of
+// its own.
 
 import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
-import { isEqual } from 'radashi'
-import { replaceSong } from '../../app/replaceSong.ts'
-import { complexityLimits, composeSong, type Composition, type ComposeProblem } from '../../domain/compose.ts'
-import { emptyGrid, type Grid } from '../../domain/grid.ts'
+import { complexityLimits } from '../../domain/compose.ts'
 import { allKeys, declaredKey, keyName, unknownKey, type KeyState } from '../../domain/key.ts'
-import { searchLibrary } from '../../domain/library.ts'
-import { nextSeed, seedOf, type Seed } from '../../domain/random.ts'
+import { seedOf } from '../../domain/random.ts'
 import { keyOfName } from '../format.ts'
 import { KeyPicker } from '../library/KeyPicker.tsx'
 import { explainComposeProblem, explainSupply } from '../messages.ts'
-import type { ProjectSession } from '../project/useOpenProject.ts'
-import type { Notice } from '../shell/notice.ts'
-import {
-  complexityOf,
-  compositionFilterOf,
-  initialComposeForm,
-  nestingDepths,
-  nestingLabels,
-  type ComposeForm,
-} from './composeForm.ts'
+import { isShapedByMore, nestingDepths, nestingLabels } from './composeForm.ts'
+import type { Composer, ComposeState } from './useComposer.ts'
 
 type ComposePanelProps = {
-  readonly session: ProjectSession
+  readonly composer: Composer
   readonly genres: readonly string[]
-  /** After the song was replaced: the view goes back to it. */
-  readonly onComposed: () => void
-  readonly onNotice: (notice: Notice) => void
+  /** True while there is no song yet: the first press composes, the next ones reshuffle. */
+  readonly songIsEmpty: boolean
 }
 
-type ComposeState =
-  | { readonly type: 'idle' }
-  | { readonly type: 'failed'; readonly problem: ComposeProblem }
-  /** The song holds work of its own: the composition waits for a yes. */
-  | { readonly type: 'confirming'; readonly composition: Composition }
-  | { readonly type: 'applying' }
+const moreId = 'compose-more'
 
-export const ComposePanel = ({ session, genres, onComposed, onNotice }: ComposePanelProps) => {
-  const { library, song } = session.project
-  const [form, setForm] = useState(initialComposeForm)
-  const [state, setState] = useState<ComposeState>({ type: 'idle' })
-  // The last song composed here: replacing it again loses nothing made by hand.
-  const [lastComposed, setLastComposed] = useState<Grid>(emptyGrid)
-  const matching = searchLibrary({ fragments: library, filter: compositionFilterOf(form) }).length
-  const change = (next: ComposeForm) => {
-    setForm(next)
-    if (state.type !== 'applying') setState({ type: 'idle' })
-  }
-
-  const apply = async (composition: Composition) => {
-    setState({ type: 'applying' })
-    const facts = await replaceSong({ ports: session.ports, song, next: composition.grid })
-    session.record(facts)
-    setLastComposed(composition.grid)
-    setState({ type: 'idle' })
-    const supply = explainSupply(composition.supply)
-    if (supply !== undefined) onNotice({ type: 'info', text: supply })
-    onComposed()
-  }
-
-  const compose = (seed: Seed) => {
-    const outcome = composeSong({ library, filter: compositionFilterOf(form), complexity: complexityOf(form), seed })
-    if (outcome.type === 'failed') {
-      setState({ type: 'failed', problem: outcome.error })
-      return
-    }
-    if (isEmpty(song) || isEqual(song, lastComposed)) void apply(outcome.value)
-    else setState({ type: 'confirming', composition: outcome.value })
-  }
-
+export const ComposePanel = ({ composer, genres, songIsEmpty }: ComposePanelProps) => {
+  const { form, change } = composer
+  // Open from the start when the fields under it are not at their defaults: nothing shapes the song unseen.
+  const [more, setMore] = useState(() => isShapedByMore(form))
   return (
     <section class="compose" aria-label="Compose a song">
       <div class="compose__row">
@@ -93,49 +48,6 @@ export const ComposePanel = ({ session, genres, onComposed, onNotice }: ComposeP
             ))}
           </select>
         </Field>
-        <Field label="BPM">
-          <span class="filters__bpm">
-            <input
-              class="input input--small input--bpm numeric"
-              type="number"
-              min="0"
-              placeholder="min"
-              aria-label="Lowest BPM"
-              value={form.bpmMin}
-              onInput={(event) => {
-                change({ ...form, bpmMin: event.currentTarget.value })
-              }}
-            />
-            <span class="filters__dash">–</span>
-            <input
-              class="input input--small input--bpm numeric"
-              type="number"
-              min="0"
-              placeholder="max"
-              aria-label="Highest BPM"
-              value={form.bpmMax}
-              onInput={(event) => {
-                change({ ...form, bpmMax: event.currentTarget.value })
-              }}
-            />
-          </span>
-        </Field>
-        <Field label="Key">
-          <KeyPicker
-            value={keyStateOf(form.key)}
-            label="Key, or its relative"
-            noneText="Any key"
-            size="small"
-            onChange={(picked) => {
-              change({ ...form, key: picked.type === 'declared' ? keyName(picked.key) : '' })
-            }}
-          />
-        </Field>
-        <span class="compose__matching meta numeric" aria-live="polite">
-          {matching} {matching === 1 ? 'fragment' : 'fragments'}
-        </span>
-      </div>
-      <div class="compose__row">
         <Field label="Tracks">
           <CountPicker
             value={form.tracks}
@@ -154,112 +66,38 @@ export const ComposePanel = ({ session, genres, onComposed, onNotice }: ComposeP
             }}
           />
         </Field>
-        <Field label="Nesting">
-          <select
-            class="input input--small"
-            value={form.depth}
-            onChange={(event) => {
-              const depth = nestingDepths.find((each) => String(each) === event.currentTarget.value)
-              if (depth !== undefined) change({ ...form, depth })
-            }}
-          >
-            {nestingDepths.map((depth) => (
-              <option key={depth} value={depth}>
-                {nestingLabels[depth]}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Density" hint="How many cells sound">
-          <Percent
-            value={form.densityPercent}
-            onChange={(densityPercent) => {
-              change({ ...form, densityPercent })
-            }}
-          />
-        </Field>
-        <Field label="Variety" hint="How often a track changes loop between sections">
-          <Percent
-            value={form.varietyPercent}
-            onChange={(varietyPercent) => {
-              change({ ...form, varietyPercent })
-            }}
-          />
-        </Field>
+        <button
+          type="button"
+          class="button button--small compose__more-switch"
+          aria-expanded={more}
+          aria-controls={moreId}
+          onClick={() => {
+            setMore(!more)
+          }}
+        >
+          {more ? 'Less' : 'More'}
+          <span class={`caret${more ? ' is-open' : ''}`} aria-hidden="true" />
+        </button>
+        <div class="compose__act">
+          <ComposeStatus composer={composer} />
+          <ComposeActions composer={composer} songIsEmpty={songIsEmpty} />
+        </div>
       </div>
-      <div class="compose__foot">
-        <ComposeStatus state={state} />
-        {state.type === 'confirming' ? (
-          <>
-            <button
-              type="button"
-              class="button button--tonal"
-              onClick={() => {
-                setState({ type: 'idle' })
-              }}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              class="button button--primary"
-              onClick={() => {
-                void apply(state.composition)
-              }}
-            >
-              Replace
-            </button>
-          </>
-        ) : (
-          <>
-            <label class="compose__seed">
-              <span class="field__label">Seed</span>
-              <input
-                class="input input--inline input--number numeric"
-                type="number"
-                min="0"
-                aria-label="Seed"
-                value={form.seed}
-                onChange={(event) => {
-                  change({ ...form, seed: seedOf(Number(event.currentTarget.value)) })
-                }}
-              />
-            </label>
-            <button
-              type="button"
-              class="button button--tonal"
-              disabled={state.type === 'applying'}
-              title="Compose again from the next seed"
-              onClick={() => {
-                const seed = nextSeed(form.seed)
-                setForm({ ...form, seed })
-                compose(seed)
-              }}
-            >
-              Reshuffle
-            </button>
-            <button
-              type="button"
-              class="button button--primary"
-              disabled={state.type === 'applying'}
-              title="Replace the song with a composition from this seed"
-              onClick={() => {
-                compose(form.seed)
-              }}
-            >
-              Compose
-            </button>
-          </>
-        )}
-      </div>
+      {more ? <MoreFields composer={composer} /> : null}
     </section>
   )
 }
 
-const ComposeStatus = ({ state }: { readonly state: ComposeState }) => {
+// --- the line's end: what is going on, and what to do ------------------------------------------------
+
+const ComposeStatus = ({ composer: { state, matching, supply, form } }: { readonly composer: Composer }) => {
   switch (state.type) {
     case 'idle':
-      return <span class="compose__status hint">A random start, to correct by hand.</span>
+      return (
+        <span class="compose__status meta numeric" aria-live="polite" title={explainSupply(supply)}>
+          {matching} {matching === 1 ? 'fragment' : 'fragments'} · seed {form.seed}
+        </span>
+      )
     case 'failed':
       return (
         <span class="compose__status hint hint--warning" role="alert">
@@ -269,7 +107,7 @@ const ComposeStatus = ({ state }: { readonly state: ComposeState }) => {
     case 'confirming':
       return (
         <span class="compose__status hint hint--warning" role="alert">
-          Replace the current song? Its tracks and sections will be removed.
+          Replace the song you edited?
         </span>
       )
     case 'applying':
@@ -281,6 +119,136 @@ const ComposeStatus = ({ state }: { readonly state: ComposeState }) => {
       )
   }
 }
+
+type ComposeActionsProps = Pick<ComposePanelProps, 'composer' | 'songIsEmpty'>
+
+const ComposeActions = ({ composer, songIsEmpty }: ComposeActionsProps) =>
+  composer.state.type === 'confirming' ? (
+    <>
+      <button type="button" class="button button--tonal" onClick={composer.cancel}>
+        Keep it
+      </button>
+      <button type="button" class="button button--soft" onClick={composer.confirm}>
+        Replace
+      </button>
+    </>
+  ) : (
+    <button
+      type="button"
+      class="button button--soft compose__reshuffle"
+      disabled={composer.state.type === 'applying'}
+      title={songIsEmpty ? 'A random song from the library' : 'Another random song, from the next seed'}
+      onClick={songIsEmpty ? composer.compose : composer.reshuffle}
+    >
+      {songIsEmpty ? 'Compose' : 'Reshuffle'}
+    </button>
+  )
+
+// --- under "More" ---------------------------------------------------------------------------------------
+
+const MoreFields = ({ composer: { form, state, change, compose } }: { readonly composer: Composer }) => (
+  <div class="compose__row compose__more" id={moreId}>
+    <Field label="BPM">
+      <span class="filters__bpm">
+        <input
+          class="input input--small input--bpm numeric"
+          type="number"
+          min="0"
+          placeholder="min"
+          aria-label="Lowest BPM"
+          value={form.bpmMin}
+          onInput={(event) => {
+            change({ ...form, bpmMin: event.currentTarget.value })
+          }}
+        />
+        <span class="filters__dash">–</span>
+        <input
+          class="input input--small input--bpm numeric"
+          type="number"
+          min="0"
+          placeholder="max"
+          aria-label="Highest BPM"
+          value={form.bpmMax}
+          onInput={(event) => {
+            change({ ...form, bpmMax: event.currentTarget.value })
+          }}
+        />
+      </span>
+    </Field>
+    <Field label="Key">
+      <KeyPicker
+        value={keyStateOf(form.key)}
+        label="Key, or its relative"
+        noneText="Any key"
+        size="small"
+        onChange={(picked) => {
+          change({ ...form, key: picked.type === 'declared' ? keyName(picked.key) : '' })
+        }}
+      />
+    </Field>
+    <Field label="Nesting">
+      <select
+        class="input input--small"
+        value={form.depth}
+        onChange={(event) => {
+          const depth = nestingDepths.find((each) => String(each) === event.currentTarget.value)
+          if (depth !== undefined) change({ ...form, depth })
+        }}
+      >
+        {nestingDepths.map((depth) => (
+          <option key={depth} value={depth}>
+            {nestingLabels[depth]}
+          </option>
+        ))}
+      </select>
+    </Field>
+    <Field label="Density" hint="How many cells sound">
+      <Percent
+        value={form.densityPercent}
+        onChange={(densityPercent) => {
+          change({ ...form, densityPercent })
+        }}
+      />
+    </Field>
+    <Field label="Variety" hint="How often a track changes loop between sections">
+      <Percent
+        value={form.varietyPercent}
+        onChange={(varietyPercent) => {
+          change({ ...form, varietyPercent })
+        }}
+      />
+    </Field>
+    <form
+      class="compose__seed"
+      onSubmit={(event) => {
+        event.preventDefault()
+        compose()
+      }}
+    >
+      <Field label="Seed" hint="The same seed and settings always give the same song">
+        <input
+          class="input input--small input--seed numeric"
+          type="number"
+          min="0"
+          value={form.seed}
+          onChange={(event) => {
+            change({ ...form, seed: seedOf(Number(event.currentTarget.value)) })
+          }}
+        />
+      </Field>
+      <button
+        type="submit"
+        class="button button--tonal button--small"
+        disabled={isBusy(state)}
+        title="Compose from exactly this seed"
+      >
+        Use seed
+      </button>
+    </form>
+  </div>
+)
+
+const isBusy = (state: ComposeState): boolean => state.type === 'applying' || state.type === 'confirming'
 
 type FieldProps = { readonly label: string; readonly hint?: string; readonly children: ComponentChildren }
 
@@ -331,8 +299,6 @@ const Percent = ({ value, onChange }: PercentProps) => (
     <span class="meta numeric">{value}%</span>
   </span>
 )
-
-const isEmpty = (grid: Grid): boolean => grid.tracks.length === 0 && grid.sections.length === 0
 
 const keyStateOf = (name: string): KeyState => {
   const key = keyOfName({ name, keys: allKeys })

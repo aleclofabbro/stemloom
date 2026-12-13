@@ -7,7 +7,7 @@ import type { ProjectFileProblem } from '../adapters/storage/projectFile.ts'
 import type { LeftOutLoop } from '../adapters/audio/gridRenderer.ts'
 import type { BriefProblem } from '../domain/brief.ts'
 import type { ComposeProblem, FragmentSupply } from '../domain/compose.ts'
-import type { GridEditProblem } from '../domain/grid.ts'
+import type { Grid, GridEditProblem } from '../domain/grid.ts'
 import type { UnplayableReason } from '../domain/renderPlan.ts'
 
 export type Explanation = { readonly title: string; readonly detail: string | undefined }
@@ -137,5 +137,9 @@ export const explainSupply = (supply: FragmentSupply): string | undefined => {
       return `Only ${String(supply.fragments)} ${supply.fragments === 1 ? 'fragment matches' : 'fragments match'} for ${String(supply.loopCells)} loop cells: some play more than once.`
   }
 }
+
+/** What to say after the first song was composed from the demo pack: what it is made of, and what to try next. */
+export const explainDemoStart = (grid: Grid): string =>
+  `A song of ${String(grid.tracks.length)} tracks and ${String(grid.sections.length)} sections, composed at random from demo loops synthesised in this browser. Press Play, or Reshuffle for another.`
 
 const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)

@@ -34,6 +34,9 @@ export const initialComposeForm: ComposeForm = {
   seed: defaultSeed,
 }
 
+/** The seed of the first song made from the demo pack: picked by hand: drums, bass, pad and keys, each with something to play. */
+export const demoStartSeed: Seed = 60
+
 /** Read like the library's filters: blank fields filter nothing. */
 export const compositionFilterOf = ({ genre, bpmMin, bpmMax, key }: ComposeForm): CompositionFilter => {
   const { genre: genreFilter, bpmRange, key: keyFilter } = libraryFilterOf({ ...emptyFilterForm, genre, bpmMin, bpmMax, key })
@@ -43,6 +46,15 @@ export const compositionFilterOf = ({ genre, bpmMin, bpmMax, key }: ComposeForm)
     ...(keyFilter === undefined ? {} : { key: keyFilter }),
   }
 }
+
+/** True when a field kept under "More" is not at its default: the panel then opens with them in sight. */
+export const isShapedByMore = (form: ComposeForm): boolean =>
+  form.bpmMin !== initialComposeForm.bpmMin ||
+  form.bpmMax !== initialComposeForm.bpmMax ||
+  form.key !== initialComposeForm.key ||
+  form.depth !== initialComposeForm.depth ||
+  form.densityPercent !== initialComposeForm.densityPercent ||
+  form.varietyPercent !== initialComposeForm.varietyPercent
 
 export const complexityOf = (form: ComposeForm): Complexity => ({
   tracks: form.tracks,

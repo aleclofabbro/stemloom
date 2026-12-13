@@ -2,6 +2,7 @@
 // Compose panel's switch, and the transport for the whole grid in view: play,
 // stop, export.
 
+import type { Ref } from 'preact'
 import type { Breadcrumb, GridPath } from '../../domain/grid.ts'
 import { planSeconds, playsAnything, type GridPlan } from '../../domain/renderPlan.ts'
 import { formatClock } from '../format.ts'
@@ -16,9 +17,19 @@ type GridToolbarProps = {
   readonly composing: boolean
   readonly onToggleCompose: () => void
   readonly onNavigate: (path: GridPath) => void
+  /** The Play button, for the grid area to hand the focus to. */
+  readonly playRef: Ref<HTMLButtonElement>
 }
 
-export const GridToolbar = ({ crumbs, plan, player, composing, onToggleCompose, onNavigate }: GridToolbarProps) => {
+export const GridToolbar = ({
+  crumbs,
+  plan,
+  player,
+  composing,
+  onToggleCompose,
+  onNavigate,
+  playRef,
+}: GridToolbarProps) => {
   const here = crumbs.at(-1)?.label ?? 'Song'
   const idle = player.state.type === 'stopped'
   const playable = playsAnything(plan)
@@ -37,6 +48,7 @@ export const GridToolbar = ({ crumbs, plan, player, composing, onToggleCompose, 
       <div class="transport">
         <TransportStatus player={player} seconds={planSeconds(plan)} />
         <button
+          ref={playRef}
           type="button"
           class="button button--primary"
           disabled={idle && !playable}

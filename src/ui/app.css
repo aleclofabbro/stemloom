@@ -1085,7 +1085,7 @@ select.input--inline {
 
 /* --- grid: compose -------------------------------------------------------------------------- */
 
-/* Compact: two rows of small fields and a foot with the actions, on the first surface. */
+/* One line: three fields, "More", and at its end what is going on and Reshuffle. */
 .compose {
   display: grid;
   gap: var(--space-3);
@@ -1107,9 +1107,42 @@ select.input--inline {
   flex: none;
 }
 
-.compose__matching {
-  align-self: center;
+.compose__more-switch {
+  gap: var(--space-1);
+}
+
+.caret {
+  width: 5px;
+  height: 5px;
+  margin-bottom: 2px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  transition: transform var(--duration-fast) var(--easing-standard);
+}
+
+.caret.is-open {
+  margin-bottom: -3px;
+  transform: rotate(225deg);
+}
+
+.compose__act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2) var(--space-3);
   margin-left: auto;
+}
+
+.compose__reshuffle {
+  min-width: 96px;
+}
+
+/* The fields that are seldom touched, a step back from the line above. */
+.compose__more {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line);
 }
 
 .compose__percent {
@@ -1131,22 +1164,145 @@ select.input--inline {
   cursor: pointer;
 }
 
-.compose__foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.compose__status {
-  margin-right: auto;
-}
-
 .compose__seed {
   display: inline-flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.input--seed {
+  width: 11ch;
+}
+
+/* --- grid: where a song starts ------------------------------------------------------------------ */
+
+.start {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
   align-items: center;
+  align-content: center;
+  justify-content: center;
+  gap: var(--space-6) var(--space-7);
+  min-height: 0;
+  padding: var(--space-6) var(--space-5);
+  overflow: auto;
+}
+
+.start__text {
+  display: grid;
+  gap: var(--space-3);
+  flex: 0 1 400px;
+}
+
+.start__eyebrow {
+  margin: 0;
+  color: var(--color-accent);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+
+.start__title {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-tight);
+}
+
+.start__lead {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+}
+
+.start__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.start__note {
+  margin: 0;
+  line-height: var(--leading-normal);
+}
+
+.button--large {
+  height: var(--control-height-large);
+  padding: 0 var(--space-4);
+  font-size: var(--text-md);
+}
+
+/* The grid in small: section names along the top, tracks down the side, their threads in the cells. */
+.sketch {
+  display: grid;
+  grid-template-columns: auto repeat(4, 64px);
   gap: var(--space-1);
-  margin-right: var(--space-2);
+  align-items: center;
+  flex: none;
+  color: var(--color-text-subtle);
+  font-size: var(--text-2xs);
+}
+
+.sketch__section {
+  padding: 0 var(--space-1) var(--space-1);
+}
+
+.sketch__track {
+  position: relative;
+  padding: 0 var(--space-3) 0 var(--space-3);
+}
+
+.sketch__track::before {
+  content: '';
+  position: absolute;
+  inset-block: -6px;
+  left: 0;
+  width: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--thread);
+}
+
+.sketch__cell {
+  display: grid;
+  align-items: center;
+  height: 40px;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+}
+
+.sketch__cell--empty {
+  outline: 1px dashed var(--color-line);
+  outline-offset: -1px;
+  background: none;
+}
+
+.sketch__wave {
+  width: 100%;
+  height: 20px;
+  fill: var(--thread);
+}
+
+.sketch__nested {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  height: 20px;
+}
+
+.sketch__nested span {
+  border-radius: 2px;
+  background: var(--thread, var(--color-field));
+}
+
+.sketch__nested span:not([class]) {
+  background: var(--color-field);
 }
 
 /* --- grid: tracks × sections ------------------------------------------------------------------ */

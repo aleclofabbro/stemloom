@@ -6,7 +6,7 @@
   controls stay few and small. Surfaces are told apart by their fill, not by
   outlines. Colour has three jobs and no other: the accent ("loom mint") marks
   what you act on and what is playing, amber marks what was guessed, and each
-  track of the grid has its own thread colour. Numbers (BPM, bars, semitones)
+  track of the grid has its own thread colour, kept quieter than the other two. Numbers (BPM, bars, semitones)
   use tabular figures so they line up and do not jitter.
 */
 
@@ -57,12 +57,16 @@
   --color-danger-soft: rgb(255 122 112 / 0.12);
 
   /* --- colour: threads, one per track of the grid ------------------------------------ */
-  /* Close in lightness and chroma, so no track shouts; only the hue turns. Amber and red stay free for the states. */
-  --color-thread-1: oklch(0.83 0.11 168);
-  --color-thread-2: oklch(0.78 0.11 288);
-  --color-thread-3: oklch(0.82 0.1 232);
-  --color-thread-4: oklch(0.8 0.11 342);
-  --color-thread-5: oklch(0.86 0.11 128);
+  /*
+    Quiet on purpose: the same lightness, little chroma, only the hue turns, so a row is told
+    from the next without any track shouting. No thread comes near the accent's mint, the amber
+    of a guess or the red of a problem: those three keep their meaning wherever they show.
+  */
+  --color-thread-1: oklch(0.8 0.08 252);
+  --color-thread-2: oklch(0.8 0.08 302);
+  --color-thread-3: oklch(0.8 0.08 350);
+  --color-thread-4: oklch(0.82 0.07 128);
+  --color-thread-5: oklch(0.82 0.06 208);
 
   /* --- colour: the waveform, the mixer, the playhead ---------------------------------- */
   --color-wave: #8a919c;
@@ -93,12 +97,13 @@
   /* --- type --------------------------------------------------------------------------------- */
   --font-sans: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
-  /* 11 for small caps labels, 12 for figures and hints, 13 for names and controls, 14 for prose, 16 for titles. */
+  /* 11 for small caps labels, 12 for figures and hints, 13 for names and controls, 14 for prose, 16 for titles, 24 for the one headline of an empty song. */
   --text-2xs: 0.6875rem;
   --text-xs: 0.75rem;
   --text-sm: 0.8125rem;
   --text-md: 0.875rem;
   --text-lg: 1rem;
+  --text-xl: 1.5rem;
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
@@ -121,6 +126,7 @@
   --header-height: 52px;
   --control-height: 30px;
   --control-height-small: 24px;
+  --control-height-large: 38px;
   --track-width: 152px;
   --section-min-width: 264px;
   --section-max-width: 420px;

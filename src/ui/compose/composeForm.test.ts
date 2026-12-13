@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { defaultComplexity } from '../../domain/compose.ts'
-import { complexityOf, compositionFilterOf, initialComposeForm } from './composeForm.ts'
+import { complexityOf, compositionFilterOf, initialComposeForm, isShapedByMore } from './composeForm.ts'
 
 describe('composeForm', () => {
   it('starts from the default complexity, without filters', () => {
@@ -14,5 +14,11 @@ describe('composeForm', () => {
       bpmRange: { min: 80, max: 95 },
       key: { tonic: 9, mode: 'minor' },
     })
+  })
+
+  it('knows when a field kept under More shapes the song', () => {
+    expect(isShapedByMore({ ...initialComposeForm, genre: 'house', tracks: 6, seed: 9 })).toBe(false)
+    expect(isShapedByMore({ ...initialComposeForm, key: 'Am' })).toBe(true)
+    expect(isShapedByMore({ ...initialComposeForm, densityPercent: 40 })).toBe(true)
   })
 })
