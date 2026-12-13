@@ -1,8 +1,10 @@
 // A line moving across a section's column while it plays. It reads the audio
 // clock at every frame and moves itself: the grid does not re-render.
 
-import { useEffect, useRef } from 'preact/hooks'
+import { useRef } from 'preact/hooks'
 import type { TimelineEntry } from '../../domain/renderPlan.ts'
+import { useAnimationFrame } from '../shell/useAnimationFrame.ts'
+import { playheadLineAttribute } from './followPlayhead.ts'
 
 type PlayheadProps = {
   /** When this section plays. */
@@ -19,21 +21,15 @@ const firstTrackRow = 2
 
 export const Playhead = ({ entry, column, rows, positionSeconds }: PlayheadProps) => {
   const line = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    let frame = 0
-    const draw = () => {
+  useAnimationFrame({
+    active: true,
+    draw: () => {
       const progress = ((positionSeconds() ?? 0) - entry.startSeconds) / entry.seconds
-      if (line.current !== null) {
-        line.current.hidden = progress < 0 || progress >= 1
-        line.current.style.left = `${String(progress * 100)}%`
-      }
-      frame = requestAnimationFrame(draw)
-    }
-    draw()
-    return () => {
-      cancelAnimationFrame(frame)
-    }
-  }, [entry, positionSeconds])
+      if (line.current === null) return
+      line.current.hidden = progress < 0 || progress >= 1
+      line.current.style.left = `${String(progress * 100)}%`
+    },
+  })
   return (
     <div
       class="playhead"
@@ -41,7 +37,7 @@ export const Playhead = ({ entry, column, rows, positionSeconds }: PlayheadProps
       style={{ gridColumn: `${String(column)} / span 1`, gridRow: `${String(firstTrackRow)} / span ${String(rows)}` }}
       aria-hidden="true"
     >
-      <div ref={line} class="playhead__line" hidden />
+      <div ref={line} class="playhead__line" hidden {...{ [playheadLineAttribute]: '' }} />
     </div>
   )
 }

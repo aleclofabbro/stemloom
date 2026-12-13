@@ -11,6 +11,7 @@ import { declaredKey, keyName, unknownKey, type KeyState, type MusicalKey } from
 import { searchLibrary, type BpmRange } from './library.ts'
 import { chance, pickOne, seededRandom, shuffled, type Random, type Seed } from './random.ts'
 import { failed, ok, type Result } from './result.ts'
+import { threadsOfInstruments } from './thread.ts'
 
 // --- the input ---------------------------------------------------------------------------------
 
@@ -195,7 +196,8 @@ type LanesInput = { readonly composer: Composer; readonly count: number; readonl
 
 /**
  * One instrument per track where the library knows it, so a track keeps a
- * colour of its own; fragments of unknown instrument share a group. With more
+ * colour of its own, the same for that instrument in every song; fragments of
+ * unknown instrument share a group. With more
  * tracks than groups, groups repeat.
  */
 const lanesOf = ({ composer, count, sections }: LanesInput): readonly Lane[] => {
@@ -203,10 +205,11 @@ const lanesOf = ({ composer, count, sections }: LanesInput): readonly Lane[] => 
   const names = distinctNames(
     Array.from({ length: count }, (_, index) => groups[index % groups.length]?.name ?? `Track ${String(index + 1)}`),
   )
+  const threads = threadsOfInstruments(names.map((_, index) => groups[index % groups.length]?.name))
   return names.map((name, index) => {
     const group = groups[index % groups.length] ?? { name, fragments: composer.pool }
     return {
-      track: { id: composer.newId(), name, thread: index },
+      track: { id: composer.newId(), name, thread: threads[index] ?? index },
       fragments: fragmentsAlong({ composer, candidates: group.fragments, sections }),
     }
   })

@@ -22,7 +22,7 @@ import { useComposer } from '../compose/useComposer.ts'
 import { genresIn } from '../library/filterForm.ts'
 import { explainGridEditProblem } from '../messages.ts'
 import type { ProjectSession } from '../project/useOpenProject.ts'
-import type { Notice } from '../shell/notice.ts'
+import { noNotice, type Notice } from '../shell/notice.ts'
 import type { GridEditHere } from './gridEdits.ts'
 import { GridStart } from './GridStart.tsx'
 import { GridTable } from './GridTable.tsx'
@@ -64,8 +64,11 @@ export const GridArea = ({ session, onNotice }: GridAreaProps) => {
 
   const edit = async (here: GridEditHere) => {
     const result = await editGrid({ ports: session.ports, song, edit: { ...here, path } })
-    if (result.type === 'ok') session.record([result.value])
-    else onNotice({ type: 'error', text: explainGridEditProblem(result.error) })
+    // An edit that went through answers whatever an earlier one was told.
+    if (result.type === 'ok') {
+      session.record([result.value])
+      onNotice(noNotice)
+    } else onNotice({ type: 'error', text: explainGridEditProblem(result.error) })
     if (here.type === 'set_track_volume') {
       const { trackId } = here
       setDraftVolumes((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== trackId)))

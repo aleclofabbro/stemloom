@@ -1,0 +1,109 @@
+// The whole grid at a glance, above it: a block per section, as wide as the
+// section is long, with a line per track where the track plays. It shows the
+// form of the song when the grid itself is wider than the screen: the sections
+// off screen are dimmed, a press brings one into view, and a line crosses it
+// all while the song plays.
+
+import { useRef, useState } from 'preact/hooks'
+import { cellAt, type Grid, type SectionId, type Track } from '../../domain/grid.ts'
+import type { GridPlan, TimelineEntry } from '../../domain/renderPlan.ts'
+import { formatClock } from '../format.ts'
+import { useAnimationFrame } from '../shell/useAnimationFrame.ts'
+import { threadClass } from './thread.ts'
+
+type SongOverviewProps = {
+  /** The grid in view: the song, or a nested section. */
+  readonly grid: Grid
+  readonly plan: GridPlan
+  /** The sections on screen in the grid below. */
+  readonly inView: ReadonlySet<SectionId>
+  /** What plays now, section by section; empty when nothing does. */
+  readonly timeline: readonly TimelineEntry[]
+  readonly positionSeconds: () => number | undefined
+  readonly onShow: (sectionId: SectionId) => void
+}
+
+// More tracks than this would be hairlines: the first ones draw the form well enough.
+const mostTracksDrawn = 8
+
+export const SongOverview = ({ grid, plan, inView, timeline, positionSeconds, onShow }: SongOverviewProps) => {
+  const strip = useRef<HTMLDivElement>(null)
+  const line = useRef<HTMLSpanElement>(null)
+  // The section the line is in: it changes a few times a song, so it can be state.
+  const [reached, setReached] = useState<SectionId | undefined>(undefined)
+  useAnimationFrame({
+    active: timeline.length > 0,
+    draw: () => {
+      if (strip.current === null || line.current === null) return
+      const now = lineIn({ strip: strip.current, timeline, seconds: positionSeconds() ?? 0 })
+      line.current.hidden = now === undefined
+      if (now !== undefined) line.current.style.left = `${String(now.left)}px`
+      setReached(now?.sectionId)
+    },
+  })
+  const playingId = timeline.length > 0 ? reached : undefined
+  const tracks = grid.tracks.slice(0, mostTracksDrawn)
+  const someAway = grid.sections.some(({ id }) => !inView.has(id))
+  return (
+    <nav class="overview" aria-label="Sections, each as wide as it is long">
+      <div ref={strip} class="overview__strip">
+        {grid.sections.map((section) => {
+          const seconds = plan.find(({ sectionId }) => sectionId === section.id)?.seconds ?? 0
+          const playing = section.id === playingId
+          return (
+            <button
+              key={section.id}
+              type="button"
+              class={`overview__section${someAway && !inView.has(section.id) ? ' is-away' : ''}${playing ? ' is-playing' : ''}`}
+              style={{ flexGrow: String(Math.max(seconds, 0.001)) }}
+              data-overview-section={section.id}
+              aria-label={`Show ${section.name}: ${String(section.bars)} bars, ${formatClock(seconds)}`}
+              title={`${section.name} · ${String(section.bars)} bars · ${formatClock(seconds)}`}
+              onClick={() => {
+                onShow(section.id)
+              }}
+            >
+              <span class="overview__tracks" aria-hidden="true">
+                {tracks.map((track, trackIndex) => (
+                  <OverviewTrack key={track.id} track={track} trackIndex={trackIndex} filled={cellAt({ section, trackId: track.id }).type !== 'empty'} />
+                ))}
+              </span>
+              <span class="overview__name" aria-hidden="true">
+                {section.name}
+              </span>
+            </button>
+          )
+        })}
+        <span ref={line} class="overview__line" hidden aria-hidden="true" />
+      </div>
+    </nav>
+  )
+}
+
+type OverviewTrackProps = { readonly track: Track; readonly trackIndex: number; readonly filled: boolean }
+
+const OverviewTrack = ({ track, trackIndex, filled }: OverviewTrackProps) => (
+  <span class={`overview__track ${threadClass({ track, trackIndex })}${filled ? ' is-filled' : ''}`} />
+)
+
+// --- one level down: where the line is ---------------------------------------------------------
+
+type LineInInput = {
+  readonly strip: HTMLElement
+  readonly timeline: readonly TimelineEntry[]
+  readonly seconds: number
+}
+
+type LineNow = { readonly sectionId: SectionId; readonly left: number }
+
+// The section that plays at `seconds`, and how far across the strip the line is; undefined between plays.
+const lineIn = ({ strip, timeline, seconds }: LineInInput): LineNow | undefined => {
+  const entry = timeline.find(({ startSeconds, seconds: length }) => seconds >= startSeconds && seconds < startSeconds + length)
+  if (entry === undefined) return undefined
+  const block = [...strip.querySelectorAll<HTMLElement>('[data-overview-section]')].find(
+    (each) => each.getAttribute('data-overview-section') === entry.sectionId,
+  )
+  if (block === undefined) return undefined
+  const progress = (seconds - entry.startSeconds) / entry.seconds
+  return { sectionId: entry.sectionId, left: block.offsetLeft + progress * block.offsetWidth }
+}

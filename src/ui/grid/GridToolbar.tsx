@@ -1,11 +1,13 @@
-// Above the grid: where the view is (breadcrumbs out of nested sections), the
-// Compose panel's switch, and the transport for the whole grid in view: play,
-// stop, export.
+// Above the grid, on one line at any width: where the view is (breadcrumbs out
+// of nested sections), the Compose panel's switch, and the transport for the
+// whole grid in view: the clock, play or stop, export.
 
 import type { Ref } from 'preact'
+import { useRef } from 'preact/hooks'
 import type { Breadcrumb, GridPath } from '../../domain/grid.ts'
 import { planSeconds, playsAnything, type GridPlan } from '../../domain/renderPlan.ts'
 import { formatClock } from '../format.ts'
+import { useAnimationFrame } from '../shell/useAnimationFrame.ts'
 import type { GridPlayer } from './useGridPlayer.ts'
 import { wavFileName } from './wavFileName.ts'
 
@@ -44,7 +46,8 @@ export const GridToolbar = ({
         title="A random song from the library, to start from"
         onClick={onToggleCompose}
       >
-        {composing ? 'Close' : 'Compose'}
+        Compose
+        <span class={`caret${composing ? ' is-open' : ''}`} aria-hidden="true" />
       </button>
       <div class="transport">
         <TransportStatus player={player} seconds={planSeconds(plan)} />
@@ -66,12 +69,15 @@ export const GridToolbar = ({
           type="button"
           class="button button--tonal"
           disabled={!playable || player.exporting.type === 'rendering'}
+          aria-label="Export WAV"
           title="The mix of every section, as you hear it: muted tracks are left out."
           onClick={() => {
             player.exportWav({ scope: { type: 'song' }, fileName: wavFileName(here) })
           }}
         >
-          Export WAV
+          <span>
+            <span class="transport__export-word">Export </span>WAV
+          </span>
         </button>
       </div>
     </div>
@@ -80,28 +86,46 @@ export const GridToolbar = ({
 
 type BreadcrumbsProps = Pick<GridToolbarProps, 'crumbs' | 'onNavigate'>
 
-const Breadcrumbs = ({ crumbs, onNavigate }: BreadcrumbsProps) => (
-  <nav class="crumbs" aria-label="Where you are in the song">
-    {crumbs.map((crumb, index) =>
-      index === crumbs.length - 1 ? (
-        <span key={index} class="crumbs__here" aria-current="location">
-          {crumb.label}
-        </span>
-      ) : (
+// The whole path where there is room for it; on a narrow screen, one step up and the name of where you are.
+const Breadcrumbs = ({ crumbs, onNavigate }: BreadcrumbsProps) => {
+  const parent = crumbs.at(-2)
+  return (
+    <nav class="crumbs" aria-label="Where you are in the song">
+      {parent === undefined ? null : (
         <button
-          key={index}
           type="button"
-          class="crumbs__link"
+          class="crumbs__up"
+          aria-label={`Up to ${parent.label}`}
+          title={`Up to ${parent.label}`}
           onClick={() => {
-            onNavigate(crumb.path)
+            onNavigate(parent.path)
           }}
         >
-          {crumb.label}
+          <span aria-hidden="true">‹</span>
         </button>
-      ),
-    )}
-  </nav>
-)
+      )}
+      {crumbs.map((crumb, index) =>
+        index === crumbs.length - 1 ? (
+          <span key={index} class="crumbs__here" aria-current="location" title={crumb.label}>
+            {crumb.label}
+          </span>
+        ) : (
+          <button
+            key={index}
+            type="button"
+            class="crumbs__link"
+            title={crumb.label}
+            onClick={() => {
+              onNavigate(crumb.path)
+            }}
+          >
+            <span class="crumbs__label">{crumb.label}</span>
+          </button>
+        ),
+      )}
+    </nav>
+  )
+}
 
 type TransportStatusProps = { readonly player: GridPlayer; readonly seconds: number }
 
@@ -110,8 +134,43 @@ const TransportStatus = ({ player, seconds }: TransportStatusProps) => {
     return (
       <span class="status status--running" role="status">
         <span class="spinner" aria-hidden="true" />
-        {player.exporting.type === 'rendering' ? 'Exporting…' : 'Rendering…'}
+        <span class="status__text">{player.exporting.type === 'rendering' ? 'Exporting…' : 'Rendering…'}</span>
       </span>
     )
-  return <span class="transport__length numeric">{formatClock(seconds)}</span>
+  return player.state.type === 'playing' ? (
+    <PlayingClock
+      positionSeconds={player.positionSeconds}
+      seconds={player.state.timeline.reduce((total, entry) => total + entry.seconds, 0)}
+    />
+  ) : (
+    <span class="transport__clock transport__clock--idle numeric" title="Length of every section, in order">
+      {formatClock(seconds)}
+    </span>
+  )
+}
+
+type PlayingClockProps = {
+  readonly positionSeconds: () => number | undefined
+  /** The length of what plays: the song, or a section on its own. */
+  readonly seconds: number
+}
+
+/** "0:12 / 1:09": how far the play is, counted on the audio clock. */
+const PlayingClock = ({ positionSeconds, seconds }: PlayingClockProps) => {
+  const elapsed = useRef<HTMLSpanElement>(null)
+  useAnimationFrame({
+    active: true,
+    draw: () => {
+      const text = formatClock(Math.floor(positionSeconds() ?? 0))
+      if (elapsed.current !== null && elapsed.current.textContent !== text) elapsed.current.textContent = text
+    },
+  })
+  return (
+    <span class="transport__clock numeric" title="Played so far, of the length of what plays">
+      <span ref={elapsed} class="transport__elapsed">
+        0:00
+      </span>
+      <span class="transport__total"> / {formatClock(seconds)}</span>
+    </span>
+  )
 }

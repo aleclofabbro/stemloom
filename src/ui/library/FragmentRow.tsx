@@ -96,13 +96,14 @@ export const FragmentRow = ({
               onCorrect({ ...metadata, key })
             }}
           />
+          {/* Before the figures: where the line runs out of room, whole figures go, never half an instrument. */}
+          {metadata.instrument === undefined ? null : <span class="chip">{metadata.instrument}</span>}
           {metadata.bars === undefined ? null : (
             <span class="meta">
               {metadata.bars} {metadata.bars === 1 ? 'bar' : 'bars'}
             </span>
           )}
           <span class="meta">{formatSeconds(fragment.audio.audibleSeconds)}</span>
-          {metadata.instrument === undefined ? null : <span class="chip">{metadata.instrument}</span>}
         </div>
         {/* Secondary: shown when the row is pointed at or holds the focus. */}
         <div class="fragment__actions">

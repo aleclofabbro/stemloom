@@ -49,16 +49,16 @@ const Workspace = ({ session }: { readonly session: ProjectSession }) => {
         <ProjectMenu session={session} onNotice={setNotice} />
         <ApiKeyPanel apiKey={apiKey} />
       </Header>
+      <main class="workspace">
+        <LibraryPanel session={session} generator={generator} onNotice={setNotice} />
+        <GridArea session={session} onNotice={setNotice} />
+      </main>
       <NoticeBar
         notice={notice}
         onDismiss={() => {
           setNotice(noNotice)
         }}
       />
-      <main class="workspace">
-        <LibraryPanel session={session} generator={generator} onNotice={setNotice} />
-        <GridArea session={session} onNotice={setNotice} />
-      </main>
     </TransportContext.Provider>
   )
 }

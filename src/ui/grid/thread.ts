@@ -4,8 +4,7 @@
 // before threads were kept fall back on their place in the grid.
 
 import type { Grid, Track } from '../../domain/grid.ts'
-
-const threadCount = 5
+import { threadCount } from '../../domain/thread.ts'
 
 export type ThreadOfInput = { readonly track: Track; readonly trackIndex: number }
 

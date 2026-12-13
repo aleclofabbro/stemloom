@@ -1,16 +1,18 @@
 // One cell: empty, a loop (its waveform, once per pass of the section, and how
 // it is fitted), or a nested section (a small map of its own grid). A fragment
-// dragged from the library drops into any cell.
+// dragged from the library drops into any cell. The figures at its foot open
+// into words when pressed.
 
+import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
 import type { BrowserClips } from '../../adapters/audio/browserClips.ts'
 import type { AudioId } from '../../domain/fragment.ts'
 import { cellAt, type Cell, type CellContent, type Grid } from '../../domain/grid.ts'
 import type { Transposition } from '../../domain/key.ts'
 import type { CellPlan, LoopFit, UnplayableReason } from '../../domain/renderPlan.ts'
-import { formatBpm, formatClock, formatRate, formatSemitones } from '../format.ts'
+import { formatBpm, formatRate, formatSemitones } from '../format.ts'
 import { draggedFragmentId, isDraggingFragment } from '../library/fragmentDrag.ts'
-import { explainUnplayable } from '../messages.ts'
+import { explainFit, explainUnplayable, isRestretched } from '../messages.ts'
 import { Waveform } from '../waveform/Waveform.tsx'
 import { threadClass } from './thread.ts'
 
@@ -99,7 +101,7 @@ const LoopCell = ({ plan, clips, onClear }: LoopCellProps) => {
     <>
       <CellTitle name={plan.source.name} onClear={onClear} />
       <Passes fit={plan.fit} audioId={plan.source.audioId} clips={clips} />
-      <FitFlags fit={plan.fit} />
+      <FitLine fit={plan.fit} />
     </>
   )
 }
@@ -141,15 +143,12 @@ const NestedCell = ({ grid, plan, onOpen, onClear }: NestedCellProps) => (
     <CellTitle name="Nested section" onClear={onClear} />
     <button type="button" class="nested" title="Open: zoom into this section" onClick={onOpen}>
       <MiniGrid grid={grid} />
-      <span class="nested__open">Open</span>
-    </button>
-    <div class="cell__fit numeric">
-      <span class="meta" title="Tracks × sections inside">
-        {grid.tracks.length} × {grid.sections.length}
+      <span class="nested__open">
+        Open <span aria-hidden="true">›</span>
       </span>
-      {plan.type === 'loop' ? <FitFigures fit={plan.fit} /> : null}
-      {plan.type === 'unplayable' ? <CellProblem reason={plan.reason} /> : null}
-    </div>
+    </button>
+    {plan.type === 'loop' ? <FitLine fit={plan.fit} size={grid} /> : null}
+    {plan.type === 'unplayable' ? <CellProblem reason={plan.reason} /> : null}
   </>
 )
 
@@ -191,57 +190,77 @@ const CellTitle = ({ name, onClear }: CellTitleProps) => (
   </div>
 )
 
-/** Why the cell plays nothing. */
+/** Why the cell plays nothing: named in the cell, with what to do about it a press away. */
 const CellProblem = ({ reason }: { readonly reason: UnplayableReason }) => {
   const { title, detail } = explainUnplayable(reason)
   return (
-    <p class={`cell__problem cell__problem--${reason.type}`} title={detail}>
-      {title}
-    </p>
+    <CellNote detail={detail ?? title}>
+      <span class={`cell__problem cell__problem--${reason.type}`}>{title}</span>
+    </CellNote>
   )
 }
 
-const FitFlags = ({ fit }: { readonly fit: LoopFit }) => (
-  <div class="cell__fit numeric">
-    <FitFigures fit={fit} />
-  </div>
-)
+type FitLineProps = {
+  readonly fit: LoopFit
+  /** For a nested section: the grid inside, whose size leads the line. */
+  readonly size?: Grid
+}
 
-// A loop at its own tempo plays at ×1.00: not worth a figure.
-const rateTolerance = 0.005
-
-// How the loop is fitted, in figures; in amber what was guessed or could not be done.
-const FitFigures = ({ fit }: { readonly fit: LoopFit }) => (
-  <>
-    <span class="meta" title={`One pass of the loop in this section: ${formatClock(fit.periodSeconds)}`}>
-      {fit.periodBars} {fit.periodBars === 1 ? 'bar' : 'bars'}
-    </span>
-    {Math.abs(fit.rate - 1) < rateTolerance ? null : (
-      <span class="meta" title="Speed in this section: the section tempo over the loop tempo">
-        {formatRate(fit.rate)}
+// How the loop is fitted, in figures; in amber what was guessed or could not be done. Pressed, the figures are put into words.
+const FitLine = ({ fit, size }: FitLineProps) => (
+  <CellNote detail={`${size === undefined ? '' : `${explainSize(size)} `}${explainFit(fit)}`}>
+    {size === undefined ? null : (
+      <span class="meta">
+        {size.tracks.length} × {size.sections.length}
       </span>
     )}
+    <span class="meta">
+      {fit.periodBars} {fit.periodBars === 1 ? 'bar' : 'bars'}
+    </span>
+    {isRestretched(fit) ? <span class="meta">{formatRate(fit.rate)}</span> : null}
     <TranspositionFlag transposition={fit.transposition} />
-    {fit.tempo.type === 'estimated_from_duration' ? (
-      <span class="flag" title={`Tempo estimated from the length, as ${String(fit.tempo.bars)} bars. Set the BPM in the library to fix it.`}>
-        ~{formatBpm(fit.tempo.bpm)} BPM
-      </span>
-    ) : null}
-  </>
+    {fit.tempo.type === 'estimated_from_duration' ? <span class="flag">~{formatBpm(fit.tempo.bpm)} BPM</span> : null}
+  </CellNote>
 )
+
+const explainSize = (grid: Grid): string =>
+  `${String(grid.tracks.length)} × ${String(grid.sections.length)}: tracks × sections inside.`
 
 const TranspositionFlag = ({ transposition }: { readonly transposition: Transposition }) => {
   if (transposition.type === 'transpose')
-    return transposition.semitones === 0 ? null : (
-      <span class="meta" title="Transposed to the section key">
-        {formatSemitones(transposition.semitones)}
-      </span>
-    )
+    return transposition.semitones === 0 ? null : <span class="meta">{formatSemitones(transposition.semitones)}</span>
   // In a section without a key nothing is transposed: no need to say it on every cell.
   if (transposition.reason === 'section_key_unknown') return null
+  return <span class="flag">key?</span>
+}
+
+type CellNoteProps = {
+  /** What the short line means, in a sentence or two. */
+  readonly detail: string
+  readonly children: ComponentChildren
+}
+
+/**
+ * The line at the foot of a cell: short, and a button. Pressed, it opens what
+ * it means in words, in the cell: no tooltip needed, so it works by touch and
+ * from the keyboard as well.
+ */
+const CellNote = ({ detail, children }: CellNoteProps) => {
+  const [open, setOpen] = useState(false)
   return (
-    <span class="flag" title="Not transposed: its key is unknown. Set it in the library.">
-      key?
-    </span>
+    <>
+      <button
+        type="button"
+        class="cell__fit numeric"
+        aria-expanded={open}
+        title={open ? 'Hide what these mean' : 'What do these mean?'}
+        onClick={() => {
+          setOpen(!open)
+        }}
+      >
+        {children}
+      </button>
+      {open ? <p class="cell__explained">{detail}</p> : null}
+    </>
   )
 }

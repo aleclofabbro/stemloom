@@ -95,7 +95,12 @@ const ComposeStatus = ({ composer: { state, matching, supply, form } }: { readon
     case 'idle':
       return (
         <span class="compose__status meta numeric" aria-live="polite" title={explainSupply(supply)}>
-          {matching} {matching === 1 ? 'fragment' : 'fragments'} · seed {form.seed}
+          <span class="compose__count">
+            {matching} {matching === 1 ? 'fragment' : 'fragments'}
+          </span>
+          {/* Said in the line, not only in its tooltip: with few fragments the song repeats them. */}
+          {supply.type === 'repeated' ? <span class="compose__repeats">some repeat</span> : null}
+          <span class="compose__seed-note">seed {form.seed}</span>
         </span>
       )
     case 'failed':

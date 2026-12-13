@@ -8,7 +8,8 @@ import type { LeftOutLoop } from '../adapters/audio/gridRenderer.ts'
 import type { BriefProblem } from '../domain/brief.ts'
 import type { ComposeProblem, FragmentSupply } from '../domain/compose.ts'
 import type { Grid, GridEditProblem } from '../domain/grid.ts'
-import type { UnplayableReason } from '../domain/renderPlan.ts'
+import type { LoopFit, UnplayableReason } from '../domain/renderPlan.ts'
+import { formatBpm, formatClock, formatRate, formatSemitones } from './format.ts'
 
 export type Explanation = { readonly title: string; readonly detail: string | undefined }
 
@@ -115,6 +116,36 @@ export const explainUnplayable = (reason: UnplayableReason): Explanation => {
   }
 }
 
+// A loop at its own tempo plays at ×1.00: not worth a figure, nor a sentence.
+const rateTolerance = 0.005
+
+/** True when the loop plays at a speed that is not its own. */
+export const isRestretched = (fit: LoopFit): boolean => Math.abs(fit.rate - 1) >= rateTolerance
+
+/** The figures under a loop, in words: how long a pass is, how fast it plays, how far it is transposed, what was guessed. */
+export const explainFit = (fit: LoopFit): string =>
+  [
+    `One pass lasts ${String(fit.periodBars)} ${fit.periodBars === 1 ? 'bar' : 'bars'} of this section (${formatClock(fit.periodSeconds)}).`,
+    isRestretched(fit) ? `${formatRate(fit.rate)}: its speed here, the section tempo over its own.` : undefined,
+    explainTransposition(fit),
+    fit.tempo.type === 'estimated_from_duration'
+      ? `~${formatBpm(fit.tempo.bpm)} BPM: its tempo is a guess from its length, as ${String(fit.tempo.bars)} ${fit.tempo.bars === 1 ? 'bar' : 'bars'}. Set the BPM in the library to fix it.`
+      : undefined,
+  ]
+    .filter((sentence) => sentence !== undefined)
+    .join(' ')
+
+const explainTransposition = ({ transposition }: LoopFit): string | undefined => {
+  if (transposition.type === 'transpose')
+    return transposition.semitones === 0
+      ? undefined
+      : `${formatSemitones(transposition.semitones)}: semitones it is moved by, to the section key.`
+  // In a section without a key nothing is transposed: no need to say it on every cell.
+  return transposition.reason === 'section_key_unknown'
+    ? undefined
+    : 'key?: not transposed, because its key is unknown. Set it in the library.'
+}
+
 export const explainLeftOut = (loops: readonly LeftOutLoop[]): string => {
   const names = loops.map(({ name, reason }) => `${name} (${reason === 'missing' ? 'audio missing' : 'cannot be decoded'})`)
   return `Left out: ${names.join(', ')}.`
@@ -141,6 +172,6 @@ export const explainSupply = (supply: FragmentSupply): string | undefined => {
 
 /** What to say after the first song was composed from the demo pack: what it is made of, and what to try next. */
 export const explainDemoStart = (grid: Grid): string =>
-  `A song of ${String(grid.tracks.length)} tracks and ${String(grid.sections.length)} sections, composed at random from demo loops synthesised in this browser. Press Play, or Reshuffle for another.`
+  `${String(grid.tracks.length)} tracks × ${String(grid.sections.length)} sections, composed at random from demo loops made in this browser. Press Play, or Reshuffle for another.`
 
 const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)

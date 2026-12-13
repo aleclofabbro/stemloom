@@ -1,11 +1,13 @@
 // The head of a column: the section's name, its bars, tempo and key (each
-// loop below is stretched and transposed to them), and its own play, export
-// and remove.
+// loop below is stretched and transposed to them), its own play, and a menu
+// for what is done seldom: export, remove.
 
 import { sectionLimits, type Section, type SectionParams } from '../../domain/grid.ts'
 import { KeyPicker } from '../library/KeyPicker.tsx'
 import { LoopToggle } from '../shell/LoopToggle.tsx'
+import { Menu } from '../shell/Menu.tsx'
 import { CommitNumber, CommitText } from './commitInputs.tsx'
+import { sectionColumnAttribute } from './sectionsInView.ts'
 
 /** Whether this section is being played on its own. */
 export type SectionActivity = 'idle' | 'rendering' | 'playing'
@@ -44,7 +46,7 @@ export const SectionHeader = ({
   const params: SectionParams = { name, bars, tempo, key }
   const idle = activity === 'idle'
   return (
-    <div class={`section-head${idle ? '' : ' is-active'}`}>
+    <div class={`section-head${idle ? '' : ' is-active'}`} {...{ [sectionColumnAttribute]: section.id }}>
       <span class="section-head__transport">
         <button
           type="button"
@@ -65,22 +67,18 @@ export const SectionHeader = ({
           onParams({ ...params, name: renamed })
         }}
       />
-      {/* Secondary: shown when the header is pointed at or holds the focus. */}
-      <div class="section-head__actions">
-        <button
-          type="button"
-          class="button button--icon"
-          aria-label={`Export ${name} as WAV`}
-          title="Export this section as WAV"
-          disabled={!playable || exporting}
-          onClick={onExport}
-        >
-          WAV
-        </button>
-        <button type="button" class="button button--icon" aria-label={`Remove ${name}`} title="Remove the section" onClick={onRemove}>
-          ×
-        </button>
-      </div>
+      <Menu
+        label={`More for ${name}`}
+        items={[
+          {
+            label: 'Export WAV',
+            title: playable ? 'This section alone, as you hear it' : 'Nothing to export yet: put a loop in a cell.',
+            disabled: !playable || exporting,
+            onSelect: onExport,
+          },
+          { label: 'Remove section', onSelect: onRemove },
+        ]}
+      />
       <div class="section-head__params numeric">
         <label class="param">
           <CommitNumber
