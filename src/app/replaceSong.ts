@@ -1,6 +1,7 @@
 // Putting a composed grid in place of the song: the edits that replace it,
-// each checked on the song as it becomes, then recorded as facts in order.
-// Afterwards the song is corrected by hand like any other.
+// each checked on the song as it becomes, then recorded as facts in order and
+// all at once: the log never holds half a song. Afterwards the song is
+// corrected by hand like any other.
 
 import type { Fact } from '../domain/facts.ts'
 import { applyGridEdit, type Grid, type GridEdit } from '../domain/grid.ts'
@@ -14,14 +15,21 @@ export type ReplaceSongInput = {
   readonly next: Grid
 }
 
-/** The facts recorded, in order. Nothing is recorded if an edit would not apply. */
+/** The facts recorded, in order. Nothing is recorded if an edit would not apply, or if the log refuses any of them. */
 export const replaceSong = async ({ ports, song, next }: ReplaceSongInput): Promise<readonly Fact[]> => {
+  const facts = factsToReplaceSong({ ports, song, next })
+  await ports.store.appendFacts(facts)
+  return facts
+}
+
+export type FactsToReplaceSongInput = { readonly ports: Pick<AppPorts, 'now'>; readonly song: Grid; readonly next: Grid }
+
+/** The same facts, not yet recorded: for a use case that records them together with others. */
+export const factsToReplaceSong = ({ ports, song, next }: FactsToReplaceSongInput): readonly Fact[] => {
   const edits = editsToReplace({ current: song, next })
   checkEdits({ song, edits })
-  const facts = edits.map((edit): Fact => ({ type: 'grid_edited', at: ports.now(), edit }))
-  // One at a time: the log keeps them in the order they apply.
-  for (const fact of facts) await ports.store.appendFact(fact)
-  return facts
+  const at = ports.now()
+  return edits.map((edit): Fact => ({ type: 'grid_edited', at, edit }))
 }
 
 type CheckEditsInput = { readonly song: Grid; readonly edits: readonly GridEdit[] }

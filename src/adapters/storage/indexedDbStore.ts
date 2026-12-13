@@ -14,6 +14,8 @@ import type { ProjectContents, StoredAudio } from './projectContents.ts'
 
 export type ProjectStore = {
   readonly appendFact: (fact: Fact) => Promise<void>
+  /** Several facts that make one change, in order: all of them are kept, or none. */
+  readonly appendFacts: (facts: readonly Fact[]) => Promise<void>
   readonly readFacts: () => Promise<readonly Fact[]>
   readonly putAudio: (stored: StoredAudio) => Promise<void>
   readonly readAudio: (id: AudioId) => Promise<AudioData | undefined>
@@ -32,8 +34,17 @@ export const openProjectStore = async ({
   const database = await openDatabase({ indexedDB, name })
   const readFacts = async () => factsOf(await readAll({ database, store: 'facts' }))
   const readAllAudio = async () => (await readAll({ database, store: 'audio' })).map(storedAudioOf)
+  const appendFacts = (facts: readonly Fact[]) =>
+    write({
+      database,
+      stores: ['facts'],
+      change: (store) => {
+        facts.forEach((fact) => store('facts').add(fact))
+      },
+    })
   return {
-    appendFact: (fact) => write({ database, stores: ['facts'], change: (store) => store('facts').add(fact) }),
+    appendFact: (fact) => appendFacts([fact]),
+    appendFacts,
     readFacts,
     putAudio: (stored) =>
       write({ database, stores: ['audio'], change: (store) => store('audio').put(audioRecordOf(stored)) }),
@@ -82,11 +93,21 @@ type WriteInput = {
   readonly change: (store: (name: StoreName) => IDBObjectStore) => void
 }
 
+// One transaction: a request that cannot even be made undoes the ones before it.
 const write = ({ database, stores, change }: WriteInput): Promise<void> => {
   const transaction = database.transaction(stores, 'readwrite')
-  change((name) => transaction.objectStore(name))
-  return completed(transaction)
+  const done = completed(transaction)
+  try {
+    change((name) => transaction.objectStore(name))
+  } catch (error) {
+    transaction.abort()
+    // The abort rejects the transaction; what the caller hears is why it was aborted.
+    return done.catch(() => undefined).then(() => Promise.reject(asError(error)))
+  }
+  return done
 }
+
+const asError = (error: unknown): Error => (error instanceof Error ? error : new Error(String(error)))
 
 const readAll = ({ database, store }: { readonly database: IDBDatabase; readonly store: StoreName }) =>
   settled<unknown[]>(database.transaction(store).objectStore(store).getAll())

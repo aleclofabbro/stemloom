@@ -12,7 +12,7 @@ export type AudioMeasure =
   | { readonly type: 'undecodable'; readonly message: string }
 
 export type AppPorts = {
-  readonly store: Pick<ProjectStore, 'appendFact' | 'putAudio' | 'readAudio'>
+  readonly store: Pick<ProjectStore, 'appendFact' | 'appendFacts' | 'putAudio' | 'readAudio'>
   readonly measureAudio: (stored: StoredAudio) => Promise<AudioMeasure>
   readonly newId: () => string
   /** ISO 8601. */

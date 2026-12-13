@@ -13,6 +13,23 @@ describe('openProjectStore', () => {
     expect(await store.readFacts()).toEqual(sampleFacts)
   })
 
+  it('appends several facts in order, as one change', async () => {
+    const store = await openStore()
+    await store.appendFacts(sampleFacts)
+    expect(await store.readFacts()).toEqual(sampleFacts)
+  })
+
+  it('keeps none of the facts of a change when one cannot be stored', async () => {
+    const store = await openStore()
+    const [first, second] = sampleFacts
+    if (first === undefined || second === undefined) throw new Error('sample')
+    await store.appendFact(first)
+    // A function cannot be cloned into IndexedDB: the second request of the transaction fails.
+    const unstorable = { ...second, at: (() => 'now') as unknown as string }
+    await expect(store.appendFacts([second, unstorable, second])).rejects.toThrow()
+    expect(await store.readFacts()).toEqual([first])
+  })
+
   it('keeps audio bytes by id', async () => {
     const store = await openStore()
     const [sub] = sampleProject.audio
