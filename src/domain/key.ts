@@ -1,0 +1,98 @@
+// Musical keys: reading them as packs write them, and the shift that brings a
+// loop into the key of a section.
+
+/** A note without octave: 0 = C, 1 = C♯ … 11 = B. */
+export type PitchClass = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11
+
+export type Mode = 'major' | 'minor'
+
+export type MusicalKey = { readonly tonic: PitchClass; readonly mode: Mode }
+
+/** What is known of the key of a fragment or of a section. */
+export type KeyState = { readonly type: 'declared'; readonly key: MusicalKey } | { readonly type: 'unknown' }
+
+export const unknownKey: KeyState = { type: 'unknown' }
+
+export const declaredKey = (key: MusicalKey): KeyState => ({ type: 'declared', key })
+
+// --- reading keys ------------------------------------------------------------------
+
+// Tonic, optional accidental, optional space, mode: "Am", "C#min", "F maj", "Bb minor".
+// A bare note letter is not a key: in a name it is too often something else ("Take B").
+const keyPattern = String.raw`([A-G])([#♯b♭]?)\s?(major|minor|maj|min|m)`
+
+const wholeKey = new RegExp(String.raw`^${keyPattern}$`, 'i')
+const keyInText = new RegExp(String.raw`(?<![\p{L}\d#♯])${keyPattern}(?![\p{L}\d])`, 'giu')
+
+/** A key written on its own, such as "Am" or "F# major"; undefined if it is not one. */
+export const readKey = (text: string): MusicalKey | undefined => {
+  const match = wholeKey.exec(text.trim())
+  return match === null ? undefined : keyOfMatch(match)
+}
+
+/** Every key written inside a longer text, such as a file name. */
+export const keysIn = (text: string): readonly MusicalKey[] =>
+  [...text.matchAll(keyInText)].flatMap((match) => keyOfMatch(match) ?? [])
+
+const letterPitches: Readonly<Record<string, number>> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }
+
+const accidentalShifts: Readonly<Record<string, number>> = { '': 0, '#': 1, '♯': 1, b: -1, '♭': -1 }
+
+// The pattern is case-insensitive for the mode words; the tonic must be a capital
+// letter, and a lone "M" is refused (major or minor? packs disagree).
+const keyOfMatch = (match: RegExpMatchArray): MusicalKey | undefined => {
+  const [, letter = '', accidental = '', modeWord = ''] = match
+  const pitch = letterPitches[letter]
+  const shift = accidentalShifts[accidental]
+  if (pitch === undefined || shift === undefined || modeWord === 'M') return undefined
+  return { tonic: pitchClassOf(pitch + shift), mode: modeWord.toLowerCase().startsWith('maj') ? 'major' : 'minor' }
+}
+
+const pitchClassOf = (semitones: number): PitchClass => (((semitones % 12) + 12) % 12) as PitchClass
+
+const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const
+
+/** Short name of a key, as packs write it: "Am", "F#", "C". */
+export const keyName = ({ tonic, mode }: MusicalKey): string => `${noteNames[tonic]}${mode === 'minor' ? 'm' : ''}`
+
+// --- transposition ------------------------------------------------------------------
+
+export type KeepOriginalReason = 'loop_key_unknown' | 'section_key_unknown'
+
+/** How a loop is pitched in a section. A zero shift means it is already in key. */
+export type Transposition =
+  | { readonly type: 'transpose'; readonly semitones: number }
+  | { readonly type: 'keep_original'; readonly reason: KeepOriginalReason }
+
+export type TranspositionInput = { readonly loopKey: KeyState; readonly sectionKey: KeyState }
+
+/**
+ * The shortest shift from the loop key to the section key, from -6 to +5 semitones.
+ *
+ * - Modes: a key is compared through its relative major, so A minor in C major
+ *   needs no shift and A minor in G major goes down 5. The loop keeps its own mode.
+ * - Tritone: a shift of 6 goes down (-6). Pitching down keeps voices and
+ *   transients more natural than pitching up the same amount.
+ * - An unknown key on either side leaves the loop as it is, with the reason,
+ *   so the cell can show it.
+ */
+export const transpositionFor = ({ loopKey, sectionKey }: TranspositionInput): Transposition => {
+  if (loopKey.type === 'unknown') return { type: 'keep_original', reason: 'loop_key_unknown' }
+  if (sectionKey.type === 'unknown') return { type: 'keep_original', reason: 'section_key_unknown' }
+  return { type: 'transpose', semitones: shortestShift({ from: loopKey.key, to: sectionKey.key }) }
+}
+
+/** True when the two keys use the same notes: the same key, or relative major and minor. */
+export const shareNotes = ({ a, b }: { readonly a: MusicalKey; readonly b: MusicalKey }): boolean =>
+  relativeMajorTonic(a) === relativeMajorTonic(b)
+
+type ShiftInput = { readonly from: MusicalKey; readonly to: MusicalKey }
+
+const shortestShift = ({ from, to }: ShiftInput): number => {
+  const upward = pitchClassOf(relativeMajorTonic(to) - relativeMajorTonic(from))
+  return upward >= 6 ? upward - 12 : upward
+}
+
+// A minor key shares its notes with the major key a minor third above it.
+const relativeMajorTonic = ({ tonic, mode }: MusicalKey): PitchClass =>
+  mode === 'major' ? tonic : pitchClassOf(tonic + 3)

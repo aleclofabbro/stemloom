@@ -1,0 +1,65 @@
+// The fact log as JSON: what IndexedDB holds and what a project file carries.
+// Facts are plain data, so writing is JSON itself; reading checks every field,
+// because a project file can come from anywhere.
+
+import type { Fact } from '../../domain/facts.ts'
+import { array, literal, number, object, optional, string, tagged, type Decoder } from './decode.ts'
+
+const pitchClass = literal(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)
+
+const keyState = tagged({
+  declared: object({ key: object({ tonic: pitchClass, mode: literal('major', 'minor') }) }),
+  unknown: object({}),
+})
+
+const bpmState = tagged({
+  declared: object({ bpm: number, source: literal('brief', 'file_name', 'manual') }),
+  estimated_from_duration: object({ bpm: number, bars: literal(1, 2, 4, 8, 16) }),
+  unknown: object({}),
+})
+
+const metadata = object({ bpm: bpmState, key: keyState, bars: optional(number), instrument: optional(string) })
+
+const fragmentFields = {
+  id: string,
+  name: string,
+  audio: object({ id: string, format: literal('mp3', 'wav'), audibleSeconds: number }),
+  metadata,
+}
+
+const fragmentEntry = object(fragmentFields)
+
+const tempo = object({ bpm: number })
+
+const sectionParams = object({ name: string, bars: number, tempo, key: keyState })
+
+const path = array(object({ sectionId: string, trackId: string }))
+
+const gridEdit = tagged({
+  add_track: object({ path, track: object({ id: string, name: string }) }),
+  remove_track: object({ path, trackId: string }),
+  add_section: object({ path, sectionId: string, params: sectionParams }),
+  remove_section: object({ path, sectionId: string }),
+  set_cell: object({
+    path,
+    sectionId: string,
+    trackId: string,
+    content: tagged({ empty: object({}), loop: object({ fragmentId: string }), section: object({}) }),
+  }),
+  set_section_params: object({ path, sectionId: string, params: sectionParams }),
+})
+
+export const decodeFact: Decoder<Fact> = tagged({
+  fragment_imported: object({ at: string, fragment: fragmentEntry, fileName: string }),
+  loop_generated: object({ at: string, fragment: fragmentEntry, brief: string }),
+  section_generated: object({ at: string, fragment: fragmentEntry, prompt: string }),
+  stems_separated: object({
+    at: string,
+    parentId: string,
+    stems: array(object({ ...fragmentFields, stemName: string })),
+  }),
+  fragment_metadata_corrected: object({ at: string, fragmentId: string, metadata }),
+  grid_edited: object({ at: string, edit: gridEdit }),
+})
+
+export const decodeFacts: Decoder<readonly Fact[]> = array(decodeFact)

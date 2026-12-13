@@ -1,0 +1,83 @@
+// Finding fragments in the library: by text, tempo range, key and instrument.
+
+import { bpmValueOf } from './bpm.ts'
+import type { Fragment, FragmentOrigin } from './fragment.ts'
+import { keyName, shareNotes, type MusicalKey } from './key.ts'
+
+export type BpmRange = { readonly min: number; readonly max: number }
+
+/** Every filter given must match; an absent one lets everything through. */
+export type LibraryFilter = {
+  /** Words that must all appear in the name, the origin, the instrument or the key. */
+  readonly text?: string
+  /** A fragment of unknown tempo is left out. */
+  readonly bpmRange?: BpmRange
+  /** Fragments in this key or in its relative: they play in it without changing their notes. */
+  readonly key?: MusicalKey
+  readonly instrument?: string
+}
+
+export type SearchLibraryInput = { readonly fragments: readonly Fragment[]; readonly filter: LibraryFilter }
+
+export const searchLibrary = ({ fragments, filter }: SearchLibraryInput): readonly Fragment[] =>
+  fragments.filter(
+    (fragment) =>
+      matchesText({ fragment, text: filter.text }) &&
+      matchesBpm({ fragment, range: filter.bpmRange }) &&
+      matchesKey({ fragment, key: filter.key }) &&
+      matchesInstrument({ fragment, instrument: filter.instrument }),
+  )
+
+type MatchInput<F> = { readonly fragment: Fragment } & F
+
+const matchesText = ({ fragment, text = '' }: MatchInput<{ readonly text: string | undefined }>): boolean => {
+  const haystack = searchableTextOf(fragment)
+  return wordsOf(text).every((word) => haystack.includes(word))
+}
+
+const matchesBpm = ({ fragment, range }: MatchInput<{ readonly range: BpmRange | undefined }>): boolean => {
+  if (range === undefined) return true
+  const bpm = bpmValueOf(fragment.metadata.bpm)
+  return bpm !== undefined && bpm >= range.min && bpm <= range.max
+}
+
+const matchesKey = ({ fragment, key }: MatchInput<{ readonly key: MusicalKey | undefined }>): boolean => {
+  if (key === undefined) return true
+  const fragmentKey = fragment.metadata.key
+  return fragmentKey.type === 'declared' && shareNotes({ a: fragmentKey.key, b: key })
+}
+
+const matchesInstrument = ({
+  fragment,
+  instrument,
+}: MatchInput<{ readonly instrument: string | undefined }>): boolean =>
+  instrument === undefined || fragment.metadata.instrument?.toLowerCase() === instrument.toLowerCase()
+
+const searchableTextOf = ({ name, origin, metadata }: Fragment): string =>
+  [
+    name,
+    originText(origin),
+    metadata.instrument ?? '',
+    metadata.key.type === 'declared' ? keyName(metadata.key.key) : '',
+  ]
+    .join(' ')
+    .toLowerCase()
+
+const originText = (origin: FragmentOrigin): string => {
+  switch (origin.type) {
+    case 'imported':
+      return origin.fileName
+    case 'generated_loop':
+      return origin.brief
+    case 'generated_section':
+      return origin.prompt
+    case 'stem_of':
+      return origin.stemName
+  }
+}
+
+const wordsOf = (text: string): readonly string[] =>
+  text
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((word) => word !== '')

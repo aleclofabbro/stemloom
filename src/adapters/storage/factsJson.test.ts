@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest'
+import { describePath } from './decode.ts'
+import { decodeFacts } from './factsJson.ts'
+import { sampleFacts } from './sampleProject.ts'
+
+const roundTrip = (value: unknown): unknown => JSON.parse(JSON.stringify(value))
+
+describe('decodeFacts', () => {
+  it('reads back the facts it wrote as JSON', () => {
+    expect(decodeFacts(roundTrip(sampleFacts))).toEqual({ type: 'ok', value: roundTrip(sampleFacts) })
+  })
+
+  it('says where a fact is wrong and what was expected', () => {
+    const broken = roundTrip(sampleFacts) as { fragment?: { audio: { format: string } } }[]
+    const first = broken[0]?.fragment
+    if (first !== undefined) first.audio.format = 'flac'
+    const decoded = decodeFacts(broken)
+    expect(decoded.type === 'failed' && describePath(decoded.error.path)).toBe('[0].fragment.audio.format')
+    expect(decoded.type === 'failed' && decoded.error.expected).toBe('one of mp3, wav')
+  })
+
+  it('refuses unknown kinds of fact', () => {
+    const decoded = decodeFacts([{ type: 'song_deleted', at: 'now' }])
+    expect(decoded.type === 'failed' && describePath(decoded.error.path)).toBe('[0].type')
+  })
+
+  it('refuses what is not a list of facts', () => {
+    expect(decodeFacts({ facts: [] })).toEqual({ type: 'failed', error: { path: [], expected: 'an array' } })
+  })
+})

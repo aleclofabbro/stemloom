@@ -1,0 +1,52 @@
+// The fragments of the library: every piece of audio the user can put in a
+// cell, where it came from, and what is known of it.
+
+import { unknownBpm, type BpmState } from './bpm.ts'
+import type { AudioFormat } from './generation.ts'
+import { unknownKey, type KeyState } from './key.ts'
+
+export type FragmentId = string
+
+/** The audio bytes live apart from the facts, under this id. */
+export type AudioId = string
+
+export type AudioRef = {
+  readonly id: AudioId
+  readonly format: AudioFormat
+  /** Length with the silence at the edges trimmed: what a loop is read from. */
+  readonly audibleSeconds: number
+}
+
+export type FragmentOrigin =
+  | { readonly type: 'imported'; readonly fileName: string }
+  /** A Sound Effects loop, from its description. */
+  | { readonly type: 'generated_loop'; readonly brief: string }
+  /** A music section, from the long prompt written by the guided brief. */
+  | { readonly type: 'generated_section'; readonly prompt: string }
+  | { readonly type: 'stem_of'; readonly parentId: FragmentId; readonly stemName: string }
+
+export type FragmentMetadata = {
+  readonly bpm: BpmState
+  readonly key: KeyState
+  /** Length in bars, when declared. */
+  readonly bars: number | undefined
+  /** Instrument or stem, when known: "bass", "drums", "vocals". */
+  readonly instrument: string | undefined
+}
+
+export const unknownMetadata: FragmentMetadata = {
+  bpm: unknownBpm,
+  key: unknownKey,
+  bars: undefined,
+  instrument: undefined,
+}
+
+export type Fragment = {
+  readonly id: FragmentId
+  readonly name: string
+  readonly origin: FragmentOrigin
+  readonly audio: AudioRef
+  readonly metadata: FragmentMetadata
+  /** When it entered the library, ISO 8601. */
+  readonly addedAt: string
+}
