@@ -9,6 +9,7 @@ import type { KeyState } from '../../domain/key.ts'
 import { RequestStatus } from '../create/RequestStatus.tsx'
 import type { RequestState } from '../create/requestState.ts'
 import { formatSeconds } from '../format.ts'
+import { explainRenderSource } from '../messages.ts'
 import { Waveform } from '../waveform/Waveform.tsx'
 import { BpmControl, BpmCorrections } from './BpmControl.tsx'
 import { startFragmentDrag } from './fragmentDrag.ts'
@@ -82,7 +83,7 @@ export const FragmentRow = ({
             onCorrect({ ...metadata, genre })
           }}
         />
-        <OriginBadge origin={fragment.origin} />
+        <OriginBadge origin={fragment.origin} addedAt={fragment.addedAt} />
       </div>
       <div class="fragment__player">
         <button
@@ -197,15 +198,18 @@ const originLabels: Readonly<Record<FragmentOrigin['type'], string>> = {
   generated_section: 'Section',
   demo: 'Demo',
   stem_of: 'Stem',
+  rendered_song: 'Render',
 }
 
-const OriginBadge = ({ origin }: { readonly origin: FragmentOrigin }) => (
-  <span class={`badge badge--${origin.type}`} title={originTitle(origin)}>
+type OriginBadgeProps = { readonly origin: FragmentOrigin; readonly addedAt: string }
+
+const OriginBadge = ({ origin, addedAt }: OriginBadgeProps) => (
+  <span class={`badge badge--${origin.type}`} title={originTitle({ origin, addedAt })}>
     {originLabels[origin.type]}
   </span>
 )
 
-const originTitle = (origin: FragmentOrigin): string => {
+const originTitle = ({ origin, addedAt }: OriginBadgeProps): string => {
   switch (origin.type) {
     case 'imported':
       return `Imported from ${origin.fileName}`
@@ -217,5 +221,7 @@ const originTitle = (origin: FragmentOrigin): string => {
       return 'A demo loop, synthesised in this browser by stemloom: a stand-in until you bring your own'
     case 'stem_of':
       return `The ${origin.stemName} stem of another fragment`
+    case 'rendered_song':
+      return explainRenderSource({ source: origin, at: addedAt })
   }
 }

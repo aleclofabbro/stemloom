@@ -7,8 +7,10 @@ import type { ProjectFileProblem } from '../adapters/storage/projectFile.ts'
 import type { LeftOutLoop } from '../adapters/audio/gridRenderer.ts'
 import type { BriefProblem } from '../domain/brief.ts'
 import type { ComposeProblem, FragmentSupply } from '../domain/compose.ts'
+import type { SongRenderSource } from '../domain/fragment.ts'
 import type { Grid, GridEditProblem } from '../domain/grid.ts'
 import type { LoopFit, UnplayableReason } from '../domain/renderPlan.ts'
+import type { LeftJoint, RenderProblem } from '../domain/songRender.ts'
 import { formatBpm, formatClock, formatRate, formatSemitones } from './format.ts'
 
 export type Explanation = { readonly title: string; readonly detail: string | undefined }
@@ -175,5 +177,45 @@ export const explainSupply = (supply: FragmentSupply): string | undefined => {
 /** What to say after the first song was composed from the demo pack: what it is made of, and what to try next. */
 export const explainDemoStart = (grid: Grid): string =>
   `${String(grid.tracks.length)} tracks × ${String(grid.sections.length)} sections, composed at random from demo loops made in this browser. Press Play, or Reshuffle for another.`
+
+/** Why the grid in view cannot be rendered by the model, and what would change that. */
+export const explainRenderProblem = (problem: RenderProblem): string => {
+  switch (problem.type) {
+    case 'no_joints':
+      return 'This needs at least two sections: the model is asked for a transition where one meets the next.'
+    case 'no_room_for_transitions':
+      return `No joint has room for a transition: each takes ${String(problem.transitionSeconds)} s, half from the end of a section and half from the start of the next. Make the sections longer.`
+    case 'song_too_long':
+      return `The model plays ${formatClock(problem.maxSeconds)} at most. Render a shorter song, or a nested section on its own.`
+  }
+}
+
+/** The joints that stay as the mix has them, and why. */
+export const explainLeftJoints = (left: readonly LeftJoint[]): string | undefined => {
+  if (left.length === 0) return undefined
+  const overLimit = left.filter(({ reason }) => reason === 'over_limit').length
+  const noRoom = left.length - overLimit
+  const reasons = [
+    overLimit === 0 ? undefined : `${countOf(overLimit, 'joint')} past the 30 chunks a plan can hold (the joints where tempo, key or genre change went first)`,
+    noRoom === 0 ? undefined : `${countOf(noRoom, 'joint')} too close to another, or to an end of the song, for a 3 s transition`,
+  ].filter((reason) => reason !== undefined)
+  const where = left.map(({ before, after, atMs }) => `${before} → ${after} at ${formatClock(atMs / 1000)}`)
+  return `Left as in the mix: ${reasons.join('; ')}. ${where.slice(0, 4).join(', ')}${where.length > 4 ? `, and ${String(where.length - 4)} more` : ''}.`
+}
+
+const rendererNames = { elevenmusic: 'ElevenMusic', preview: 'the free preview (the mix, faded at the joints: not ElevenMusic)' } as const
+
+/** Where a rendered song comes from, in a sentence: the grid, the renderer, when, and what to ask for it again. */
+export const explainRenderSource = ({ source, at }: { readonly source: SongRenderSource; readonly at: string }): string =>
+  `Rendered from ${source.from} by ${rendererNames[source.renderer]} on ${formatMoment(at)}, with ${countOf(source.transitions, 'transition')}; seed ${String(source.seed)}`
+
+const formatMoment = (iso: string): string => {
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime())
+    ? iso
+    : date.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+
+const countOf = (count: number, word: string): string => `${String(count)} ${word}${count === 1 ? '' : 's'}`
 
 const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)

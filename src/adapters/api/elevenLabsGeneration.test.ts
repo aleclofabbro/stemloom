@@ -167,3 +167,91 @@ describe('separateStems', () => {
     expect(result).toEqual({ type: 'failed', error: { type: 'not_available_on_plan', message: 'Upgrade' } })
   })
 })
+
+describe('uploadSong', () => {
+  it('posts the mix as a file to /v1/music/upload and reads the song id from the JSON body', async () => {
+    const { fetch, sent } = fetchReplying(() =>
+      jsonReply(200, { song_id: 'abc_upload', composition_plan: null, words_timestamps: null, waveform_visual: null }),
+    )
+    const result = await createElevenLabsGeneration({ apiKey: 'key-123', fetch }).uploadSong({
+      audio: { format: 'wav', bytes: strToU8('RIFF fake wav') },
+    })
+    expect(result).toEqual({ type: 'ok', value: { songId: 'abc_upload' } })
+    expect(sent[0]?.url).toBe('https://api.elevenlabs.io/v1/music/upload')
+    expect(headerOf(sent[0], 'xi-api-key')).toBe('key-123')
+    const body = sent[0]?.init?.body
+    const file = body instanceof FormData ? body.get('file') : undefined
+    expect(file instanceof File ? [file.name, file.type, file.size] : file).toEqual(['stemloom-mix.wav', 'audio/wav', 13])
+  })
+
+  it('names a reply without a song id, and a refusal of the plan', async () => {
+    const generation = (reply: () => Response) =>
+      createElevenLabsGeneration({ apiKey: 'key', fetch: fetchReplying(reply).fetch }).uploadSong({
+        audio: { format: 'wav', bytes: strToU8('RIFF') },
+      })
+    expect(await generation(() => jsonReply(200, { composition_plan: null }))).toEqual({
+      type: 'failed',
+      error: { type: 'unexpected_response', status: 200, message: 'The upload gave back no song id.' },
+    })
+    expect(await generation(() => jsonReply(403, { detail: { status: 'forbidden', message: 'Enterprise only.' } }))).toEqual({
+      type: 'failed',
+      error: { type: 'not_available_on_plan', message: 'Enterprise only.' },
+    })
+  })
+})
+
+describe('renderSong', () => {
+  const plan = {
+    totalMs: 16_000,
+    transitions: 1,
+    leftJoints: [],
+    chunks: [
+      { type: 'kept', startMs: 0, endMs: 6_500 },
+      {
+        type: 'transition',
+        startMs: 6_500,
+        endMs: 9_500,
+        text: '[Transition from Verse to Chorus]\n{instrumental break, drum fill}',
+        styles: ['smooth transition', 'house', '120 bpm'],
+        avoid: ['vocals'],
+      },
+      { type: 'kept', startMs: 9_500, endMs: 16_000 },
+    ],
+  } as const
+
+  it('posts a composition plan to /v1/music: kept ranges of the upload around generated transitions, no conditioning', async () => {
+    const { fetch, sent } = fetchReplying(audioReply)
+    const result = await createElevenLabsGeneration({ apiKey: 'key', fetch }).renderSong({ songId: 'abc_upload', plan, seed: 7 })
+    expect(result).toEqual({ type: 'ok', value: { format: 'mp3', bytes: strToU8('ID3 fake mp3') } })
+    expect(sent[0]?.url).toBe('https://api.elevenlabs.io/v1/music?output_format=mp3_44100_128')
+    expect(jsonSentIn(sent[0])).toEqual({
+      composition_plan: {
+        chunks: [
+          { song_id: 'abc_upload', range: { start_ms: 0, end_ms: 6_500 } },
+          {
+            text: '[Transition from Verse to Chorus]\n{instrumental break, drum fill}',
+            duration_ms: 3_000,
+            positive_styles: ['smooth transition', 'house', '120 bpm'],
+            negative_styles: ['vocals'],
+            context_adherence: 'high',
+          },
+          { song_id: 'abc_upload', range: { start_ms: 9_500, end_ms: 16_000 } },
+        ],
+      },
+      model_id: 'music_v2_5',
+      seed: 7,
+    })
+  })
+
+  it('names a refused plan like a refused prompt, and spends nothing on a request it can tell is wrong', async () => {
+    const refused = fetchReplying(() => jsonReply(400, { detail: { status: 'bad_composition_plan', message: 'Names an artist.' } }))
+    expect(await createElevenLabsGeneration({ apiKey: 'key', fetch: refused.fetch }).renderSong({ songId: 'abc', plan, seed: 7 })).toEqual({
+      type: 'failed',
+      error: { type: 'bad_prompt', message: 'Names an artist.', suggestion: undefined },
+    })
+    const { fetch, sent } = fetchReplying(audioReply)
+    const result = await createElevenLabsGeneration({ apiKey: 'key', fetch }).renderSong({ songId: 'abc', plan, seed: 1.5 })
+    expect(result.type).toBe('failed')
+    expect(sent).toHaveLength(0)
+  })
+})

@@ -79,6 +79,11 @@ export const decodeFact: Decoder<Fact> = tagged({
   loop_generated: object({ at: string, fragment: fragmentEntry, brief: string }),
   section_generated: object({ at: string, fragment: fragmentEntry, prompt: string }),
   demo_loop_added: object({ at: string, fragment: fragmentEntry }),
+  song_rendered: object({
+    at: string,
+    fragment: fragmentEntry,
+    source: object({ from: string, renderer: literal('elevenmusic', 'preview'), seed: number, transitions: number }),
+  }),
   stems_separated: object({
     at: string,
     parentId: string,

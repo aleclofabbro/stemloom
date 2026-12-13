@@ -58,7 +58,7 @@ const Workspace = ({ session }: { readonly session: ProjectSession }) => {
       </Header>
       <main class="workspace">
         <LibraryPanel session={session} generator={generator} placing={placing} onPlacing={setPlacing} onNotice={setNotice} />
-        <GridArea session={session} steps={steps} placing={placing} onPlacing={setPlacing} onNotice={setNotice} />
+        <GridArea session={session} generator={generator} steps={steps} placing={placing} onPlacing={setPlacing} onNotice={setNotice} />
       </main>
       <NoticeBar
         notice={notice}

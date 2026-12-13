@@ -4,6 +4,8 @@
 
 import { useMemo } from 'preact/hooks'
 import { createElevenLabsGeneration } from '../adapters/api/elevenLabsGeneration.ts'
+import { createFakeGeneration } from '../adapters/api/fakeGeneration.ts'
+import type { SongRenderer } from '../domain/fragment.ts'
 import type { GenerationPort } from '../domain/generation.ts'
 import { createDevFake, type FakeSetting } from './dev/devFake.ts'
 import type { ApiKeyState } from './key/useApiKey.ts'
@@ -29,3 +31,19 @@ const generatorFor = ({ apiKey, fake }: GeneratorInput): Generator => {
 }
 
 export const needsKeyReason = 'Enter an ElevenLabs API key (top right) to generate.'
+
+/** Who renders a song: the generator at hand, and what its result is to be called. */
+export type SongRendering = { readonly port: GenerationPort; readonly renderer: SongRenderer }
+
+/**
+ * A render can always be tried: with a key it is ElevenMusic's; without one,
+ * or with the fake generator, it is the free preview, which gives back the
+ * mix faded at the joints and is named as such wherever it shows.
+ */
+export const songRenderingOf = (generator: Generator): SongRendering => {
+  if (generator.type === 'needs_key') return { port: previewGeneration, renderer: 'preview' }
+  return { port: generator.port, renderer: generator.source === 'elevenlabs' ? 'elevenmusic' : 'preview' }
+}
+
+// Slow enough for its steps to be read.
+const previewGeneration = createFakeGeneration({ delayMs: 700 })

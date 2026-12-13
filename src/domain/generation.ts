@@ -3,6 +3,7 @@
 // development; the UI sees only this port and its Result values.
 
 import { failed, ok, type Result } from './result.ts'
+import type { SongRenderPlan } from './songRender.ts'
 
 export type AudioFormat = 'mp3' | 'wav'
 
@@ -28,6 +29,21 @@ export type SeparateStemsRequest = { readonly audio: AudioData; readonly variant
 
 export type Stem = { readonly name: string; readonly audio: AudioData }
 
+/** What the generator calls a song it holds: an uploaded mix, to compose from. */
+export type SongId = string
+
+export type UploadSongRequest = { readonly audio: AudioData }
+
+export type UploadedSong = { readonly songId: SongId }
+
+export type RenderSongRequest = {
+  /** The uploaded mix the plan keeps stretches of. */
+  readonly songId: SongId
+  readonly plan: SongRenderPlan
+  /** A whole number: the same plan and seed lean towards the same music, without a promise. */
+  readonly seed: number
+}
+
 /** Which limit a "too many requests" hit. The wait time is not readable from a browser. */
 export type RequestLimit = 'requests' | 'concurrency' | 'system_busy'
 
@@ -49,6 +65,10 @@ export type GenerationPort = {
   readonly composeSection: (request: ComposeSectionRequest) => Promise<GenerationResult<AudioData>>
   readonly generateLoop: (request: GenerateLoopRequest) => Promise<GenerationResult<AudioData>>
   readonly separateStems: (request: SeparateStemsRequest) => Promise<GenerationResult<readonly Stem[]>>
+  /** Hands a finished mix to the generator, billed like generating it. */
+  readonly uploadSong: (request: UploadSongRequest) => Promise<GenerationResult<UploadedSong>>
+  /** The uploaded mix played again by the model, with generated transitions where the plan asks. */
+  readonly renderSong: (request: RenderSongRequest) => Promise<GenerationResult<AudioData>>
 }
 
 // Limits of the generators, checked before spending a paid call.
@@ -87,3 +107,13 @@ export const checkGenerateLoop = (request: GenerateLoopRequest): GenerationResul
 
 export const checkSeparateStems = (request: SeparateStemsRequest): GenerationResult<SeparateStemsRequest> =>
   request.audio.bytes.length === 0 ? invalidRequest('The audio to separate is empty.') : ok(request)
+
+export const checkUploadSong = (request: UploadSongRequest): GenerationResult<UploadSongRequest> =>
+  request.audio.bytes.length === 0 ? invalidRequest('The mix to upload is empty.') : ok(request)
+
+export const checkRenderSong = (request: RenderSongRequest): GenerationResult<RenderSongRequest> => {
+  if (request.songId.trim() === '') return invalidRequest('The uploaded song has no id.')
+  if (request.plan.transitions === 0) return invalidRequest('The plan asks for no transition.')
+  if (!Number.isInteger(request.seed) || request.seed < 0) return invalidRequest('The seed is a whole number, 0 or more.')
+  return ok(request)
+}

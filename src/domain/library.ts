@@ -83,6 +83,8 @@ const originText = (origin: FragmentOrigin): string => {
       return 'demo'
     case 'stem_of':
       return origin.stemName
+    case 'rendered_song':
+      return `rendered ${origin.renderer} ${origin.from}`
   }
 }
 

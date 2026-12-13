@@ -31,6 +31,24 @@ export const wavDurationSeconds = (bytes: Uint8Array): number | undefined => {
   return byteRate === 0 ? undefined : dataBytes / byteRate
 }
 
+/** The samples of a WAV written by encodeWav; undefined for anything else. */
+export const decodeWav = (bytes: Uint8Array): WavAudio | undefined => {
+  if (wavDurationSeconds(bytes) === undefined) return undefined
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const channelCount = view.getUint16(22, true)
+  const frameBytes = channelCount * bytesPerSample
+  if (view.getUint16(20, true) !== 1 || view.getUint16(34, true) !== 8 * bytesPerSample || channelCount === 0) return undefined
+  const frames = Math.floor(Math.min(view.getUint32(40, true), bytes.length - headerBytes) / frameBytes)
+  return {
+    sampleRate: view.getUint32(24, true),
+    channels: Array.from({ length: channelCount }, (_, channel) =>
+      Float32Array.from({ length: frames }, (_unused, frame) =>
+        fromInt16(view.getInt16(headerBytes + frame * frameBytes + channel * bytesPerSample, true)),
+      ),
+    ),
+  }
+}
+
 type HeaderInput = {
   readonly view: DataView
   readonly sampleRate: number
@@ -80,3 +98,5 @@ const textAt = ({ bytes, offset }: { readonly bytes: Uint8Array; readonly offset
   String.fromCharCode(...bytes.subarray(offset, offset + 4))
 
 const toInt16 = (sample: number): number => Math.round(Math.max(-1, Math.min(1, sample)) * 0x7fff)
+
+const fromInt16 = (value: number): number => value / 0x7fff

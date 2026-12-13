@@ -1,7 +1,7 @@
 // The history of a project: an append-only log of facts. The library and the
 // song are not stored, they are what the facts add up to.
 
-import type { AudioId, AudioRef, Fragment, FragmentId, FragmentMetadata, FragmentOrigin } from './fragment.ts'
+import type { AudioId, AudioRef, Fragment, FragmentId, FragmentMetadata, FragmentOrigin, SongRenderSource } from './fragment.ts'
 import { applyGridEdit, emptyGrid, type Grid, type GridEdit, type GridEditProblem } from './grid.ts'
 
 /** A fragment as a fact brings it in; its origin is the kind of fact. */
@@ -36,6 +36,8 @@ export type Fact =
       readonly prompt: string
     }
   | { readonly type: 'demo_loop_added'; readonly at: string; readonly fragment: FragmentEntry }
+  /** The song of a grid, played again from end to end by a renderer. */
+  | { readonly type: 'song_rendered'; readonly at: string; readonly fragment: FragmentEntry; readonly source: SongRenderSource }
   | {
       readonly type: 'stems_separated'
       readonly at: string
@@ -176,6 +178,7 @@ const changeProject = ({ project, fact }: { readonly project: Project; readonly 
     case 'loop_generated':
     case 'section_generated':
     case 'demo_loop_added':
+    case 'song_rendered':
       return addFragments({ project, fact, fragments: [fragmentOf(fact)] })
     case 'stems_separated':
       return separateStems({ project, fact })
@@ -186,7 +189,7 @@ const changeProject = ({ project, fact }: { readonly project: Project; readonly 
   }
 }
 
-type NewFragmentFact = FactOf<'fragment_imported' | 'loop_generated' | 'section_generated' | 'demo_loop_added'>
+type NewFragmentFact = FactOf<'fragment_imported' | 'loop_generated' | 'section_generated' | 'demo_loop_added' | 'song_rendered'>
 
 const fragmentOf = (fact: NewFragmentFact): Fragment => ({ ...fact.fragment, origin: originOf(fact), addedAt: fact.at })
 
@@ -200,6 +203,8 @@ const originOf = (fact: NewFragmentFact): FragmentOrigin => {
       return { type: 'generated_section', prompt: fact.prompt }
     case 'demo_loop_added':
       return { type: 'demo' }
+    case 'song_rendered':
+      return { type: 'rendered_song', ...fact.source }
   }
 }
 
@@ -266,6 +271,7 @@ const fragmentEntriesOf = (fact: Fact): readonly FragmentEntry[] => {
     case 'loop_generated':
     case 'section_generated':
     case 'demo_loop_added':
+    case 'song_rendered':
       return [fact.fragment]
     case 'stems_separated':
       return fact.stems

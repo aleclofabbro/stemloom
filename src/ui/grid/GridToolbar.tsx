@@ -1,6 +1,7 @@
-// Above the grid, on one line at any width: where the view is (breadcrumbs out
+// Above the grid, on one line (two on a phone: the transport gets its own): where the view is (breadcrumbs out
 // of nested sections), the Compose panel's switch, and the transport for the
-// whole grid in view: the clock, play or stop, export.
+// whole grid in view: the clock, play or stop, export, and the render of the
+// song by ElevenMusic.
 
 import type { Ref } from 'preact'
 import { useRef } from 'preact/hooks'
@@ -15,6 +16,8 @@ type GridToolbarProps = {
   readonly crumbs: readonly Breadcrumb[]
   readonly plan: GridPlan
   readonly player: GridPlayer
+  /** Opens "Render with ElevenMusic" for the grid in view. */
+  readonly onRender: () => void
   /** Whether the Compose panel is open. */
   readonly composing: boolean
   readonly onToggleCompose: () => void
@@ -27,6 +30,7 @@ export const GridToolbar = ({
   crumbs,
   plan,
   player,
+  onRender,
   composing,
   onToggleCompose,
   onNavigate,
@@ -77,6 +81,26 @@ export const GridToolbar = ({
         >
           <span>
             <span class="transport__export-word">Export </span>WAV
+          </span>
+        </button>
+        <button
+          type="button"
+          class="button button--soft"
+          disabled={!playable}
+          aria-label="Render with ElevenMusic"
+          aria-haspopup="dialog"
+          title={
+            playable
+              ? 'The whole song played again by the ElevenMusic model, with real transitions between sections. Asks before spending credits.'
+              : 'Nothing to render yet: put a loop in a cell.'
+          }
+          onClick={onRender}
+        >
+          <span>
+            Render
+            <span class="transport__render-words">
+              <span class="transport__render-with"> with</span> ElevenMusic
+            </span>
           </span>
         </button>
       </div>

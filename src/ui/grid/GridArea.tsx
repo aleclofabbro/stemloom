@@ -23,11 +23,14 @@ import {
 import { audibleTrackIds, openMix, toggleMute, toggleSolo, trackGainsOf } from '../../domain/mix.ts'
 import { planGrid } from '../../domain/renderPlan.ts'
 import { ComposePanel } from '../compose/ComposePanel.tsx'
+import type { Generator } from '../generator.ts'
 import { useComposer } from '../compose/useComposer.ts'
 import { genresIn } from '../library/filterForm.ts'
 import { explainGridEditProblem } from '../messages.ts'
 import { explainPlacing, placingNothing, type Placing } from '../placing.ts'
 import type { ProjectSession } from '../project/useOpenProject.ts'
+import { RenderDialog } from '../render/RenderDialog.tsx'
+import { useSongRender } from '../render/useSongRender.ts'
 import { noNotice, type Notice } from '../shell/notice.ts'
 import { songRegionId } from '../shell/regions.ts'
 import { typesText } from '../shell/transport.ts'
@@ -41,6 +44,8 @@ import { useGridPlayer } from './useGridPlayer.ts'
 
 type GridAreaProps = {
   readonly session: ProjectSession
+  /** Who renders the song: ElevenMusic with a key, the free preview without. */
+  readonly generator: Generator
   readonly steps: Steps
   readonly placing: Placing
   readonly onPlacing: (placing: Placing) => void
@@ -51,7 +56,7 @@ const songPath: GridPath = []
 
 const sectionsLoopByDefault = true
 
-export const GridArea = ({ session, steps, placing, onPlacing, onNotice }: GridAreaProps) => {
+export const GridArea = ({ session, generator, steps, placing, onPlacing, onNotice }: GridAreaProps) => {
   const { song, library } = session.project
   const { path: askedPath, go } = useGridPathInUrl()
   const [composing, setComposing] = useState(false)
@@ -77,6 +82,15 @@ export const GridArea = ({ session, steps, placing, onPlacing, onNotice }: GridA
   )
   const player = useGridPlayer({ renderer: session.renderer, plan, trackGains, loopedSections, onNotice })
   const crumbs = breadcrumbsOf({ grid: song, path })
+  const render = useSongRender({
+    session,
+    generator,
+    grid,
+    from: crumbs.at(-1)?.label ?? 'Song',
+    gridPlan: plan,
+    trackGains,
+    onNotice,
+  })
 
   // One gesture, one step: its edits are recorded together. What it took away is said, with the way back.
   const edit = async (heres: readonly GridEditHere[]) => {
@@ -165,6 +179,10 @@ export const GridArea = ({ session, steps, placing, onPlacing, onNotice }: GridA
         crumbs={crumbs}
         plan={plan}
         player={player}
+        onRender={() => {
+          player.stop()
+          render.open()
+        }}
         composing={composing}
         onToggleCompose={() => {
           if (composing) closeCompose()
@@ -235,6 +253,7 @@ export const GridArea = ({ session, steps, placing, onPlacing, onNotice }: GridA
           }}
         />
       )}
+      <RenderDialog render={render} />
     </section>
   )
 }

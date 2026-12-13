@@ -1,23 +1,32 @@
 // A generator that spends nothing: synthetic audio of the asked length, for
-// tests and for developing the UI without a key. Any operation can be told to
-// fail with a given error.
+// tests, for developing the UI without a key, and for trying a render before
+// entering one. A song "rendered" here is the uploaded mix itself, dipped
+// where the plan asks for a transition: the joints are heard, nothing is
+// generated. Any operation can be told to fail with a given error.
 
 import {
   checkComposeSection,
   checkGenerateLoop,
+  checkRenderSong,
   checkSeparateStems,
+  checkUploadSong,
   type AudioData,
   type ComposeSectionRequest,
   type GenerateLoopRequest,
   type GenerationError,
   type GenerationPort,
   type GenerationResult,
+  type RenderSongRequest,
   type SeparateStemsRequest,
+  type SongId,
   type Stem,
   type StemVariant,
+  type UploadedSong,
+  type UploadSongRequest,
 } from '../../domain/generation.ts'
 import { failed, ok } from '../../domain/result.ts'
-import { encodeWav } from '../audio/wav.ts'
+import type { RenderChunk } from '../../domain/songRender.ts'
+import { decodeWav, encodeWav } from '../audio/wav.ts'
 
 export type FakeFailures = { readonly [Operation in keyof GenerationPort]?: GenerationError }
 
@@ -28,6 +37,8 @@ export type FakeGenerationOptions = {
 }
 
 export const createFakeGeneration = ({ failures = {}, delayMs = 0 }: FakeGenerationOptions = {}): GenerationPort => {
+  // The mixes "uploaded" to this generator, by the id it gave them.
+  const songs = new Map<SongId, AudioData>()
   const settle = async <T>(outcome: GenerationResult<T>): Promise<GenerationResult<T>> => {
     if (delayMs > 0) await sleep(delayMs)
     return outcome
@@ -38,6 +49,10 @@ export const createFakeGeneration = ({ failures = {}, delayMs = 0 }: FakeGenerat
     generateLoop: (request) => settle(failureOr({ failure: failures.generateLoop, outcome: () => fakeLoop(request) })),
     separateStems: (request) =>
       settle(failureOr({ failure: failures.separateStems, outcome: () => fakeStems(request) })),
+    uploadSong: (request) =>
+      settle(failureOr({ failure: failures.uploadSong, outcome: () => fakeUpload({ request, songs }) })),
+    renderSong: (request) =>
+      settle(failureOr({ failure: failures.renderSong, outcome: () => fakeRender({ request, songs }) })),
   }
 }
 
@@ -68,6 +83,53 @@ const fakeStems = (request: SeparateStemsRequest): GenerationResult<readonly Ste
   const checked = checkSeparateStems(request)
   if (checked.type === 'failed') return checked
   return ok(stemNames[request.variant].map((name) => ({ name, audio: copyOf(request.audio) })))
+}
+
+type Songs = Map<SongId, AudioData>
+
+const fakeUpload = ({ request, songs }: { readonly request: UploadSongRequest; readonly songs: Songs }): GenerationResult<UploadedSong> => {
+  const checked = checkUploadSong(request)
+  if (checked.type === 'failed') return checked
+  const songId = `fake-song-${String(songs.size + 1)}`
+  songs.set(songId, copyOf(request.audio))
+  return ok({ songId })
+}
+
+const fakeRender = ({ request, songs }: { readonly request: RenderSongRequest; readonly songs: Songs }): GenerationResult<AudioData> => {
+  const checked = checkRenderSong(request)
+  if (checked.type === 'failed') return checked
+  const mix = songs.get(request.songId)
+  if (mix === undefined) return failed({ type: 'invalid_request', message: `No song ${request.songId} was uploaded.` })
+  return ok(withFadedJoints({ mix, chunks: request.plan.chunks }))
+}
+
+type FadedJointsInput = { readonly mix: AudioData; readonly chunks: readonly RenderChunk[] }
+
+// The mix, quieter towards the middle of every transition and back: a fade out of one section and into the next.
+const withFadedJoints = ({ mix, chunks }: FadedJointsInput): AudioData => {
+  const wav = decodeWav(mix.bytes)
+  if (wav === undefined) return copyOf(mix)
+  const { channels, sampleRate } = wav
+  chunks.forEach((chunk) => {
+    if (chunk.type !== 'transition') return
+    const start = Math.round((chunk.startMs / 1000) * sampleRate)
+    const length = Math.round(((chunk.endMs - chunk.startMs) / 1000) * sampleRate)
+    channels.forEach((samples) => {
+      dip({ samples: samples.subarray(start, start + length), length })
+    })
+  })
+  return { format: 'wav', bytes: encodeWav({ channels, sampleRate }) }
+}
+
+// The level at the bottom of a faded joint: low enough to hear the joint, not a gap.
+const dipFloor = 0.15
+
+/** A raised cosine from full level down to the floor and back, over `length` samples; changed in place. */
+const dip = ({ samples, length }: { readonly samples: Float32Array; readonly length: number }): void => {
+  samples.forEach((sample, index) => {
+    const depth = (1 - Math.cos((2 * Math.PI * index) / length)) / 2
+    samples[index] = sample * (1 - (1 - dipFloor) * depth)
+  })
 }
 
 const stemNames: Readonly<Record<StemVariant, readonly string[]>> = {

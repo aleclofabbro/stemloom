@@ -15,6 +15,7 @@ export const fakeFailures = {
   },
   quota_exhausted: { type: 'quota_exhausted', message: 'You have run out of credits.' },
   invalid_key: { type: 'invalid_key', message: 'Invalid API key.' },
+  not_available_on_plan: { type: 'not_available_on_plan', message: 'This feature is not included in your plan.' },
   rate_limited: { type: 'rate_limited', limit: 'concurrency', message: 'Too many concurrent requests.' },
   network: { type: 'network', message: 'Failed to fetch.' },
 } as const satisfies Readonly<Record<string, GenerationError | undefined>>
@@ -30,6 +31,6 @@ export const createDevFake = (failure: FakeFailure): GenerationPort => {
   const error = fakeFailures[failure]
   return createFakeGeneration({
     delayMs: 1500,
-    failures: error === undefined ? {} : { composeSection: error, generateLoop: error, separateStems: error },
+    failures: error === undefined ? {} : { composeSection: error, generateLoop: error, separateStems: error, uploadSong: error, renderSong: error },
   })
 }

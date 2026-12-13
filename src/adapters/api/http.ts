@@ -23,14 +23,29 @@ export type ApiCall = {
   readonly body: ApiBody
 }
 
-/** Posts to the API and gives back the body of a successful reply. */
+/** Posts to the API and gives back the file of a successful reply. */
 export const postForBytes = async (call: ApiCall): Promise<GenerationResult<Uint8Array>> => {
+  const reply = await post(call)
+  return reply.type === 'failed' ? reply : checkFileBody(reply.value)
+}
+
+/** Posts to the API and gives back the JSON of a successful reply, still to be read field by field. */
+export const postForJson = async (call: ApiCall): Promise<GenerationResult<unknown>> => {
+  const reply = await post(call)
+  if (reply.type === 'failed') return reply
+  const json = parseJson(reply.value.body)
+  return json === undefined
+    ? failed({ type: 'unexpected_response', status: reply.value.status, message: 'A reply that is not JSON.' })
+    : ok(json)
+}
+
+const post = async (call: ApiCall): Promise<GenerationResult<SuccessReply>> => {
   const [sendError, response] = await tryit(call.fetch)(urlOf(call), requestOf(call))
   if (sendError !== undefined) return failed(networkFailure(sendError))
   const [readError, body] = await tryit(readBytes)(response)
   if (readError !== undefined) return failed(networkFailure(readError))
   if (!response.ok) return failed(nameFailure({ status: response.status, detail: readErrorDetail(parseJson(body)) }))
-  return checkSuccessBody({ status: response.status, contentType: response.headers.get('content-type'), body })
+  return ok({ status: response.status, contentType: response.headers.get('content-type'), body })
 }
 
 const urlOf = ({ path, query }: ApiCall): string => {
@@ -55,8 +70,8 @@ const readBytes = async (response: Response): Promise<Uint8Array> => new Uint8Ar
 
 type SuccessReply = { readonly status: number; readonly contentType: string | null; readonly body: Uint8Array }
 
-// A 2xx reply is expected to carry a file; JSON or nothing at all is a surprise.
-const checkSuccessBody = ({ status, contentType, body }: SuccessReply): GenerationResult<Uint8Array> => {
+// Where a file is expected, JSON or nothing at all is a surprise.
+const checkFileBody = ({ status, contentType, body }: SuccessReply): GenerationResult<Uint8Array> => {
   if (body.length === 0) return failed({ type: 'unexpected_response', status, message: 'Empty reply.' })
   if (contentType?.includes('json') === true)
     return failed({ type: 'unexpected_response', status, message: 'A JSON reply instead of a file.' })

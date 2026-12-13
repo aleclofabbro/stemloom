@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { encodeWav, wavDurationSeconds } from './wav.ts'
+import { decodeWav, encodeWav, wavDurationSeconds } from './wav.ts'
 
 describe('encodeWav', () => {
   it('writes a 16-bit mono WAV whose length reads back', () => {
@@ -25,5 +25,24 @@ describe('encodeWav', () => {
 
   it('reads no length from bytes that are not a WAV', () => {
     expect(wavDurationSeconds(new Uint8Array(100))).toBeUndefined()
+  })
+})
+
+describe('decodeWav', () => {
+  it('reads back what encodeWav wrote, channel by channel', () => {
+    const left = Float32Array.from([0, 0.5, -0.5, 1])
+    const right = Float32Array.from([1, -1, 0.25, 0])
+    const decoded = decodeWav(encodeWav({ channels: [left, right], sampleRate: 8_000 }))
+    expect(decoded?.sampleRate).toBe(8_000)
+    expect(decoded?.channels).toHaveLength(2)
+    decoded?.channels.forEach((samples, channel) => {
+      Array.from(samples).forEach((sample, index) => {
+        expect(sample).toBeCloseTo([left, right][channel]?.[index] ?? NaN, 4)
+      })
+    })
+  })
+
+  it('gives nothing for bytes that are not a WAV', () => {
+    expect(decodeWav(Uint8Array.from([1, 2, 3]))).toBeUndefined()
   })
 })

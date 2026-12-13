@@ -27,6 +27,22 @@ export type FragmentOrigin =
   /** A loop of the demo pack, synthesised in the browser: a stand-in until real loops come in. */
   | { readonly type: 'demo' }
   | { readonly type: 'stem_of'; readonly parentId: FragmentId; readonly stemName: string }
+  /** A grid played again from end to end by a song renderer; when is the fragment's `addedAt`. */
+  | ({ readonly type: 'rendered_song' } & SongRenderSource)
+
+/** Who played a song again: the ElevenMusic model, or the stand-in that only fades the joints of the mix. */
+export type SongRenderer = 'elevenmusic' | 'preview'
+
+/** Where a rendered song comes from. */
+export type SongRenderSource = {
+  /** The grid it was rendered from, as the breadcrumbs name it: "Song", or "Verse / Drums". */
+  readonly from: string
+  readonly renderer: SongRenderer
+  /** Sent with the plan: the same grid and seed lean towards the same music, without a promise. */
+  readonly seed: number
+  /** How many joints between sections were given a transition. */
+  readonly transitions: number
+}
 
 export type FragmentMetadata = {
   readonly bpm: BpmState

@@ -27,7 +27,7 @@ const quotaReasons = new Set(['quota_exceeded', 'insufficient_credits', 'daily_g
 export const nameFailure = ({ status, detail }: FailedReply): GenerationError => {
   const reasons = detail.shape === 'described' ? detail.reasons : []
   const message = describeDetail({ status, detail })
-  if (reasons.includes('bad_prompt'))
+  if (reasons.includes('bad_prompt') || reasons.includes('bad_composition_plan'))
     return { type: 'bad_prompt', message, suggestion: suggestionOf(detail) }
   if (status === 402 || reasons.some((reason) => quotaReasons.has(reason)))
     return { type: 'quota_exhausted', message }
