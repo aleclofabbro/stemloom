@@ -39,7 +39,7 @@ type CommitNumberProps = {
  */
 export const CommitNumber = ({ value, label, min, max, step, onCommit }: CommitNumberProps) => (
   <input
-    class="input input--small input--number numeric"
+    class="input input--inline input--number numeric"
     type="number"
     aria-label={label}
     min={min}

@@ -11,7 +11,7 @@ export const ApiKeyPanel = ({ apiKey }: ApiKeyPanelProps) => {
   const { state } = apiKey
   return (
     <details class="key-panel">
-      <summary class="button button--ghost">
+      <summary class="button">
         <span class={`status-dot status-dot--${state.type}`} aria-hidden="true" />
         {summaryText(state)}
       </summary>
@@ -54,7 +54,7 @@ export const ApiKeyPanel = ({ apiKey }: ApiKeyPanelProps) => {
           </button>
           <button
             type="button"
-            class="button button--ghost"
+            class="button button--tonal"
             disabled={state.type === 'none'}
             onClick={() => {
               apiKey.forget()

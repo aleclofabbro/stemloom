@@ -98,12 +98,12 @@ export const LibraryPanel = ({ session, generator, onNotice }: LibraryPanelProps
         <h2 class="library__title">
           Library <span class="library__count numeric">{library.length}</span>
         </h2>
-        <button type="button" class="button button--ghost" disabled={importing} onClick={() => picker.current?.click()}>
+        <button type="button" class="button button--tonal" disabled={importing} onClick={() => picker.current?.click()}>
           {importing ? 'Importing…' : 'Import'}
         </button>
         <button
           type="button"
-          class={`button ${creating ? 'button--ghost' : 'button--primary'}`}
+          class={`button ${creating ? 'button--tonal' : 'button--soft'}`}
           aria-expanded={creating}
           onClick={() => {
             setCreating(!creating)
@@ -149,9 +149,16 @@ export const LibraryPanel = ({ session, generator, onNotice }: LibraryPanelProps
         ))}
       </ul>
       <EmptyState total={library.length} shown={shown.length} filtering={isFiltering(filterForm)} />
-      <p class="legend">
-        <span class="bpm__value--declared">90 BPM</span> declared · <span class="bpm__value--estimated_from_duration">~90</span>{' '}
-        estimated · <span class="bpm__value--unknown">?</span> unknown
+      <p class="legend numeric">
+        <span class="legend__item">
+          <span class="bpm__value--declared">90</span> declared
+        </span>
+        <span class="legend__item">
+          <span class="bpm__value--estimated_from_duration">~90</span> estimated
+        </span>
+        <span class="legend__item">
+          <span class="bpm__value--unknown">?</span> unknown
+        </span>
       </p>
       <div class="drop-overlay" aria-hidden="true">
         Drop MP3 or WAV files

@@ -1,5 +1,5 @@
-// One fragment in the library: play, name, origin, waveform, and the metadata
-// that can be corrected. It drags into the grid by its id.
+// One fragment in the library: its name and origin, the strip that plays it
+// (and drags into the grid, by its id), and the metadata that can be corrected.
 
 import type { BrowserClips } from '../../adapters/audio/browserClips.ts'
 import type { BpmState } from '../../domain/bpm.ts'
@@ -9,7 +9,7 @@ import { RequestStatus } from '../create/RequestStatus.tsx'
 import type { RequestState } from '../create/requestState.ts'
 import { formatSeconds } from '../format.ts'
 import { Waveform } from '../waveform/Waveform.tsx'
-import { BpmControl } from './BpmControl.tsx'
+import { BpmControl, BpmCorrections } from './BpmControl.tsx'
 import { startFragmentDrag } from './fragmentDrag.ts'
 import { KeyPicker } from './KeyPicker.tsx'
 import type { PreviewState } from './usePreview.ts'
@@ -41,77 +41,81 @@ export const FragmentRow = ({
 }: FragmentRowProps) => {
   const { metadata } = fragment
   const previewHere = preview.type !== 'stopped' && preview.fragmentId === fragment.id ? preview.type : 'stopped'
+  const correct = (bpm: BpmState) => {
+    onCorrect({ ...metadata, bpm })
+  }
   return (
     <li
-      class="fragment"
+      class={`fragment${previewHere === 'stopped' ? '' : ' is-previewing'}`}
       draggable
       onDragStart={(event) => {
         if (event.dataTransfer !== null) startFragmentDrag({ data: event.dataTransfer, fragment })
       }}
     >
-      <button
-        type="button"
-        class={`play-button${previewHere === 'stopped' ? '' : ' is-playing'}`}
-        aria-label={previewHere === 'stopped' ? `Play ${fragment.name}` : `Stop ${fragment.name}`}
-        onClick={onTogglePreview}
-      >
-        <span class={previewHere === 'stopped' ? 'icon-play' : 'icon-stop'} aria-hidden="true" />
-      </button>
-      <div class="fragment__body">
-        <div class="fragment__title">
-          <span class="fragment__name" title={fragment.name}>
-            {fragment.name}
-          </span>
-          <OriginBadge origin={fragment.origin} />
-        </div>
+      <div class="fragment__title">
+        <span class="fragment__name" title={fragment.name}>
+          {fragment.name}
+        </span>
+        <OriginBadge origin={fragment.origin} />
+      </div>
+      <div class="fragment__player">
+        <button
+          type="button"
+          class={`play-button${previewHere === 'stopped' ? '' : ' is-playing'}`}
+          aria-label={previewHere === 'stopped' ? `Play ${fragment.name}` : `Stop ${fragment.name}`}
+          onClick={onTogglePreview}
+        >
+          <span class={previewHere === 'stopped' ? 'icon-play' : 'icon-stop'} aria-hidden="true" />
+        </button>
         <Waveform audioId={fragment.audio.id} clips={clips} playing={previewHere === 'playing'} />
-        <div class="fragment__meta">
-          <BpmControl
-            bpm={metadata.bpm}
-            onChange={(bpm: BpmState) => {
-              onCorrect({ ...metadata, bpm })
-            }}
-          />
+      </div>
+      <div class="fragment__foot">
+        <div class="fragment__meta numeric">
+          <BpmControl bpm={metadata.bpm} onChange={correct} />
           <KeyPicker
             value={metadata.key}
             label="Key"
             noneText="Key?"
+            size="inline"
             onChange={(key: KeyState) => {
               onCorrect({ ...metadata, key })
             }}
           />
           {metadata.bars === undefined ? null : (
-            <span class="meta numeric">
+            <span class="meta">
               {metadata.bars} {metadata.bars === 1 ? 'bar' : 'bars'}
             </span>
           )}
-          <span class="meta numeric">{formatSeconds(fragment.audio.audibleSeconds)}</span>
+          <span class="meta">{formatSeconds(fragment.audio.audibleSeconds)}</span>
           {metadata.instrument === undefined ? null : <span class="chip">{metadata.instrument}</span>}
-          <StemsButton stems={stems} running={stemsRequest.type === 'running'} />
         </div>
-        <RequestStatus state={stemsRequest} runningText="Splitting into stems…" />
+        {/* Secondary: shown when the row is pointed at or holds the focus. */}
+        <div class="fragment__actions">
+          <BpmCorrections bpm={metadata.bpm} onChange={correct} />
+          <StemsButton name={fragment.name} stems={stems} running={stemsRequest.type === 'running'} />
+        </div>
       </div>
+      <RequestStatus state={stemsRequest} runningText="Splitting into stems…" />
     </li>
   )
 }
 
-const StemsButton = ({ stems, running }: { readonly stems: StemsAction; readonly running: boolean }) => {
-  switch (stems.type) {
-    case 'hidden':
-      return null
-    case 'available':
-      return (
-        <button type="button" class="button button--ghost button--small fragment__stems" disabled={running} onClick={stems.run}>
-          Split stems
-        </button>
-      )
-    case 'unavailable':
-      return (
-        <button type="button" class="button button--ghost button--small fragment__stems" disabled title={stems.reason}>
-          Split stems
-        </button>
-      )
-  }
+type StemsButtonProps = { readonly name: string; readonly stems: StemsAction; readonly running: boolean }
+
+const StemsButton = ({ name, stems, running }: StemsButtonProps) => {
+  if (stems.type === 'hidden') return null
+  return (
+    <button
+      type="button"
+      class="button button--tonal button--small"
+      aria-label={`Split ${name} into stems`}
+      title={stems.type === 'available' ? 'Split into stems: one fragment per part' : stems.reason}
+      disabled={stems.type === 'unavailable' || running}
+      onClick={stems.type === 'available' ? stems.run : undefined}
+    >
+      Stems
+    </button>
+  )
 }
 
 const originLabels: Readonly<Record<FragmentOrigin['type'], string>> = {

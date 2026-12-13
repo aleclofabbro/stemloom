@@ -31,10 +31,14 @@ export const ProjectMenu = ({ session, onNotice }: ProjectMenuProps) => {
     onNotice({ type: 'info', text: `Opened ${file.name}.` })
   }
   return (
-    <div class="project-menu">
+    <div class="project-menu" role="group" aria-label="Project">
+      <span class="project-menu__label" aria-hidden="true">
+        Project
+      </span>
       <button
         type="button"
-        class="button button--ghost"
+        class="button"
+        title="Save the project to a .zip file"
         disabled={session.project.library.length === 0}
         onClick={() => {
           void exportToFile()
@@ -42,7 +46,7 @@ export const ProjectMenu = ({ session, onNotice }: ProjectMenuProps) => {
       >
         Export
       </button>
-      <button type="button" class="button button--ghost" onClick={() => picker.current?.click()}>
+      <button type="button" class="button" title="Open a project file in place of this one" onClick={() => picker.current?.click()}>
         Open
       </button>
       <input

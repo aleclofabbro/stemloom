@@ -39,24 +39,25 @@ export const SectionHeader = ({
   const idle = activity === 'idle'
   return (
     <div class={`section-head${idle ? '' : ' is-active'}`}>
-      <div class="section-head__title">
-        <button
-          type="button"
-          class={`play-button play-button--small${idle ? '' : ' is-playing'}`}
-          aria-label={idle ? `Play ${name}` : `Stop ${name}`}
-          disabled={idle && !playable}
-          onClick={idle ? onPlay : onStop}
-        >
-          <span class={iconFor(activity)} aria-hidden="true" />
-        </button>
-        <CommitText
-          class="input input--small input--name"
-          label="Section name"
-          value={name}
-          onCommit={(renamed) => {
-            onParams({ ...params, name: renamed })
-          }}
-        />
+      <button
+        type="button"
+        class={`play-button play-button--small${idle ? '' : ' is-playing'}`}
+        aria-label={idle ? `Play ${name}` : `Stop ${name}`}
+        disabled={idle && !playable}
+        onClick={idle ? onPlay : onStop}
+      >
+        <span class={iconFor(activity)} aria-hidden="true" />
+      </button>
+      <CommitText
+        class="input input--inline input--name"
+        label="Section name"
+        value={name}
+        onCommit={(renamed) => {
+          onParams({ ...params, name: renamed })
+        }}
+      />
+      {/* Secondary: shown when the header is pointed at or holds the focus. */}
+      <div class="section-head__actions">
         <button
           type="button"
           class="button button--icon"
@@ -71,7 +72,7 @@ export const SectionHeader = ({
           ×
         </button>
       </div>
-      <div class="section-head__params">
+      <div class="section-head__params numeric">
         <label class="param">
           <CommitNumber
             label="Bars"
@@ -83,7 +84,7 @@ export const SectionHeader = ({
               onParams({ ...params, bars: changed })
             }}
           />
-          bars
+          <span class="param__unit">bars</span>
         </label>
         <label class="param">
           <CommitNumber
@@ -96,12 +97,13 @@ export const SectionHeader = ({
               onParams({ ...params, tempo: { bpm } })
             }}
           />
-          BPM
+          <span class="param__unit">BPM</span>
         </label>
         <KeyPicker
           value={key}
           label="Section key"
           noneText="No key"
+          size="inline"
           onChange={(changed) => {
             onParams({ ...params, key: changed })
           }}

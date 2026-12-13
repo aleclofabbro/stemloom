@@ -3,8 +3,11 @@
   the app comes from here: components use the variables, never raw values.
 
   Direction: dark, quiet, lots of room; the waveform is the main visual, the
-  controls stay few and small. The accent is our own "loom mint"; numbers
-  (BPM, bars, semitones) use tabular figures so they line up and do not jitter.
+  controls stay few and small. Surfaces are told apart by their fill, not by
+  outlines. Colour has three jobs and no other: the accent ("loom mint") marks
+  what you act on and what is playing, amber marks what was guessed, and each
+  track of the grid has its own thread colour. Numbers (BPM, bars, semitones)
+  use tabular figures so they line up and do not jitter.
 */
 
 @font-face {
@@ -23,43 +26,53 @@
   color-scheme: dark;
 
   /* --- colour: surfaces, from the page up ------------------------------------------ */
-  --color-bg: #0b0c0e;
-  --color-surface: #121417;
-  --color-surface-raised: #181b1f;
-  --color-surface-hover: #1f2328;
-  --color-border: #23272d;
-  --color-border-strong: #343a42;
+  --color-bg: #0a0b0d;
+  --color-surface-1: #121418;
+  --color-surface-2: #1a1d22;
+  --color-surface-3: #252930;
+  /* Fields and quiet buttons: a veil that works on any surface. */
+  --color-field: rgb(255 255 255 / 0.05);
+  --color-field-hover: rgb(255 255 255 / 0.09);
+  --color-line: rgb(255 255 255 / 0.08);
+  --color-line-strong: rgb(255 255 255 / 0.16);
 
-  /* --- colour: text ------------------------------------------------------------------ */
-  --color-text: #eceef1;
-  --color-text-muted: #9aa1ab;
-  --color-text-faint: #646b75;
+  /* --- colour: text, each level AA (4.5:1) on every surface above ------------------- */
+  --color-text: #eef0f3;
+  --color-text-muted: #a9b0ba;
+  --color-text-subtle: #8a919c;
 
-  /* --- colour: accent and states ----------------------------------------------------- */
+  /* --- colour: accent, for what you act on and what is playing ---------------------- */
   --color-accent: #5be0b8;
   --color-accent-strong: #8ff0d2;
   --color-accent-soft: rgb(91 224 184 / 0.12);
+  --color-accent-soft-hover: rgb(91 224 184 / 0.2);
   --color-on-accent: #04130e;
-  --color-estimated: #f0c36a;
-  --color-estimated-soft: rgb(240 195 106 / 0.12);
+  --color-focus: var(--color-accent-strong);
+
+  /* --- colour: states ------------------------------------------------------------------ */
+  /* Guessed or incomplete: an estimated tempo, a key that could not be matched, a muted track. */
+  --color-guess: #f0c36a;
+  --color-guess-soft: rgb(240 195 106 / 0.12);
   --color-danger: #ff7a70;
-  --color-danger-soft: rgb(255 122 112 / 0.1);
-  --color-focus: #8ff0d2;
+  --color-danger-soft: rgb(255 122 112 / 0.12);
 
-  /* --- colour: where a fragment came from ------------------------------------------- */
-  --color-origin-imported: #9aa1ab;
-  --color-origin-loop: #5be0b8;
-  --color-origin-section: #b1a3ff;
-  --color-origin-stem: #f0c36a;
+  /* --- colour: threads, one per track of the grid ------------------------------------ */
+  /* Close in lightness and chroma, so no track shouts; only the hue turns. Amber and red stay free for the states. */
+  --color-thread-1: oklch(0.83 0.11 168);
+  --color-thread-2: oklch(0.78 0.11 288);
+  --color-thread-3: oklch(0.82 0.1 232);
+  --color-thread-4: oklch(0.8 0.11 342);
+  --color-thread-5: oklch(0.86 0.11 128);
 
-  /* --- colour: the waveform ------------------------------------------------------------ */
-  --color-wave: #b8bec7;
+  /* --- colour: the waveform, the mixer, the playhead ---------------------------------- */
+  --color-wave: #8a919c;
   --color-wave-playing: var(--color-accent);
-
-  /* --- colour: the mixer -------------------------------------------------------------- */
-  --color-mute: #f0c36a;
-  --color-solo: #5be0b8;
+  --color-wave-silenced: #5a606a;
+  --color-mute: var(--color-guess);
+  --color-solo: var(--color-accent);
   --color-playhead: var(--color-accent-strong);
+  --color-playhead-trail: rgb(143 240 210 / 0.14);
+  --color-playhead-wash: rgb(143 240 210 / 0.04);
 
   /* --- space: a 4 px scale --------------------------------------------------------------- */
   --space-1: 4px;
@@ -69,43 +82,51 @@
   --space-5: 24px;
   --space-6: 32px;
   --space-7: 48px;
-  --space-8: 64px;
 
   /* --- radius ------------------------------------------------------------------------------ */
+  --radius-xs: 3px;
   --radius-sm: 6px;
   --radius-md: 10px;
-  --radius-lg: 16px;
+  --radius-lg: 14px;
   --radius-pill: 999px;
 
   /* --- type --------------------------------------------------------------------------------- */
   --font-sans: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
+  /* 11 for small caps labels, 12 for figures and hints, 13 for names and controls, 14 for prose, 16 for titles. */
+  --text-2xs: 0.6875rem;
   --text-xs: 0.75rem;
   --text-sm: 0.8125rem;
-  --text-md: 0.9375rem;
-  --text-lg: 1.125rem;
-  --text-xl: 1.5rem;
+  --text-md: 0.875rem;
+  --text-lg: 1rem;
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
   --leading-tight: 1.25;
   --leading-normal: 1.5;
-  --tracking-tight: -0.01em;
-  --tracking-caps: 0.06em;
+  --tracking-tight: -0.011em;
+  --tracking-caps: 0.07em;
 
   /* --- motion ---------------------------------------------------------------------------------- */
   --duration-fast: 120ms;
   --duration-normal: 200ms;
+  --duration-spin: 800ms;
   --easing-standard: cubic-bezier(0.2, 0, 0, 1);
 
-  /* --- elevation and layout ------------------------------------------------------------------ */
-  --shadow-raised: 0 12px 32px rgb(0 0 0 / 0.45);
-  --library-width: 460px;
-  --header-height: 56px;
-  --track-width: 196px;
-  --section-min-width: 248px;
-  --section-max-width: 360px;
-  --cell-height: 104px;
+  /* --- elevation ------------------------------------------------------------------------------- */
+  --shadow-raised: 0 16px 40px rgb(0 0 0 / 0.5);
+
+  /* --- layout ---------------------------------------------------------------------------------- */
+  --library-width: clamp(384px, 28vw, 408px);
+  --header-height: 52px;
+  --control-height: 30px;
+  --control-height-small: 24px;
+  --track-width: 152px;
+  --section-min-width: 264px;
+  --section-max-width: 420px;
+  --cell-height: 112px;
+  --wave-height: 32px;
+  --wave-height-cell: 52px;
 }
 
 @media (prefers-reduced-motion: reduce) {

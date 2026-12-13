@@ -9,10 +9,15 @@ type PlayheadProps = {
   readonly entry: TimelineEntry
   /** The grid column of the section. */
   readonly column: number
+  /** How many track rows it crosses, below the section headers. */
+  readonly rows: number
   readonly positionSeconds: () => number | undefined
 }
 
-export const Playhead = ({ entry, column, positionSeconds }: PlayheadProps) => {
+// The first row holds the section headers; tracks follow.
+const firstTrackRow = 2
+
+export const Playhead = ({ entry, column, rows, positionSeconds }: PlayheadProps) => {
   const line = useRef<HTMLDivElement>(null)
   useEffect(() => {
     let frame = 0
@@ -30,7 +35,12 @@ export const Playhead = ({ entry, column, positionSeconds }: PlayheadProps) => {
     }
   }, [entry, positionSeconds])
   return (
-    <div class="playhead" style={{ gridColumn: String(column) }} aria-hidden="true">
+    <div
+      class="playhead"
+      // An absolutely placed item needs both ends of its area: left open, they reach the edge of the grid.
+      style={{ gridColumn: `${String(column)} / span 1`, gridRow: `${String(firstTrackRow)} / span ${String(rows)}` }}
+      aria-hidden="true"
+    >
       <div ref={line} class="playhead__line" hidden />
     </div>
   )

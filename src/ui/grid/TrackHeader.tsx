@@ -5,17 +5,31 @@ import { CommitText } from './commitInputs.tsx'
 
 type TrackHeaderProps = {
   readonly track: Track
+  /** The class of its thread colour. */
+  readonly thread: string
   readonly muted: boolean
   readonly soloed: boolean
+  /** Not heard: muted, or left out by a solo elsewhere. */
+  readonly silenced: boolean
   readonly onRename: (name: string) => void
   readonly onMute: () => void
   readonly onSolo: () => void
   readonly onRemove: () => void
 }
 
-export const TrackHeader = ({ track, muted, soloed, onRename, onMute, onSolo, onRemove }: TrackHeaderProps) => (
-  <div class={`track-head${muted ? ' is-muted' : ''}`}>
-    <CommitText class="input input--small input--name" label="Track name" value={track.name} onCommit={onRename} />
+export const TrackHeader = ({
+  track,
+  thread,
+  muted,
+  soloed,
+  silenced,
+  onRename,
+  onMute,
+  onSolo,
+  onRemove,
+}: TrackHeaderProps) => (
+  <div class={`track-head ${thread}${silenced ? ' is-silenced' : ''}`}>
+    <CommitText class="input input--inline input--name" label="Track name" value={track.name} onCommit={onRename} />
     <div class="track-head__mix">
       <button
         type="button"

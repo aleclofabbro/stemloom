@@ -67,6 +67,7 @@ export const KeyField = ({ value, onChange }: KeyFieldProps) => {
         value={key === undefined ? unknownKey : declaredKey(key)}
         label="Key"
         noneText="Any"
+        size="field"
         onChange={(picked) => {
           onChange(picked.type === 'declared' ? keyName(picked.key) : '')
         }}

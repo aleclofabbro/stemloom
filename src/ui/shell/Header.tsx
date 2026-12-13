@@ -10,7 +10,9 @@ export const Header = ({ children }: HeaderProps) => (
         <span />
         <span />
       </span>
-      stemloom
+      <span class="brand__name">
+        stem<span>loom</span>
+      </span>
     </div>
     <div class="header__actions">{children}</div>
   </header>

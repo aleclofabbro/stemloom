@@ -53,6 +53,7 @@ export const LibraryFilters = ({ form, instruments, onChange }: LibraryFiltersPr
           value={key === undefined ? unknownKey : { type: 'declared', key }}
           label="Key, or its relative"
           noneText="Any key"
+          size="small"
           onChange={(picked) => {
             onChange({ ...form, key: picked.type === 'declared' ? keyName(picked.key) : '' })
           }}

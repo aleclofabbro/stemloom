@@ -51,6 +51,7 @@ export const GridArea = ({ session, onNotice }: GridAreaProps) => {
         clips={session.clips}
         ids={session.ports.newId}
         mix={mix}
+        audibleTrackIds={audible}
         player={player}
         onMute={(trackId) => {
           setMix((current) => toggleMute({ mix: current, trackId }))

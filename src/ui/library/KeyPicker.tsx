@@ -7,11 +7,13 @@ type KeyPickerProps = {
   readonly label: string
   /** What "no key" reads as: "Key?" on a fragment, "Any key" in a filter. */
   readonly noneText: string
+  /** A form field, a small filter, or a value set in a line of text. */
+  readonly size: 'field' | 'small' | 'inline'
 }
 
-export const KeyPicker = ({ value, onChange, label, noneText }: KeyPickerProps) => (
+export const KeyPicker = ({ value, onChange, label, noneText, size }: KeyPickerProps) => (
   <select
-    class={`input input--small numeric${value.type === 'unknown' ? ' is-unknown' : ''}`}
+    class={`input${sizeClasses[size]} numeric${value.type === 'unknown' ? ' is-unknown' : ''}`}
     aria-label={label}
     value={value.type === 'declared' ? keyName(value.key) : ''}
     onChange={(event) => {
@@ -27,3 +29,9 @@ export const KeyPicker = ({ value, onChange, label, noneText }: KeyPickerProps) 
     ))}
   </select>
 )
+
+const sizeClasses: Readonly<Record<KeyPickerProps['size'], string>> = {
+  field: '',
+  small: ' input--small',
+  inline: ' input--inline',
+}

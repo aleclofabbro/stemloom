@@ -15,74 +15,79 @@ export const BpmControl = ({ bpm, onChange }: BpmControlProps) => {
     if (text.trim() !== '' && Number.isFinite(value) && value > 0 && value !== valueOf(bpm))
       onChange({ type: 'declared', bpm: value, source: 'manual' })
   }
-  return (
-    <span class="bpm">
-      {editing ? (
-        <input
-          class="input input--small input--bpm numeric"
-          type="number"
-          min="20"
-          max="400"
-          step="0.1"
-          aria-label="Tempo in BPM"
-          value={valueOf(bpm) ?? ''}
-          ref={(input) => input?.focus()}
-          onBlur={(event) => {
-            commit(event.currentTarget.value)
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') commit(event.currentTarget.value)
-            if (event.key === 'Escape') setEditing(false)
-          }}
-        />
-      ) : (
-        <button
-          type="button"
-          class={`bpm__value numeric bpm__value--${bpm.type}`}
-          title={describe(bpm)}
-          onClick={() => {
-            setEditing(true)
-          }}
-        >
-          {labelOf(bpm)}
-        </button>
-      )}
-      <button
-        type="button"
-        class="button button--icon"
-        title="Half the tempo"
-        disabled={bpm.type === 'unknown'}
-        onClick={() => {
-          onChange(correctBpm({ state: bpm, correction: 'halve' }))
-        }}
-      >
-        ÷2
-      </button>
-      <button
-        type="button"
-        class="button button--icon"
-        title="Double the tempo"
-        disabled={bpm.type === 'unknown'}
-        onClick={() => {
-          onChange(correctBpm({ state: bpm, correction: 'double' }))
-        }}
-      >
-        ×2
-      </button>
-    </span>
+  return editing ? (
+    <input
+      class="input input--small input--bpm numeric"
+      type="number"
+      min="20"
+      max="400"
+      step="0.1"
+      aria-label="Tempo in BPM"
+      value={valueOf(bpm) ?? ''}
+      ref={(input) => input?.focus()}
+      onBlur={(event) => {
+        commit(event.currentTarget.value)
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') commit(event.currentTarget.value)
+        if (event.key === 'Escape') setEditing(false)
+      }}
+    />
+  ) : (
+    <button
+      type="button"
+      class={`bpm numeric bpm--${bpm.type}`}
+      title={describe(bpm)}
+      onClick={() => {
+        setEditing(true)
+      }}
+    >
+      <span class={`bpm__value bpm__value--${bpm.type}`}>{figureOf(bpm)}</span>
+      <span class="bpm__unit">BPM</span>
+    </button>
   )
 }
 
+/** The half/double-time fixes: secondary, so the row shows them when pointed at or focused. */
+export const BpmCorrections = ({ bpm, onChange }: BpmControlProps) => (
+  <>
+    <button
+      type="button"
+      class="button button--icon numeric"
+      aria-label="Half the tempo"
+      title="Half the tempo"
+      disabled={bpm.type === 'unknown'}
+      onClick={() => {
+        onChange(correctBpm({ state: bpm, correction: 'halve' }))
+      }}
+    >
+      ÷2
+    </button>
+    <button
+      type="button"
+      class="button button--icon numeric"
+      aria-label="Double the tempo"
+      title="Double the tempo"
+      disabled={bpm.type === 'unknown'}
+      onClick={() => {
+        onChange(correctBpm({ state: bpm, correction: 'double' }))
+      }}
+    >
+      ×2
+    </button>
+  </>
+)
+
 const valueOf = (bpm: BpmState): number | undefined => (bpm.type === 'unknown' ? undefined : bpm.bpm)
 
-const labelOf = (bpm: BpmState): string => {
+const figureOf = (bpm: BpmState): string => {
   switch (bpm.type) {
     case 'declared':
-      return `${formatBpm(bpm.bpm)} BPM`
+      return formatBpm(bpm.bpm)
     case 'estimated_from_duration':
-      return `~${formatBpm(bpm.bpm)} BPM`
+      return `~${formatBpm(bpm.bpm)}`
     case 'unknown':
-      return '? BPM'
+      return '?'
   }
 }
 

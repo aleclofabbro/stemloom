@@ -20,6 +20,7 @@ import { GridCell } from './GridCell.tsx'
 import type { GridEditHere } from './gridEdits.ts'
 import { Playhead } from './Playhead.tsx'
 import { SectionHeader, type SectionActivity } from './SectionHeader.tsx'
+import { threadClass } from './thread.ts'
 import { TrackHeader } from './TrackHeader.tsx'
 import type { GridPlayer, PlayerState } from './useGridPlayer.ts'
 import { wavFileName } from './wavFileName.ts'
@@ -34,6 +35,8 @@ type GridTableProps = {
   /** Fresh ids for new tracks and sections. */
   readonly ids: () => string
   readonly mix: TrackMix
+  /** The tracks heard, after mute and solo. */
+  readonly audibleTrackIds: readonly TrackId[]
   readonly player: GridPlayer
   readonly onMute: (trackId: TrackId) => void
   readonly onSolo: (trackId: TrackId) => void
@@ -52,6 +55,7 @@ export const GridTable = ({
   clips,
   ids,
   mix,
+  audibleTrackIds,
   player,
   onMute,
   onSolo,
@@ -69,26 +73,7 @@ export const GridTable = ({
   return (
     <div class="grid-scroll">
       <div class="song-grid" style={{ gridTemplateColumns: columnsFor(grid) }}>
-        <div class="song-grid__corner">
-          <button
-            type="button"
-            class="button button--ghost button--small"
-            onClick={() => {
-              onEdit({ type: 'add_track', track: { id: ids(), name: newTrackName(grid) } })
-            }}
-          >
-            + Track
-          </button>
-          <button
-            type="button"
-            class="button button--ghost button--small"
-            onClick={() => {
-              onEdit({ type: 'add_section', sectionId: ids(), params: newSectionParams({ grid, enclosing }) })
-            }}
-          >
-            + Section
-          </button>
-        </div>
+        <div class="song-grid__corner" />
         {grid.sections.map((section) => (
           <SectionHeader
             key={section.id}
@@ -111,12 +96,24 @@ export const GridTable = ({
             }}
           />
         ))}
-        {grid.tracks.map((track) => (
+        {/* New sections join at the end of the row of headers, new tracks at the foot of the column of tracks. */}
+        <button
+          type="button"
+          class="button button--small song-grid__add song-grid__add--section"
+          onClick={() => {
+            onEdit({ type: 'add_section', sectionId: ids(), params: newSectionParams({ grid, enclosing }) })
+          }}
+        >
+          + Section
+        </button>
+        {grid.tracks.map((track, trackIndex) => (
           <Fragment key={track.id}>
             <TrackHeader
               track={track}
+              thread={threadClass(trackIndex)}
               muted={mix.muted.includes(track.id)}
               soloed={mix.soloed.includes(track.id)}
+              silenced={!audibleTrackIds.includes(track.id)}
               onRename={(name) => {
                 onEdit({ type: 'rename_track', trackId: track.id, name })
               }}
@@ -134,6 +131,8 @@ export const GridTable = ({
               <GridCell
                 key={section.id}
                 label={`${track.name} in ${section.name}`}
+                thread={threadClass(trackIndex)}
+                silenced={!audibleTrackIds.includes(track.id)}
                 cell={cellAt({ section, trackId: track.id })}
                 plan={cellPlanAt({ plan, section, track })}
                 clips={clips}
@@ -147,12 +146,22 @@ export const GridTable = ({
             ))}
           </Fragment>
         ))}
+        <button
+          type="button"
+          class="button button--small song-grid__add song-grid__add--track"
+          onClick={() => {
+            onEdit({ type: 'add_track', track: { id: ids(), name: newTrackName(grid) } })
+          }}
+        >
+          + Track
+        </button>
         {player.state.type === 'playing'
           ? player.state.timeline.map((entry) => (
               <Playhead
                 key={entry.sectionId}
                 entry={entry}
                 column={firstSectionColumn + grid.sections.findIndex(({ id }) => id === entry.sectionId)}
+                rows={grid.tracks.length}
                 positionSeconds={player.positionSeconds}
               />
             ))
@@ -163,8 +172,14 @@ export const GridTable = ({
   )
 }
 
-const columnsFor = (grid: Grid): string =>
-  `var(--track-width) repeat(${String(grid.sections.length)}, minmax(var(--section-min-width), var(--section-max-width)))`
+// Tracks, then a column per section, then the narrow one where a new section is added.
+const columnsFor = (grid: Grid): string => {
+  const sections =
+    grid.sections.length === 0
+      ? ''
+      : `repeat(${String(grid.sections.length)}, minmax(var(--section-min-width), var(--section-max-width)))`
+  return `var(--track-width) ${sections} max-content`
+}
 
 const hasLoops = ({ grid, track }: { readonly grid: Grid; readonly track: Track }): boolean =>
   grid.sections.some((section) => cellAt({ section, trackId: track.id }).type !== 'empty')

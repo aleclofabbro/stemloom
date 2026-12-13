@@ -38,7 +38,7 @@ export const GridToolbar = ({ crumbs, plan, player, onNavigate }: GridToolbarPro
         </button>
         <button
           type="button"
-          class="button button--ghost"
+          class="button button--tonal"
           disabled={!playable || player.exporting.type === 'rendering'}
           title="The mix of every section, as you hear it: muted tracks are left out."
           onClick={() => {
