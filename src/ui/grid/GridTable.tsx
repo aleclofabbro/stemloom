@@ -1,0 +1,196 @@
+// The grid itself: a header per section along the top, a header per track down
+// the side, a cell where they cross. Every change goes out as a grid edit.
+
+import { Fragment } from 'preact'
+import type { BrowserClips } from '../../adapters/audio/browserClips.ts'
+import {
+  cellAt,
+  newSectionParams,
+  newTrackName,
+  type Grid,
+  type GridStep,
+  type Section,
+  type SectionParams,
+  type Track,
+  type TrackId,
+} from '../../domain/grid.ts'
+import type { TrackMix } from '../../domain/mix.ts'
+import { playsAnything, type CellPlan, type GridPlan, type SectionPlan } from '../../domain/renderPlan.ts'
+import { GridCell } from './GridCell.tsx'
+import type { GridEditHere } from './gridEdits.ts'
+import { Playhead } from './Playhead.tsx'
+import { SectionHeader, type SectionActivity } from './SectionHeader.tsx'
+import { TrackHeader } from './TrackHeader.tsx'
+import type { GridPlayer, PlayerState } from './useGridPlayer.ts'
+import { wavFileName } from './wavFileName.ts'
+
+type GridTableProps = {
+  /** The grid in view: the song, or a nested section. */
+  readonly grid: Grid
+  readonly plan: GridPlan
+  /** For a nested grid, the section it sits in. */
+  readonly enclosing: SectionParams | undefined
+  readonly clips: BrowserClips
+  /** Fresh ids for new tracks and sections. */
+  readonly ids: () => string
+  readonly mix: TrackMix
+  readonly player: GridPlayer
+  readonly onMute: (trackId: TrackId) => void
+  readonly onSolo: (trackId: TrackId) => void
+  readonly onEdit: (edit: GridEditHere) => void
+  /** Zooms into the nested section of a cell. */
+  readonly onOpen: (step: GridStep) => void
+}
+
+// The first column holds the track headers; sections follow.
+const firstSectionColumn = 2
+
+export const GridTable = ({
+  grid,
+  plan,
+  enclosing,
+  clips,
+  ids,
+  mix,
+  player,
+  onMute,
+  onSolo,
+  onEdit,
+  onOpen,
+}: GridTableProps) => {
+  const removeTrack = (track: Track) => {
+    if (hasLoops({ grid, track }) && !confirm(`Remove ${track.name} and what is in its cells?`)) return
+    onEdit({ type: 'remove_track', trackId: track.id })
+  }
+  const removeSection = (section: Section) => {
+    if (Object.keys(section.cells).length > 0 && !confirm(`Remove ${section.name} and what is in its cells?`)) return
+    onEdit({ type: 'remove_section', sectionId: section.id })
+  }
+  return (
+    <div class="grid-scroll">
+      <div class="song-grid" style={{ gridTemplateColumns: columnsFor(grid) }}>
+        <div class="song-grid__corner">
+          <button
+            type="button"
+            class="button button--ghost button--small"
+            onClick={() => {
+              onEdit({ type: 'add_track', track: { id: ids(), name: newTrackName(grid) } })
+            }}
+          >
+            + Track
+          </button>
+          <button
+            type="button"
+            class="button button--ghost button--small"
+            onClick={() => {
+              onEdit({ type: 'add_section', sectionId: ids(), params: newSectionParams({ grid, enclosing }) })
+            }}
+          >
+            + Section
+          </button>
+        </div>
+        {grid.sections.map((section) => (
+          <SectionHeader
+            key={section.id}
+            section={section}
+            activity={activityOf({ state: player.state, section })}
+            playable={playsAnything(plan.filter(({ sectionId }) => sectionId === section.id))}
+            exporting={player.exporting.type === 'rendering'}
+            onParams={(params) => {
+              onEdit({ type: 'set_section_params', sectionId: section.id, params })
+            }}
+            onRemove={() => {
+              removeSection(section)
+            }}
+            onPlay={() => {
+              player.play({ type: 'section', sectionId: section.id })
+            }}
+            onStop={player.stop}
+            onExport={() => {
+              player.exportWav({ scope: { type: 'section', sectionId: section.id }, fileName: wavFileName(section.name) })
+            }}
+          />
+        ))}
+        {grid.tracks.map((track) => (
+          <Fragment key={track.id}>
+            <TrackHeader
+              track={track}
+              muted={mix.muted.includes(track.id)}
+              soloed={mix.soloed.includes(track.id)}
+              onRename={(name) => {
+                onEdit({ type: 'rename_track', trackId: track.id, name })
+              }}
+              onMute={() => {
+                onMute(track.id)
+              }}
+              onSolo={() => {
+                onSolo(track.id)
+              }}
+              onRemove={() => {
+                removeTrack(track)
+              }}
+            />
+            {grid.sections.map((section) => (
+              <GridCell
+                key={section.id}
+                label={`${track.name} in ${section.name}`}
+                cell={cellAt({ section, trackId: track.id })}
+                plan={cellPlanAt({ plan, section, track })}
+                clips={clips}
+                onSet={(content) => {
+                  onEdit({ type: 'set_cell', sectionId: section.id, trackId: track.id, content })
+                }}
+                onOpen={() => {
+                  onOpen({ sectionId: section.id, trackId: track.id })
+                }}
+              />
+            ))}
+          </Fragment>
+        ))}
+        {player.state.type === 'playing'
+          ? player.state.timeline.map((entry) => (
+              <Playhead
+                key={entry.sectionId}
+                entry={entry}
+                column={firstSectionColumn + grid.sections.findIndex(({ id }) => id === entry.sectionId)}
+                positionSeconds={player.positionSeconds}
+              />
+            ))
+          : null}
+      </div>
+      <GridHint grid={grid} />
+    </div>
+  )
+}
+
+const columnsFor = (grid: Grid): string =>
+  `var(--track-width) repeat(${String(grid.sections.length)}, minmax(var(--section-min-width), var(--section-max-width)))`
+
+const hasLoops = ({ grid, track }: { readonly grid: Grid; readonly track: Track }): boolean =>
+  grid.sections.some((section) => cellAt({ section, trackId: track.id }).type !== 'empty')
+
+type CellPlanAtInput = { readonly plan: GridPlan; readonly section: Section; readonly track: Track }
+
+const cellPlanAt = ({ plan, section, track }: CellPlanAtInput): CellPlan =>
+  plan
+    .find(({ sectionId }: SectionPlan) => sectionId === section.id)
+    ?.tracks.find(({ trackId }) => trackId === track.id)?.cell ?? { type: 'silent' }
+
+type ActivityOfInput = { readonly state: PlayerState; readonly section: Section }
+
+// What the section's own play button shows: it follows a play of this section, not of the whole song.
+const activityOf = ({ state, section }: ActivityOfInput): SectionActivity =>
+  state.type !== 'stopped' && state.scope.type === 'section' && state.scope.sectionId === section.id ? state.type : 'idle'
+
+const GridHint = ({ grid }: { readonly grid: Grid }) => {
+  if (grid.tracks.length > 0 && grid.sections.length > 0) return null
+  return (
+    <p class="grid-hint">
+      {grid.tracks.length === 0 && grid.sections.length === 0
+        ? 'Add a track and a section, then drag loops from the library into the cells.'
+        : grid.tracks.length === 0
+          ? 'Add a track: tracks are the rows, one per instrument or layer.'
+          : 'Add a section: sections are the columns, each with its bars, tempo and key.'}
+    </p>
+  )
+}

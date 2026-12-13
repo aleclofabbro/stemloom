@@ -5,6 +5,8 @@
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { tryit } from 'radashi'
 import { createBrowserClips, type BrowserClips } from '../../adapters/audio/browserClips.ts'
+import { createBrowserGridRenderer } from '../../adapters/audio/browserGridRenderer.ts'
+import type { GridRenderer } from '../../adapters/audio/gridRenderer.ts'
 import { openProjectStore, type ProjectStore } from '../../adapters/storage/indexedDbStore.ts'
 import type { AppPorts } from '../../app/ports.ts'
 import { foldFacts, recordFact, type Fact, type Project } from '../../domain/facts.ts'
@@ -13,6 +15,7 @@ export type ProjectSession = {
   readonly project: Project
   readonly store: ProjectStore
   readonly clips: BrowserClips
+  readonly renderer: GridRenderer
   readonly ports: AppPorts
   /** Folds facts already persisted by a use case into the project. */
   readonly record: (facts: readonly Fact[]) => void
@@ -25,7 +28,12 @@ export type Opening =
   | { readonly type: 'open'; readonly session: ProjectSession }
   | { readonly type: 'unavailable'; readonly message: string }
 
-type Opened = { readonly store: ProjectStore; readonly clips: BrowserClips; readonly facts: readonly Fact[] }
+type Opened = {
+  readonly store: ProjectStore
+  readonly clips: BrowserClips
+  readonly renderer: GridRenderer
+  readonly facts: readonly Fact[]
+}
 
 type OpenState =
   | { readonly type: 'opening' }
@@ -55,10 +63,11 @@ type SessionOfInput = {
   readonly setProject: (update: (project: Project | undefined) => Project) => void
 }
 
-const sessionOf = ({ opened: { store, clips }, project, setProject }: SessionOfInput): ProjectSession => ({
+const sessionOf = ({ opened: { store, clips, renderer }, project, setProject }: SessionOfInput): ProjectSession => ({
   project,
   store,
   clips,
+  renderer,
   ports: {
     store,
     measureAudio: clips.measureAudio,
@@ -70,6 +79,7 @@ const sessionOf = ({ opened: { store, clips }, project, setProject }: SessionOfI
   },
   replace: (facts) => {
     clips.forgetAll()
+    renderer.forgetAll()
     setProject(() => foldFacts(facts))
   },
 })
@@ -77,7 +87,8 @@ const sessionOf = ({ opened: { store, clips }, project, setProject }: SessionOfI
 const openInBrowser = async (): Promise<OpenState> => {
   const [error, opened] = await tryit(async (): Promise<Opened> => {
     const store = await openProjectStore({ indexedDB })
-    return { store, clips: createBrowserClips({ readAudio: store.readAudio }), facts: await store.readFacts() }
+    const clips = createBrowserClips({ readAudio: store.readAudio })
+    return { store, clips, renderer: createBrowserGridRenderer({ clips }), facts: await store.readFacts() }
   })()
   return error === undefined
     ? { type: 'opened', opened }

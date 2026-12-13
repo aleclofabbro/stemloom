@@ -12,8 +12,9 @@
       - worker-src blob:: workers built from blobs (e.g. audio decoding off the main thread).
       AudioWorklet modules fall under script-src, not worker-src: Signalsmith
       Stretch loads its worklet from a blob: URL by default, which this policy
-      blocks (verified in Chrome). Step 5 sets SignalsmithStretch.moduleUrl to a
-      same-origin file instead of adding blob: to script-src.
+      blocks (verified in Chrome). The app points SignalsmithStretch.moduleUrl at
+      the library's own file, served from this origin, instead of adding blob:
+      to script-src (see src/adapters/audio/signalsmithStretch.ts).
       In dev, Vite's HMR websocket is same-origin and covered by 'self'.
       A meta CSP cannot set frame-ancestors, report-uri or sandbox (GitHub Pages
       sets no headers): this is the strongest policy a static page can declare.

@@ -12,7 +12,11 @@ type ProjectMenuProps = { readonly session: ProjectSession; readonly onNotice: (
 export const ProjectMenu = ({ session, onNotice }: ProjectMenuProps) => {
   const picker = useRef<HTMLInputElement>(null)
   const exportToFile = async () => {
-    saveFile({ bytes: await exportProject({ store: session.store }), name: projectFileName(new Date()) })
+    saveFile({
+      bytes: await exportProject({ store: session.store }),
+      name: projectFileName(new Date()),
+      type: 'application/zip',
+    })
     onNotice({ type: 'info', text: 'Project exported.' })
   }
   const importFromFile = async (file: File) => {

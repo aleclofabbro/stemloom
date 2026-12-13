@@ -1,5 +1,5 @@
-// Dragging a fragment out of the library: the grid (step 5) reads its id from
-// the drag data under this type.
+// Dragging a fragment out of the library: a grid cell reads its id from the
+// drag data under this type.
 
 import type { Fragment, FragmentId } from '../../domain/fragment.ts'
 
@@ -18,5 +18,8 @@ export const draggedFragmentId = (data: DataTransfer): FragmentId | undefined =>
   const id = data.getData(fragmentDragType)
   return id === '' ? undefined : id
 }
+
+/** While something is dragged over, its data cannot be read: only its types. */
+export const isDraggingFragment = (data: DataTransfer | null): boolean => data?.types.includes(fragmentDragType) ?? false
 
 export const isDraggingFiles = (data: DataTransfer | null): boolean => data?.types.includes('Files') ?? false

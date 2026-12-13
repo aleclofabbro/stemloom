@@ -4,7 +4,10 @@
 import type { RequestError } from '../app/generate.ts'
 import type { SkipReason } from '../app/importFiles.ts'
 import type { ProjectFileProblem } from '../adapters/storage/projectFile.ts'
+import type { LeftOutLoop } from '../adapters/audio/gridRenderer.ts'
 import type { BriefProblem } from '../domain/brief.ts'
+import type { GridEditProblem } from '../domain/grid.ts'
+import type { UnplayableReason } from '../domain/renderPlan.ts'
 
 export type Explanation = { readonly title: string; readonly detail: string | undefined }
 
@@ -83,4 +86,34 @@ export const explainProjectFileProblem = (problem: ProjectFileProblem): string =
     case 'missing_audio':
       return `The project file lacks the audio ${problem.audioId}.`
   }
+}
+
+export const explainGridEditProblem = (problem: GridEditProblem): string => {
+  switch (problem.type) {
+    case 'invalid_section_params':
+      return problem.message
+    case 'path_not_found':
+    case 'track_not_found':
+    case 'section_not_found':
+      return 'That part of the song is no longer there.'
+    case 'duplicate_id':
+      return 'That track or section already exists.'
+  }
+}
+
+/** Why a cell plays nothing, and what to do about it. */
+export const explainUnplayable = (reason: UnplayableReason): Explanation => {
+  switch (reason.type) {
+    case 'fragment_missing':
+      return { title: 'Fragment missing', detail: 'It is no longer in the library. Clear the cell or drop another loop.' }
+    case 'tempo_unknown':
+      return { title: 'Tempo unknown', detail: 'Set the BPM of this fragment in the library.' }
+    case 'nested_empty':
+      return { title: 'Nothing to play yet', detail: 'Open the section and add loops to it.' }
+  }
+}
+
+export const explainLeftOut = (loops: readonly LeftOutLoop[]): string => {
+  const names = loops.map(({ name, reason }) => `${name} (${reason === 'missing' ? 'audio missing' : 'cannot be decoded'})`)
+  return `Left out: ${names.join(', ')}.`
 }

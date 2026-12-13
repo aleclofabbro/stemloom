@@ -56,6 +56,11 @@
   --color-wave: #b8bec7;
   --color-wave-playing: var(--color-accent);
 
+  /* --- colour: the mixer -------------------------------------------------------------- */
+  --color-mute: #f0c36a;
+  --color-solo: #5be0b8;
+  --color-playhead: var(--color-accent-strong);
+
   /* --- space: a 4 px scale --------------------------------------------------------------- */
   --space-1: 4px;
   --space-2: 8px;
@@ -97,6 +102,10 @@
   --shadow-raised: 0 12px 32px rgb(0 0 0 / 0.45);
   --library-width: 460px;
   --header-height: 56px;
+  --track-width: 196px;
+  --section-min-width: 248px;
+  --section-max-width: 360px;
+  --cell-height: 104px;
 }
 
 @media (prefers-reduced-motion: reduce) {

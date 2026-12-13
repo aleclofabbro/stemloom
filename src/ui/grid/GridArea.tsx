@@ -1,11 +1,70 @@
-// The seam for step 5: where the grid of tracks × sections and the player go.
-// Library fragments already drag with their id (see library/fragmentDrag.ts).
+// The song as a grid of tracks × sections, with its player. The view can zoom
+// into a nested section: the same grid, one level down, with breadcrumbs back.
 
-export const GridArea = () => (
-  <section class="grid-area" aria-label="Song">
-    <div class="grid-area__empty">
-      <p class="grid-area__title">Tracks × sections</p>
-      <p>The grid and the player come next. Each fragment in the library can already be dragged.</p>
-    </div>
-  </section>
-)
+import { useMemo, useState } from 'preact/hooks'
+import { editGrid } from '../../app/editGrid.ts'
+import { breadcrumbsOf, enclosingSectionAt, gridAt, type GridPath } from '../../domain/grid.ts'
+import { audibleTrackIds, openMix, toggleMute, toggleSolo } from '../../domain/mix.ts'
+import { planGrid } from '../../domain/renderPlan.ts'
+import { explainGridEditProblem } from '../messages.ts'
+import type { ProjectSession } from '../project/useOpenProject.ts'
+import type { Notice } from '../shell/notice.ts'
+import type { GridEditHere } from './gridEdits.ts'
+import { GridTable } from './GridTable.tsx'
+import { GridToolbar } from './GridToolbar.tsx'
+import { useGridPlayer } from './useGridPlayer.ts'
+
+type GridAreaProps = { readonly session: ProjectSession; readonly onNotice: (notice: Notice) => void }
+
+const songPath: GridPath = []
+
+export const GridArea = ({ session, onNotice }: GridAreaProps) => {
+  const { song, library } = session.project
+  const [askedPath, setAskedPath] = useState(songPath)
+  // A path that leads nowhere any more (another project was opened) shows the song.
+  const nested = gridAt({ grid: song, path: askedPath })
+  const path = nested === undefined ? songPath : askedPath
+  const grid = nested ?? song
+  const plan = useMemo(() => planGrid({ grid, library }), [grid, library])
+  const [mix, setMix] = useState(openMix)
+  const audible = useMemo(() => audibleTrackIds({ trackIds: grid.tracks.map(({ id }) => id), mix }), [grid, mix])
+  const player = useGridPlayer({ renderer: session.renderer, plan, audibleTrackIds: audible, onNotice })
+  const crumbs = breadcrumbsOf({ grid: song, path })
+
+  const edit = async (here: GridEditHere) => {
+    const result = await editGrid({ ports: session.ports, song, edit: { ...here, path } })
+    if (result.type === 'ok') session.record([result.value])
+    else onNotice({ type: 'error', text: explainGridEditProblem(result.error) })
+  }
+  const open = (next: GridPath) => {
+    player.stop()
+    setAskedPath(next)
+  }
+
+  return (
+    <section class="grid-area" aria-label="Song">
+      <GridToolbar crumbs={crumbs} plan={plan} player={player} onNavigate={open} />
+      <GridTable
+        grid={grid}
+        plan={plan}
+        enclosing={enclosingSectionAt({ grid: song, path })}
+        clips={session.clips}
+        ids={session.ports.newId}
+        mix={mix}
+        player={player}
+        onMute={(trackId) => {
+          setMix((current) => toggleMute({ mix: current, trackId }))
+        }}
+        onSolo={(trackId) => {
+          setMix((current) => toggleSolo({ mix: current, trackId }))
+        }}
+        onEdit={(here) => {
+          void edit(here)
+        }}
+        onOpen={(step) => {
+          open([...path, step])
+        }}
+      />
+    </section>
+  )
+}
