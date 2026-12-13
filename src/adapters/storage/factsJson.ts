@@ -14,13 +14,13 @@ const keyState = tagged({
 })
 
 const bpmState = tagged({
-  declared: object({ bpm: number, source: literal('brief', 'file_name', 'manual') }),
+  declared: object({ bpm: number, source: literal('brief', 'file_name', 'manual', 'demo') }),
   estimated_from_duration: object({ bpm: number, bars: literal(1, 2, 4, 8, 16) }),
   unknown: object({}),
 })
 
 const genreState = tagged({
-  declared: object({ genre: string, source: literal('brief', 'file_name', 'manual') }),
+  declared: object({ genre: string, source: literal('brief', 'file_name', 'manual', 'demo') }),
   unknown: object({}),
 })
 
@@ -49,7 +49,7 @@ const sectionParams = object({ name: string, bars: number, tempo, key: keyState 
 const path = array(object({ sectionId: string, trackId: string }))
 
 const gridEdit = tagged({
-  add_track: object({ path, track: object({ id: string, name: string }) }),
+  add_track: object({ path, track: object({ id: string, name: string, thread: optional(number) }) }),
   rename_track: object({ path, trackId: string, name: string }),
   remove_track: object({ path, trackId: string }),
   add_section: object({ path, sectionId: string, params: sectionParams }),
@@ -67,6 +67,7 @@ export const decodeFact: Decoder<Fact> = tagged({
   fragment_imported: object({ at: string, fragment: fragmentEntry, fileName: string }),
   loop_generated: object({ at: string, fragment: fragmentEntry, brief: string }),
   section_generated: object({ at: string, fragment: fragmentEntry, prompt: string }),
+  demo_loop_added: object({ at: string, fragment: fragmentEntry }),
   stems_separated: object({
     at: string,
     parentId: string,

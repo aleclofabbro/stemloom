@@ -130,6 +130,7 @@ const originLabels: Readonly<Record<FragmentOrigin['type'], string>> = {
   imported: 'Imported',
   generated_loop: 'Loop',
   generated_section: 'Section',
+  demo: 'Demo',
   stem_of: 'Stem',
 }
 
@@ -147,6 +148,8 @@ const originTitle = (origin: FragmentOrigin): string => {
       return `Sound Effects loop: ${origin.brief}`
     case 'generated_section':
       return `Music section: ${origin.prompt}`
+    case 'demo':
+      return 'A demo loop, synthesised in this browser by stemloom: a stand-in until you bring your own'
     case 'stem_of':
       return `The ${origin.stemName} stem of another fragment`
   }

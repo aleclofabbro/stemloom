@@ -3,7 +3,8 @@
 
 import { barsToSeconds, tempoOfBars, type Tempo } from './bars.ts'
 
-export type BpmSource = 'brief' | 'file_name' | 'manual'
+/** Who declared the tempo; "demo" is a loop of the demo pack, written at that tempo. */
+export type BpmSource = 'brief' | 'file_name' | 'manual' | 'demo'
 
 export type BpmState =
   | { readonly type: 'declared'; readonly bpm: number; readonly source: BpmSource }

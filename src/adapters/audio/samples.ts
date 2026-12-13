@@ -95,7 +95,7 @@ const addInto = ({ mix, samples }: AddIntoInput): void => {
   }
 }
 
-const peakOf = (channels: Channels): number => {
+export const peakOf = (channels: Channels): number => {
   let peak = 0
   for (const samples of channels) {
     for (const sample of samples) {

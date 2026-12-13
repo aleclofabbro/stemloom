@@ -5,7 +5,7 @@
 /** A genre tag, lower case: one of the vocabulary, or any tag the user typed. */
 export type Genre = string
 
-export type GenreSource = 'brief' | 'file_name' | 'manual'
+export type GenreSource = 'brief' | 'file_name' | 'manual' | 'demo'
 
 export type GenreState =
   | { readonly type: 'declared'; readonly genre: Genre; readonly source: GenreSource }
@@ -58,7 +58,7 @@ export const genreIn = (text: string): Genre | undefined => {
   )?.genre
 }
 
-export type GenreInInput = { readonly text: string; readonly source: Exclude<GenreSource, 'manual'> }
+export type GenreInInput = { readonly text: string; readonly source: Exclude<GenreSource, 'manual' | 'demo'> }
 
 /** What a text declares about the genre: the one it names, or unknown. */
 export const genreStateIn = ({ text, source }: GenreInInput): GenreState => {

@@ -35,6 +35,7 @@ export type Fact =
       readonly fragment: FragmentEntry
       readonly prompt: string
     }
+  | { readonly type: 'demo_loop_added'; readonly at: string; readonly fragment: FragmentEntry }
   | {
       readonly type: 'stems_separated'
       readonly at: string
@@ -77,6 +78,7 @@ export const recordFact = ({ project, fact }: RecordFactInput): Project => {
     case 'fragment_imported':
     case 'loop_generated':
     case 'section_generated':
+    case 'demo_loop_added':
       return addFragments({ project, fact, fragments: [fragmentOf(fact)] })
     case 'stems_separated':
       return separateStems({ project, fact })
@@ -96,7 +98,7 @@ export const audioIdsIn = (facts: readonly Fact[]): readonly AudioId[] => [
 
 type FactOf<T extends Fact['type']> = Extract<Fact, { readonly type: T }>
 
-type NewFragmentFact = FactOf<'fragment_imported' | 'loop_generated' | 'section_generated'>
+type NewFragmentFact = FactOf<'fragment_imported' | 'loop_generated' | 'section_generated' | 'demo_loop_added'>
 
 const fragmentOf = (fact: NewFragmentFact): Fragment => ({ ...fact.fragment, origin: originOf(fact), addedAt: fact.at })
 
@@ -108,6 +110,8 @@ const originOf = (fact: NewFragmentFact): FragmentOrigin => {
       return { type: 'generated_loop', brief: fact.brief }
     case 'section_generated':
       return { type: 'generated_section', prompt: fact.prompt }
+    case 'demo_loop_added':
+      return { type: 'demo' }
   }
 }
 
@@ -173,6 +177,7 @@ const fragmentEntriesOf = (fact: Fact): readonly FragmentEntry[] => {
     case 'fragment_imported':
     case 'loop_generated':
     case 'section_generated':
+    case 'demo_loop_added':
       return [fact.fragment]
     case 'stems_separated':
       return fact.stems

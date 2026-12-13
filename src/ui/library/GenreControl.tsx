@@ -43,6 +43,7 @@ const sourceNames: Readonly<Record<GenreSource, string>> = {
   brief: 'the brief',
   file_name: 'the file name',
   manual: 'you',
+  demo: 'the demo pack',
 }
 
 const describe = (genre: GenreState): string =>

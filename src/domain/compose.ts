@@ -206,7 +206,7 @@ const lanesOf = ({ composer, count, sections }: LanesInput): readonly Lane[] => 
   return names.map((name, index) => {
     const group = groups[index % groups.length] ?? { name, fragments: composer.pool }
     return {
-      track: { id: composer.newId(), name },
+      track: { id: composer.newId(), name, thread: index },
       fragments: fragmentsAlong({ composer, candidates: group.fragments, sections }),
     }
   })

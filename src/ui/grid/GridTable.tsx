@@ -20,7 +20,7 @@ import { GridCell } from './GridCell.tsx'
 import type { GridEditHere } from './gridEdits.ts'
 import { Playhead } from './Playhead.tsx'
 import { SectionHeader, type SectionActivity } from './SectionHeader.tsx'
-import { threadClass } from './thread.ts'
+import { freeThread, threadClass } from './thread.ts'
 import { TrackHeader } from './TrackHeader.tsx'
 import type { GridPlayer, PlayerState } from './useGridPlayer.ts'
 import { wavFileName } from './wavFileName.ts'
@@ -110,7 +110,7 @@ export const GridTable = ({
           <Fragment key={track.id}>
             <TrackHeader
               track={track}
-              thread={threadClass(trackIndex)}
+              thread={threadClass({ track, trackIndex })}
               muted={mix.muted.includes(track.id)}
               soloed={mix.soloed.includes(track.id)}
               silenced={!audibleTrackIds.includes(track.id)}
@@ -131,7 +131,7 @@ export const GridTable = ({
               <GridCell
                 key={section.id}
                 label={`${track.name} in ${section.name}`}
-                thread={threadClass(trackIndex)}
+                thread={threadClass({ track, trackIndex })}
                 silenced={!audibleTrackIds.includes(track.id)}
                 cell={cellAt({ section, trackId: track.id })}
                 plan={cellPlanAt({ plan, section, track })}
@@ -150,7 +150,7 @@ export const GridTable = ({
           type="button"
           class="button button--small song-grid__add song-grid__add--track"
           onClick={() => {
-            onEdit({ type: 'add_track', track: { id: ids(), name: newTrackName(grid) } })
+            onEdit({ type: 'add_track', track: { id: ids(), name: newTrackName(grid), thread: freeThread(grid) } })
           }}
         >
           + Track

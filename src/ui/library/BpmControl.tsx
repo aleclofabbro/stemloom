@@ -95,6 +95,7 @@ const sourceNames: Readonly<Record<BpmSource, string>> = {
   brief: 'the brief',
   file_name: 'the file name',
   manual: 'you',
+  demo: 'the demo pack',
 }
 
 const describe = (bpm: BpmState): string => {

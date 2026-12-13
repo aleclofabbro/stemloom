@@ -11,7 +11,16 @@ import { failed, ok, type Result } from './result.ts'
 export type TrackId = string
 export type SectionId = string
 
-export type Track = { readonly id: TrackId; readonly name: string }
+export type Track = {
+  readonly id: TrackId
+  readonly name: string
+  /**
+   * Which colour of the palette the track wears, as a whole number from 0: it
+   * is given once, when the track is made, and stays with it wherever the track
+   * ends up in the grid. Tracks made before threads were kept have none.
+   */
+  readonly thread?: number | undefined
+}
 
 export type Cell =
   | { readonly type: 'empty' }
@@ -35,6 +44,9 @@ export type Section = SectionParams & {
 export type Grid = { readonly tracks: readonly Track[]; readonly sections: readonly Section[] }
 
 export const emptyGrid: Grid = { tracks: [], sections: [] }
+
+/** No track and no section: a song not started yet. */
+export const isEmptyGrid = (grid: Grid): boolean => grid.tracks.length === 0 && grid.sections.length === 0
 
 export const emptyCell: Cell = { type: 'empty' }
 
@@ -269,6 +281,12 @@ export const newSectionParams = ({ grid, enclosing }: NewSectionParamsInput): Se
   const { bars, tempo, key } = grid.sections.at(-1) ?? enclosing ?? firstSectionParams
   return { name: `Section ${String(grid.sections.length + 1)}`, bars, tempo, key }
 }
+
+/** A grid to start by hand: one track and one section, with nothing in the cell. */
+export const blankGrid = ({ newId }: { readonly newId: () => string }): Grid => ({
+  tracks: [{ id: newId(), name: newTrackName(emptyGrid), thread: 0 }],
+  sections: [{ ...newSectionParams({ grid: emptyGrid, enclosing: undefined }), id: newId(), cells: {} }],
+})
 
 // --- walking the grid ----------------------------------------------------------------------
 

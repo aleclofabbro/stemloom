@@ -170,7 +170,7 @@ const MiniGrid = ({ grid }: { readonly grid: Grid }) => {
         sections.map((section) => (
           <span
             key={`${track.id} ${section.id}`}
-            class={`minigrid__cell ${threadClass(trackIndex)}${cellAt({ section, trackId: track.id }).type === 'empty' ? '' : ' is-filled'}`}
+            class={`minigrid__cell ${threadClass({ track, trackIndex })}${cellAt({ section, trackId: track.id }).type === 'empty' ? '' : ' is-filled'}`}
           />
         )),
       )}

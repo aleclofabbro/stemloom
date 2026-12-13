@@ -24,6 +24,8 @@ export type FragmentOrigin =
   | { readonly type: 'generated_loop'; readonly brief: string }
   /** A music section, from the long prompt written by the guided brief. */
   | { readonly type: 'generated_section'; readonly prompt: string }
+  /** A loop of the demo pack, synthesised in the browser: a stand-in until real loops come in. */
+  | { readonly type: 'demo' }
   | { readonly type: 'stem_of'; readonly parentId: FragmentId; readonly stemName: string }
 
 export type FragmentMetadata = {

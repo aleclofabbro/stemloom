@@ -79,6 +79,8 @@ const originText = (origin: FragmentOrigin): string => {
       return origin.brief
     case 'generated_section':
       return origin.prompt
+    case 'demo':
+      return 'demo'
     case 'stem_of':
       return origin.stemName
   }
