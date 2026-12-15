@@ -14,6 +14,7 @@ stemloom builds a song as a grid of loops. This guide lists the usual tasks, ste
 - [Generate with ElevenLabs](#generate-with-elevenlabs)
 - [Render with ElevenMusic](#render-with-elevenmusic)
 - [Undo, export and keep your work](#undo-export-and-keep-your-work)
+- [Install it as an app](#install-it-as-an-app)
 - [Shortcuts](#shortcuts)
 - [Tips](#tips)
 
@@ -154,6 +155,10 @@ Before anything is sent, the dialog shows the length, the number of transitions 
 - **Export WAV**, beside Play, saves the mix of the grid in view.
 - **Project → Export** saves everything (fragments, audio, the song and its history) in a `.zip`. **Project → Open** loads one in place of the current project; this is the one thing that cannot be undone, so it asks first.
 - The project lives in this browser and survives a reload, but a browser may clear it. Export it to keep a copy.
+
+## Install it as an app
+
+stemloom can be installed from the browser, like an app: the install button in the address bar (Chrome, Edge), **Add to Home Screen** (Safari on iPhone and iPad), **Install** in the browser's menu (Android). It then opens in its own window, and once it has been opened online it opens without a network too: everything works offline but what needs ElevenLabs (generation, Render) and the video. Online, it always opens the latest version.
 
 ## Shortcuts
 
