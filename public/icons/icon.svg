@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The brand mark of the header (three threads), on the page colour. -->
+  <rect width="512" height="512" rx="112" fill="#0a0b0d"/>
+  <rect x="149.33" y="184.89" width="42.67" height="142.22" rx="21.33" fill="#98c2f0"/>
+  <rect x="234.67" y="128" width="42.67" height="256" rx="21.33" fill="#e6a9c5"/>
+  <rect x="320" y="163.56" width="42.67" height="184.89" rx="21.33" fill="#c7b2e9"/>
+</svg>

@@ -28,6 +28,12 @@
       content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://api.elevenlabs.io; frame-src https://www.youtube-nocookie.com; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:"
     />
     <meta name="referrer" content="no-referrer" />
+    <meta name="description" content="Generate short music sections, split them into stems and weave them into a song, in the browser." />
+    <meta name="theme-color" content="#0a0b0d" />
+    <!-- Installable app: the manifest and its icons (public/), the service worker (src/sw/). -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <title>stemloom</title>
   </head>
   <body>

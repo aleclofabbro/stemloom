@@ -8,5 +8,7 @@
     "jsxImportSource": "preact",
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo"
   },
-  "include": ["src"]
+  "include": ["src"],
+  // The service worker runs in another global scope: checked by tsconfig.sw.json.
+  "exclude": ["src/sw"]
 }

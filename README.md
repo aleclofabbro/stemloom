@@ -2,7 +2,7 @@
 
 **A song as a grid of loops, tracks × sections, in the browser: compose it from a library, generate what is missing with ElevenLabs, and have ElevenMusic play the whole thing again.**
 
-**[Try the demo](https://aleclofabbro.github.io/stemloom/)** · [Watch the video (1:50)](https://youtu.be/Op7f7E9ur6g) · [User guide](docs/guide.md) · no install, no account; a key only for generation
+**[Try the demo](https://aleclofabbro.github.io/stemloom/)** · [Watch the video (1:50)](https://youtu.be/Op7f7E9ur6g) · [User guide](docs/guide.md) · nothing to install (though it can be, as an app), no account; a key only for generation
 
 <a href="https://youtu.be/Op7f7E9ur6g"><img src="docs/images/video-thumbnail.jpg" alt="Play the stemloom video on YouTube (1:50)" width="640"></a>
 
@@ -25,6 +25,7 @@
 - **Render with ElevenMusic.** The mechanical mix goes up, and the model plays the song again with generated transitions across the joints.
 - **One transport.** A fragment, a section or the song: one thing plays at a time, edits are heard while it plays, the space bar stops and restarts.
 - **Undo for everything**, WAV export, project export to a `.zip`, a layout for phones, one-line tips that show once, the video a press away under **?**.
+- **Installable as an app** (a PWA): from the browser's install button, it opens in its own window and, once visited, without a network.
 
 Everything except generation works without a key.
 
@@ -60,6 +61,7 @@ stemloom has no server. The key is the user's own, typed by them, and the browse
 - **A Content Security Policy** ([`index.html`](index.html)) with `connect-src 'self' https://api.elevenlabs.io`: even injected code could not send the key elsewhere by `fetch`, XHR or WebSocket. `script-src` is `'self'` plus `'wasm-unsafe-eval'` for the stretcher: no inline script, no `eval`. (`style-src` allows inline styles, which the build tool needs in development.)
 - **In memory by default.** The key lives in the tab and is gone when it closes. It is written to `localStorage` only if the user ticks *Remember on this device*; *Forget key* removes it.
 - **Never in the project.** The exported `.zip` and the IndexedDB log hold audio and facts, not the key.
+- **The service worker keeps the app's files only.** It stores the files of the build so the app opens offline, and never touches a request to another origin: nothing of the API, the key included, passes through it or its cache ([`src/sw`](src/sw/serviceWorker.ts)).
 - **No referrer** (`<meta name="referrer" content="no-referrer">`; the video's frame, above, is the one exception), and the key travels in a request header, never in a URL.
 
 What this does not cover: a malicious browser extension, a compromised device, or a supply-chain attack on a dependency (five at runtime, pinned by the lockfile). A meta CSP cannot set `frame-ancestors` either, and GitHub Pages sets no headers.
@@ -92,8 +94,9 @@ Things observed while building against the API from a browser, offered as feedba
 src/
   domain/     pure TypeScript: grid, bars, tempo, keys, facts, composition, render plans
   app/        use cases: import, generate, edit the grid, undo, export, render
-  adapters/   api (ElevenLabs fetch, fake client) · audio (Web Audio, stretch, WAV) · storage (IndexedDB, zip)
+  adapters/   api (ElevenLabs fetch, fake client) · audio (Web Audio, stretch, WAV) · storage (IndexedDB, zip) · pwa (service worker)
   ui/         Preact components and hooks
+  sw/         the service worker: the app's own files, offline
 ```
 
 - **A pure domain, adapters at the edge.** `domain/` imports no browser API, no UI and no adapter; ESLint and a separate `tsconfig` without the DOM library enforce it. Use cases receive their [ports](src/app/ports.ts) (store, audio measuring, ids, clock, generation) as arguments, so the tests wire in-memory stand-ins and run in Node.
