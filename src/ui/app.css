@@ -1914,6 +1914,9 @@ select.input--inline {
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
+  /* Its inner edges: what the loop's passes reach past, to span the cell as the playhead does. */
+  --cell-edge-start: calc(var(--space-3) + 1px);
+  --cell-edge-end: calc(var(--space-2) + 1px);
   min-height: var(--cell-height);
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
   border: 1px solid transparent;
@@ -2047,13 +2050,16 @@ select.input--inline {
   color: var(--color-text);
 }
 
-/* The loop as the section plays it: a block per pass, in the colour of its track. */
+/*
+  The loop as the section plays it: a block per pass, in the colour of its track.
+  It spans the cell from border to border, as the playhead crosses it, so the
+  line is over the sound it plays; the passes join, a hairline between them.
+*/
 .passes {
   display: flex;
-  gap: 2px;
   flex: 1;
   min-height: var(--wave-height-cell);
-  margin-right: var(--space-1);
+  margin-inline: calc(-1 * var(--cell-edge-start)) calc(-1 * var(--cell-edge-end));
 }
 
 .passes__pass {
@@ -2061,9 +2067,13 @@ select.input--inline {
   min-width: 0;
   padding-block: 3px;
   overflow: hidden;
-  border-radius: var(--radius-xs);
   background: color-mix(in oklch, var(--thread) 9%, transparent);
   transition: background var(--duration-normal) var(--easing-standard);
+}
+
+/* An inset shadow, not a border: it takes no width, and the passes keep their time. */
+.passes__pass + .passes__pass {
+  box-shadow: inset 1px 0 0 color-mix(in oklch, var(--thread) 30%, transparent);
 }
 
 .passes__clip {
@@ -2083,6 +2093,12 @@ select.input--inline {
   margin-right: var(--space-1);
   border-radius: var(--radius-xs);
   background: repeating-linear-gradient(-45deg, var(--color-line) 0 1px, transparent 1px 7px);
+}
+
+/* In a loop cell it spans the cell, as the passes would. */
+.cell__silence {
+  margin-inline: calc(-1 * var(--cell-edge-start)) calc(-1 * var(--cell-edge-end));
+  border-radius: 0;
 }
 
 /* The figures at the foot of a cell: a button, which opens what they mean in words. */
