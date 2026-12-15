@@ -2161,15 +2161,16 @@ select.input--inline {
 }
 
 /* A nested section shows its own grid in small, in a well cut into the cell: press it to go in. */
+/* Like a loop's passes, it spans the cell from border to border, as the playhead crosses it. */
 .nested {
   position: relative;
   display: flex;
   flex: 1;
   min-height: var(--wave-height-cell);
-  margin-right: var(--space-1);
-  padding: var(--space-1);
+  margin-inline: calc(-1 * var(--cell-edge-start)) calc(-1 * var(--cell-edge-end));
+  padding: var(--space-1) 0;
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: 0;
   background: var(--color-bg);
   color: var(--color-text);
   font: inherit;
@@ -2180,7 +2181,7 @@ select.input--inline {
   display: grid;
   grid-auto-rows: minmax(3px, 10px);
   align-content: center;
-  gap: 2px;
+  gap: 2px 0;
   flex: 1;
 }
 
@@ -2191,8 +2192,9 @@ select.input--inline {
 
 .minigrid__cell {
   min-height: 3px;
-  border-radius: 2px;
   background: var(--color-field);
+  /* The sections join, a hairline between them that takes no width. */
+  box-shadow: inset 1px 0 0 var(--color-bg);
 }
 
 .minigrid__cell.is-filled {
@@ -2206,7 +2208,7 @@ select.input--inline {
 /* Always in view, at the corner of the well: it says the cell opens, without a pointer over it. */
 .nested__open {
   position: absolute;
-  right: var(--space-1);
+  right: var(--cell-edge-end);
   bottom: var(--space-1);
   padding: 1px var(--space-2);
   border-radius: var(--radius-pill);
