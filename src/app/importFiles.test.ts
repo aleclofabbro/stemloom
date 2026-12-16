@@ -58,6 +58,22 @@ describe('importAudioFiles, the same file twice', () => {
   })
 })
 
+describe('importAudioFiles, a folder dropped', () => {
+  it('tags the files of a folder with it as a pack, and those dropped alone with nothing', async () => {
+    const ports = await testPorts()
+    await importAudioFiles({
+      ports,
+      library: [],
+      files: [{ ...fileOf({ name: 'a.wav', bytes: wav(2) }), folder: 'LoFi Vol1' }, fileOf({ name: 'b.wav', bytes: wav(3) })],
+    })
+    const library = foldFacts(await ports.store.readFacts()).library
+    expect(library.map(({ name, tags }) => [name, tags])).toEqual([
+      ['a', ['pack/lofi vol1']],
+      ['b', []],
+    ])
+  })
+})
+
 describe('audioFormatOfFile', () => {
   it.each([
     [{ name: 'a.mp3', type: '' }, 'mp3'],

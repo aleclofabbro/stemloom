@@ -2,7 +2,8 @@
 // do generated loops, sections and stems. Search and filters narrow the list.
 // Beside the grid where there is room; on a narrow screen, a sheet that waits
 // at the foot of the page, its title in view, and comes up over the grid.
-// Rows can be selected, to tag several at once.
+// Rows can be selected, to tag several at once; a folder dropped tags its
+// files with its name, as a pack.
 // A fragment goes to the grid by dragging, or by its "To grid" button; a cell
 // that asked for a loop gets the one chosen here. What the library lacks is a
 // link away: ElevenMusic Sounds, whose loops are downloaded and dropped here.
@@ -10,7 +11,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { editGrid } from '../../app/editGrid.ts'
 import { separateStemsOf } from '../../app/generate.ts'
-import { importAudioFiles, type ImportOutcome } from '../../app/importFiles.ts'
+import { importAudioFiles, type FileToImport, type ImportOutcome } from '../../app/importFiles.ts'
 import { describeFragment, removeFragment, renameFragment } from '../../app/project.ts'
 import { changeTags, renameTag, styleTag } from '../../app/tags.ts'
 import { foldFacts } from '../../domain/facts.ts'
@@ -38,6 +39,7 @@ import type { Notice } from '../shell/notice.ts'
 import { focusRegion, songRegionId } from '../shell/regions.ts'
 import { narrowScreen, useMediaQuery } from '../shell/useMediaQuery.ts'
 import { emptyFilterForm, genresIn, instrumentsIn, isFiltering, libraryFilterOf } from './filterForm.ts'
+import { entriesDropped, filesOfEntries } from './droppedFiles.ts'
 import { isDraggingFiles } from './fragmentDrag.ts'
 import { FragmentRow, type RowSelection, type StemsAction, type ToGridAction } from './FragmentRow.tsx'
 import { SelectionBar } from './SelectionBar.tsx'
@@ -122,7 +124,7 @@ export const LibraryPanel = ({ session, generator, placing, onPlacing, onNotice,
         }
       : { type: 'off' }
 
-  const importFiles = async (files: readonly File[]) => {
+  const importFiles = async (files: readonly FileToImport[]) => {
     if (files.length === 0) return
     setImporting(true)
     const outcome = await importAudioFiles({ ports: session.ports, library, files })
@@ -267,7 +269,10 @@ export const LibraryPanel = ({ session, generator, placing, onPlacing, onNotice,
           if (!isDraggingFiles(event.dataTransfer)) return
           event.preventDefault()
           setDropping(false)
-          void importFiles([...(event.dataTransfer?.files ?? [])])
+          // Read now: once the drop is handled, the browser forgets what it brought.
+          const entries = entriesDropped(event.dataTransfer)
+          const files = [...(event.dataTransfer?.files ?? [])]
+          void (entries.length === 0 ? Promise.resolve(files) : filesOfEntries(entries)).then(importFiles)
         }}
       >
         <button
