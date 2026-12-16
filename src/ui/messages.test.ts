@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LoopFit } from '../domain/renderPlan.ts'
-import { explainFit, explainNestedContext, explainRequestError, explainSilentStems } from './messages.ts'
+import { explainFit, explainNestedContext, explainRequestError, explainSilentStems, explainTiming, timingMark } from './messages.ts'
 
 describe('explainRequestError', () => {
   it("shows the generator's suggestion for a refused prompt", () => {
@@ -44,6 +44,23 @@ describe('explainFit', () => {
   it('says why a loop of unknown key is not transposed, but not in a section without a key', () => {
     expect(explainFit({ ...fit, transposition: { type: 'keep_original', reason: 'loop_key_unknown' } })).toContain('key?: not transposed')
     expect(explainFit({ ...fit, transposition: { type: 'keep_original', reason: 'section_key_unknown' } })).not.toContain('key?')
+  })
+})
+
+describe('timingMark and explainTiming', () => {
+  const conformed = { type: 'conformed', bpm: 90, bars: 4, ratio: 1.05, conform: 'stretch' } as const
+
+  it('marks a loop stretched to its bars quietly, and one kept off them or too far off in amber', () => {
+    expect(timingMark(conformed)).toEqual({ text: '↔ +5%', tone: 'quiet' })
+    expect(timingMark({ ...conformed, ratio: 0.94, conform: 'keep' })).toEqual({ text: '−6% kept', tone: 'flag' })
+    expect(timingMark({ type: 'loose', bpm: 180, bars: 4, barsRead: 8 })).toEqual({ text: '+100% off', tone: 'flag' })
+    expect(timingMark({ type: 'exact', bpm: 90, bars: 4 })).toBeUndefined()
+  })
+
+  it('says by how much, and what was done', () => {
+    expect(explainTiming(conformed)).toBe('↔ +5%: 5 % longer than its 4 bars at 90 BPM, stretched to last them exactly.')
+    expect(explainTiming({ ...conformed, conform: 'keep' })).toContain('kept as cut: what overruns them is cut off')
+    expect(explainTiming({ type: 'loose', bpm: 90, bars: 4, barsRead: 4.2 })).toContain('at 90 BPM it lasts 4.2 bars, not 4')
   })
 })
 

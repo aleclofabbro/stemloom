@@ -3258,3 +3258,20 @@ a.menu__item:hover {
   display: flex;
   margin-block: var(--space-2);
 }
+
+/* How a loop's length agrees with its bars, on its row: a chip that opens the choices. */
+.timing-chip {
+  flex: none;
+  border: 0;
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.timing-chip[aria-expanded='true'] {
+  outline: 1px solid currentColor;
+}
+
+.timing-choices .fragment__panel-actions {
+  flex-wrap: wrap;
+}

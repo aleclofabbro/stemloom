@@ -13,10 +13,11 @@ import type { AudioId, FragmentId } from '../../domain/fragment.ts'
 import { cellAt, type Cell, type Grid, type GridStep } from '../../domain/grid.ts'
 import type { Transposition } from '../../domain/key.ts'
 import type { CellPlan, LoopFit, UnplayableReason } from '../../domain/renderPlan.ts'
+import type { PlayableTiming } from '../../domain/timing.ts'
 import { formatBpm, formatRate, formatSemitones } from '../format.ts'
 import { draggedFragmentId, isDraggingFragment } from '../library/fragmentDrag.ts'
 import { draggedCell, isDraggingCell, startCellDrag } from './cellDrag.ts'
-import { explainFit, explainUnplayable, isRestretched } from '../messages.ts'
+import { explainFit, explainTimingInCell, explainUnplayable, isRestretched, timingMark } from '../messages.ts'
 import { Menu } from '../shell/Menu.tsx'
 import { fractionAcross, isSeekClick, keepSelectionOnSeek, seekHint } from '../shell/seekGesture.ts'
 import { Waveform } from '../waveform/Waveform.tsx'
@@ -204,7 +205,7 @@ const LoopCell = ({ plan, clips, onClear, onPick }: LoopCellProps) => {
     <>
       <CellTitle name={plan.source.name} onClear={onClear} onPick={onPick} />
       <Passes fit={plan.fit} audioId={plan.source.audioId} clips={clips} />
-      <FitLine fit={plan.fit} />
+      <FitLine fit={plan.fit} timing={plan.timing} />
     </>
   )
 }
@@ -214,7 +215,11 @@ const mostPassesDrawn = 16
 
 type PassesProps = { readonly fit: LoopFit; readonly audioId: AudioId; readonly clips: BrowserClips }
 
-/** The loop as the section plays it: its waveform once per pass, the last pass cut where the section ends. */
+/**
+ * The loop as the section plays it: once per pass, the last pass cut where the
+ * section ends, each drawn with the stretch of the loop it plays, from its
+ * first sound: a tail cut off at its bars is not drawn.
+ */
 const Passes = ({ fit, audioId, clips }: PassesProps) => {
   const passes = fit.repetitions.length <= mostPassesDrawn ? fit.repetitions : fit.repetitions.slice(0, 1)
   // A loop shorter than its bars leaves the end of each pass silent.
@@ -224,7 +229,7 @@ const Passes = ({ fit, audioId, clips }: PassesProps) => {
       {passes.map((pass, index) => (
         <div key={index} class="passes__pass" style={{ flexGrow: String(pass.seconds / fit.periodSeconds) }}>
           <div class="passes__clip" style={{ width: percent((sounding * fit.periodSeconds) / pass.seconds) }}>
-            <Waveform audioId={audioId} clips={clips} />
+            <Waveform audioId={audioId} clips={clips} playedSeconds={fit.sourceSeconds} />
           </div>
         </div>
       ))}
@@ -332,13 +337,15 @@ const CellProblem = ({ reason }: { readonly reason: UnplayableReason }) => {
 
 type FitLineProps = {
   readonly fit: LoopFit
+  /** How a loop's length agrees with its bars: marked when it is off them. */
+  readonly timing?: PlayableTiming
   /** For a nested section: the grid inside, whose size leads the line. */
   readonly size?: Grid
 }
 
 // How the loop is fitted, in figures; in amber what was guessed or could not be done. Pressed, the figures are put into words.
-const FitLine = ({ fit, size }: FitLineProps) => (
-  <CellNote detail={`${size === undefined ? '' : `${explainSize(size)} `}${explainFit(fit)}`}>
+const FitLine = ({ fit, timing, size }: FitLineProps) => (
+  <CellNote detail={[size === undefined ? undefined : explainSize(size), explainFit(fit), timing === undefined ? undefined : explainTimingInCell(timing)].filter((sentence) => sentence !== undefined).join(' ')}>
     {size === undefined ? null : (
       <span class="meta">
         {size.tracks.length} × {size.sections.length}
@@ -348,6 +355,7 @@ const FitLine = ({ fit, size }: FitLineProps) => (
       {fit.periodBars} {fit.periodBars === 1 ? 'bar' : 'bars'}
     </span>
     {isRestretched(fit) ? <span class="meta">{formatRate(fit.rate)}</span> : null}
+    {timing === undefined ? null : <TimingFlag timing={timing} />}
     <TranspositionFlag transposition={fit.transposition} />
     {fit.tempo.type === 'declared' ? null : <span class="flag">~{formatBpm(fit.tempo.bpm)} BPM</span>}
   </CellNote>
@@ -355,6 +363,13 @@ const FitLine = ({ fit, size }: FitLineProps) => (
 
 const explainSize = (grid: Grid): string =>
   `${String(grid.tracks.length)} × ${String(grid.sections.length)}: tracks × sections inside.`
+
+// Stretched to its bars, quietly; kept off them or too far off, in amber.
+const TimingFlag = ({ timing }: { readonly timing: PlayableTiming }) => {
+  const mark = timingMark(timing)
+  if (mark === undefined) return null
+  return <span class={mark.tone === 'flag' ? 'flag' : 'meta'}>{mark.text}</span>
+}
 
 const TranspositionFlag = ({ transposition }: { readonly transposition: Transposition }) => {
   if (transposition.type === 'transpose')
