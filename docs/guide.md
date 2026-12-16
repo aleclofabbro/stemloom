@@ -45,6 +45,7 @@ With loops of your own in the Library, the start screen offers **Compose from yo
 4. Only one thing plays at a time: starting one stops the other.
 5. On a track, **M** mutes, **S** solos and the slider sets the volume. All three work while the song plays, and so does every edit of the grid.
 6. The strip above the grid is the whole song at a glance: press a block to bring that section into view.
+7. **Shift+click** plays from a point, wherever time runs across: a cell (its waveform or anywhere on it, empty cells and the small map of a nested section included), a block of the strip above the grid, the waveform of a Library row, the waveform of a rendered song. While the grid plays, the sound jumps there and goes on, round the loop when a section loops; shift+click in another section while one section plays on its own switches to that one. Stopped, the grid keeps a still line where you clicked and **Play** (or Space) starts from there; **Home** takes it back to the start. In the Library and the Render dialog, shift+click plays at once from that point.
 
 ## Put a loop in a cell
 
@@ -57,7 +58,7 @@ Three ways, all of them work with a mouse, a finger or the keyboard:
 Then:
 
 - **×** on a cell clears it.
-- **⋯** on a cell has **Move to…** and **Copy to…**: choose one, then press the cell it goes to. Dragging a cell onto another moves it; with Ctrl or Alt held, it copies.
+- **⋯** on a cell has **Move to…** and **Copy to…**: choose one, then press the cell it goes to. Dragging a cell onto another with **Alt** held moves it; with Ctrl held as well when you drop it, it copies. Without Alt a cell does not drag: a plain press and move does nothing.
 - **+ Track** adds a row, **+ Section** a column. Their names are fields: click one to rename it.
 
 Under the waveform, a cell says how its loop is fitted: `2 bars` is one pass of the loop, `×0.90` its speed in this section, `+4 st` its shift in semitones. Press the line to read it in words.
@@ -135,7 +136,7 @@ The grid plays your loops glued end to end. **Render with ElevenMusic** hands th
 1. Exports the mix of the grid in view, as you hear it (muted tracks left out).
 2. Uploads it to ElevenLabs.
 3. Asks the model to compose it again from a plan: the inside of each section is kept, and a 3-second transition is generated across each joint between sections, in the style of the two sections it joins.
-4. Gives you the result to **Play** and **Download**, and adds it to the Library with a **RENDER** badge and its provenance.
+4. Gives you the result to **Play** (shift+click on its waveform plays from that point) and **Download**, and adds it to the Library with a **RENDER** badge and its provenance.
 
 Before anything is sent, the dialog shows the length, the number of transitions and the estimated cost in credits, and waits for your press.
 
@@ -167,10 +168,13 @@ stemloom can be installed from the browser, like an app: the install button in t
 | Space | Stops what plays, or plays again the last thing played: the song, a section or a Library fragment |
 | Ctrl+Z (⌘Z on a Mac) | Undo |
 | Ctrl+Shift+Z or Ctrl+Y (⌘⇧Z) | Redo |
+| Home | Takes the cursor back to the start of the grid: the next Play starts there, and a grid playing jumps there |
+| Shift+click | Plays from that point: a cell, the strip above the grid, a waveform in the Library or the Render dialog |
 | Escape | Steps back from the nearest thing: puts back the loop being placed, then closes Compose, then goes up one level; closes an open menu, panel or dialog |
 | Arrow keys | While placing a loop: move among the cells it can go in |
 | Enter | Confirms a field; in a cell being offered, puts the loop there |
-| Ctrl or Alt while dropping a cell | Copies instead of moving |
+| Alt while dragging a cell | Drags it: a cell does not drag without Alt |
+| Ctrl while dropping a cell (Alt held) | Copies instead of moving |
 | Browser Back | Goes up one level from a nested section |
 
 In a field you are typing in, keys type: Space, Ctrl+Z and Escape keep their usual meaning there.

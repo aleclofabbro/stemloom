@@ -23,7 +23,7 @@
 - **Random composition.** A seeded generator lays out a song from the library by genre, tempo range, key, density and variety. Same seed, same song.
 - **Generation with ElevenLabs.** Loops from Sound Effects, sections from the music model through a guided brief, stems in 2 or 6 parts.
 - **Render with ElevenMusic.** The mechanical mix goes up, and the model plays the song again with generated transitions across the joints.
-- **One transport.** A fragment, a section or the song: one thing plays at a time, edits are heard while it plays, the space bar stops and restarts.
+- **One transport.** A fragment, a section or the song: one thing plays at a time, edits are heard while it plays, the space bar stops and restarts, shift+click plays from any point of a cell, the overview or a waveform.
 - **Undo for everything**, WAV export, project export to a `.zip`, a layout for phones, one-line tips that show once, the video a press away under **?**.
 - **Installable as an app** (a PWA): from the browser's install button, it opens in its own window and, once visited, without a network.
 
