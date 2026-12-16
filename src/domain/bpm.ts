@@ -73,27 +73,12 @@ const halfAnOctave = 0.5
 
 /** The tempo a loop is played from. An estimate is worth a flag on the cell. */
 export type LoopTempo =
+  /** Declared, or given by declared bars: the tempo at which they last the loop's length. */
   | { readonly type: 'declared'; readonly bpm: number }
   /** Estimated before it came into the library, by what made it or read it. */
   | { readonly type: 'estimated'; readonly bpm: number; readonly by: EstimatedBy }
   /** Guessed from its length in this section: another section may read it as other bars. */
   | ({ readonly type: 'estimated_from_duration' } & DurationEstimate)
-
-export type LoopTempoInput = EstimateBpmInput & { readonly bpm: Known<number> }
-
-/** The tempo a loop is played from in a section: what is known of it, else the estimate from its length. */
-export const loopTempoInSection = ({ bpm, audibleSeconds, sectionTempo }: LoopTempoInput): LoopTempo | undefined => {
-  switch (bpm.type) {
-    case 'declared':
-      return bpm.value > 0 ? { type: 'declared', bpm: bpm.value } : undefined
-    case 'estimated':
-      return bpm.value > 0 ? { type: 'estimated', bpm: bpm.value, by: bpm.by } : undefined
-    case 'unknown': {
-      const estimate = estimateBpmFromDuration({ audibleSeconds, sectionTempo })
-      return estimate === undefined ? undefined : { type: 'estimated_from_duration', ...estimate }
-    }
-  }
-}
 
 const closestLoopBarCount = (barsRead: number): LoopBarCount =>
   loopBarCounts.reduce((closest, candidate) =>

@@ -1,17 +1,19 @@
 // How a grid plays: for every section and track, what the cell sounds like for
 // the whole section. A loop is fitted to its section: stretched to the section
-// tempo, shifted to the section key, restarted every whole number of bars. A
+// tempo, shifted to the section key, restarted every whole number of bars; a
+// loop a little off its declared bars stretched to them in the same pass. A
 // nested grid is planned on its own first, then fitted like any other loop.
 // Seconds and ratios only: the audio adapter executes the plan, the cells show it.
 
 import { barsToSeconds, tempoOfBars, wholeBarsIn } from './bars.ts'
-import { loopTempoInSection, type LoopTempo } from './bpm.ts'
+import type { LoopTempo } from './bpm.ts'
 import type { AudioId, Fragment, FragmentId } from './fragment.ts'
 import { cellAt, playedOnce, repeatOf, sectionSeconds, type Cell, type Grid, type Section, type SectionId, type SectionParams, type TrackId } from './grid.ts'
 import { pitchOf, type Pitch } from './instrument.ts'
 import { keyStateOf, shareNotes, transpositionFor, unknownKey, type KeyState, type Transposition } from './key.ts'
 import { valueOf } from './known.ts'
 import { volumeGainsOf, type TrackGains } from './mix.ts'
+import { loopTempoOf, timingOf, type PlayableTiming, type UntimedReason } from './timing.ts'
 
 // --- the plan ---------------------------------------------------------------------------------
 
@@ -21,6 +23,7 @@ export type { LoopTempo } from './bpm.ts'
 export type Repetition = { readonly startSeconds: number; readonly seconds: number }
 
 export type LoopFit = {
+  /** The tempo it is played from: a conformed loop stretched to its bars, from the one at which they last its length. */
   readonly tempo: LoopTempo
   /** Seconds of loop played per second of section: the section tempo over the loop tempo. */
   readonly rate: number
@@ -41,16 +44,22 @@ export type LoopSource =
 
 export type UnplayableReason =
   | { readonly type: 'fragment_missing'; readonly fragmentId: FragmentId }
-  /** No declared tempo, and no length to estimate one from. */
+  /** No length to read a tempo from. */
   | { readonly type: 'tempo_unknown' }
-  /** No declared tempo, and a length no loop has: a one-shot, a whole song. */
+  /** A length no loop has, at no tempo or at the tempo its bars give it: a one-shot, a whole song. */
   | { readonly type: 'not_a_loop'; readonly seconds: number }
   /** A nested grid without a single loop to play. */
   | { readonly type: 'nested_empty' }
 
 export type CellPlan =
   | { readonly type: 'silent' }
-  | { readonly type: 'loop'; readonly source: LoopSource; readonly fit: LoopFit }
+  | {
+      readonly type: 'loop'
+      readonly source: LoopSource
+      readonly fit: LoopFit
+      /** How its length agrees with its tempo and bars: what the cell says of it, and what decided its tempo. */
+      readonly timing: PlayableTiming
+    }
   | { readonly type: 'unplayable'; readonly reason: UnplayableReason }
 
 export type TrackPlan = { readonly trackId: TrackId; readonly cell: CellPlan }
@@ -129,10 +138,13 @@ export const timelineOf = (plan: GridPlan): readonly TimelineEntry[] =>
 /**
  * What the plan sounds like, as text to compare: two plans that give it the
  * same play the same. Names are left out: renaming a section or a loop
- * changes nothing that is heard.
+ * changes nothing that is heard. So are timings: what they change is in the
+ * fit, its tempo, its rate and its passes.
  */
 export const soundOf = (plan: GridPlan): string =>
-  JSON.stringify(plan, (key, value: unknown) => (key === 'name' ? undefined : value))
+  JSON.stringify(plan, (key, value: unknown) => (unheardKeys.has(key) ? undefined : value))
+
+const unheardKeys: ReadonlySet<string> = new Set(['name', 'timing'])
 
 /** Every pass of every section. */
 export const planSeconds = (plan: GridPlan): number =>
@@ -162,9 +174,10 @@ export type FitLoopInput = { readonly loop: LoopToFit; readonly section: Section
  * speed, it lasts 8 s and plays twice.
  *
  * The loop restarts on a bar line, every as many bars as it is long, rounded
- * to whole bars: the tempo stays the declared one, and a loop cut a little
- * long (an MP3 with a tail) or a little short still lands on the grid. What
- * overruns the bars is cut off, what falls short is silence.
+ * to whole bars: a loop cut a little long (an MP3 with a tail) or a little
+ * short still lands on the grid. Played from its own tempo, what overruns the
+ * bars is cut off, what falls short is silence; played from the tempo at which
+ * its declared bars last its length (conformed and stretched), it fills them.
  */
 export const fitLoop = ({ loop, section }: FitLoopInput): LoopFit => {
   const rate = section.tempo.bpm / loop.tempo.bpm
@@ -220,21 +233,29 @@ const planFragmentLoop = ({ fragmentId, section, library }: PlanFragmentLoopInpu
   const fragment = library.find(({ id }) => id === fragmentId)
   if (fragment === undefined) return { type: 'unplayable', reason: { type: 'fragment_missing', fragmentId } }
   const { audio, metadata, name } = fragment
-  const tempo = loopTempoInSection({ bpm: metadata.bpm, audibleSeconds: audio.audibleSeconds, sectionTempo: section.tempo })
-  if (tempo === undefined) return { type: 'unplayable', reason: unknownTempoReason(audio.audibleSeconds) }
+  const timing = timingOf({ metadata, audibleSeconds: audio.audibleSeconds, sectionTempo: section.tempo })
+  if (timing.type === 'untimed') return { type: 'unplayable', reason: untimedReason({ reason: timing.reason, seconds: audio.audibleSeconds }) }
   return {
     type: 'loop',
     source: { type: 'fragment', fragmentId, audioId: audio.id, name },
+    timing,
     fit: fitLoop({
-      loop: { tempo, key: keyStateOf(metadata.key), pitch: pitchOf(valueOf(metadata.instrument)), seconds: audio.audibleSeconds },
+      loop: {
+        tempo: loopTempoOf({ timing, metadata }),
+        key: keyStateOf(metadata.key),
+        pitch: pitchOf(valueOf(metadata.instrument)),
+        seconds: audio.audibleSeconds,
+      },
       section,
     }),
   }
 }
 
-// With a length to read, a tempo that stays unknown is a length no loop has.
-const unknownTempoReason = (seconds: number): UnplayableReason =>
-  Number.isFinite(seconds) && seconds > 0 ? { type: 'not_a_loop', seconds } : { type: 'tempo_unknown' }
+type UntimedReasonInput = { readonly reason: UntimedReason; readonly seconds: number }
+
+// With a length to read, a loop without a timing has a length no loop has.
+const untimedReason = ({ reason, seconds }: UntimedReasonInput): UnplayableReason =>
+  reason === 'no_length' ? { type: 'tempo_unknown' } : { type: 'not_a_loop', seconds }
 
 type PlanNestedLoopInput = { readonly grid: Grid; readonly section: Section; readonly library: readonly Fragment[] }
 
@@ -246,12 +267,14 @@ const planNestedLoop = ({ grid, section, library }: PlanNestedLoopInput): CellPl
   if (!playsAnything(sections)) return { type: 'unplayable', reason: { type: 'nested_empty' } }
   const seconds = planSeconds(sections)
   const bars = planBars(sections)
+  const { bpm } = tempoOfBars({ bars, seconds })
   return {
     type: 'loop',
     source: { type: 'nested', sections, gains: volumeGainsOf(grid.tracks) },
+    timing: { type: 'exact', bpm, bars },
     fit: fitLoop({
       loop: {
-        tempo: { type: 'declared', bpm: tempoOfBars({ bars, seconds }).bpm },
+        tempo: { type: 'declared', bpm },
         key: sharedKeyOf(grid.sections),
         pitch: 'pitched',
         seconds,

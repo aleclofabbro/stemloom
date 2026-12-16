@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { unknownMetadata, type Fragment } from './fragment.ts'
+import { unknownMetadata, type Conform, type Fragment } from './fragment.ts'
 import { applyGridEdit, emptyGrid, type Grid, type GridEdit, type SectionParams } from './grid.ts'
 import { declaredKey, unknownKey, type KeyState } from './key.ts'
 import { declaredIfAny, unknown, type Known } from './known.ts'
@@ -27,11 +27,13 @@ type FragmentInput = {
   readonly bpm?: Known<number>
   readonly key?: KeyState
   readonly instrument?: string
+  readonly bars?: number
+  readonly conform?: Conform
 }
 
 const by = 'file_name'
 
-const fragment = ({ id, seconds, bpm = unknown, key = unknownKey, instrument }: FragmentInput): Fragment => ({
+const fragment = ({ id, seconds, bpm = unknown, key = unknownKey, instrument, bars, conform = 'stretch' }: FragmentInput): Fragment => ({
   id,
   name: id,
   origin: { type: 'imported', fileName: `${id}.mp3` },
@@ -41,6 +43,8 @@ const fragment = ({ id, seconds, bpm = unknown, key = unknownKey, instrument }: 
     bpm,
     key: declaredIfAny({ value: key.type === 'declared' ? key.key : undefined, by }),
     instrument: declaredIfAny({ value: instrument, by }),
+    bars: declaredIfAny({ value: bars, by }),
+    conform,
   },
   addedAt: '2026-12-13T10:00:00.000Z',
 })
@@ -190,6 +194,55 @@ describe('planGrid', () => {
   it('never transposes drums and percussion, even with a key declared', () => {
     const fit = fitOf(planGrid({ grid: build([...editsOf(song), loopIn('hats', 'b')]), library }), 'b')
     expect(fit?.transposition).toEqual({ type: 'keep_original', reason: 'unpitched' })
+  })
+})
+
+describe('a loop a little off its declared bars', () => {
+  // Declared 4 bars at 90 BPM, cut 5 % long: the file of a loop a little slower than it says.
+  const long = fourBarsAt90 * 1.05
+  const verse: SectionParams = { name: 'Verse', bars: 8, tempo: { bpm: 90 }, key: unknownKey }
+  const planOf = (conform: Conform): CellPlan | undefined => {
+    const loop = fragment({ id: 'long', seconds: long, bpm: declared(90), bars: 4, conform })
+    const grid = build([
+      { type: 'add_track', path: [], track: { id: 'a', name: 'A' } },
+      { type: 'add_section', path: [], sectionId: 'verse', params: verse },
+      loopIn('long', 'a', 'verse'),
+    ])
+    return cellOf(planGrid({ grid, library: [loop] }), 'a')
+  }
+
+  it('is stretched to last its bars, in the pass that fits it to the section: all of it plays, with no silence after', () => {
+    const cell = planOf('stretch')
+    expect(cell).toMatchObject({ type: 'loop', timing: { type: 'conformed', bars: 4, conform: 'stretch' } })
+    const fit = cell?.type === 'loop' ? cell.fit : undefined
+    expect(fit?.tempo.bpm).toBeCloseTo(90 / 1.05, 10)
+    expect(fit?.rate).toBeCloseTo(1.05, 10)
+    expect(fit?.periodBars).toBe(4)
+    expect(fit?.sourceSeconds).toBeCloseTo(long, 10)
+    expect((fit?.sourceSeconds ?? 0) / (fit?.rate ?? 1)).toBeCloseTo(fit?.periodSeconds ?? 0, 10)
+  })
+
+  it('is played as cut when kept: from its declared tempo, its tail cut off at its bars', () => {
+    const cell = planOf('keep')
+    expect(cell).toMatchObject({ type: 'loop', timing: { type: 'conformed', conform: 'keep' } })
+    const fit = cell?.type === 'loop' ? cell.fit : undefined
+    expect(fit?.tempo).toEqual({ type: 'declared', bpm: 90 })
+    expect(fit?.rate).toBe(1)
+    expect(fit?.periodBars).toBe(4)
+    expect(fit?.sourceSeconds).toBeCloseTo(fourBarsAt90, 10)
+  })
+
+  it('sounds different stretched and kept, and the same as before when kept', () => {
+    const asCut = fragment({ id: 'long', seconds: long, bpm: declared(90) })
+    const grid = build([
+      { type: 'add_track', path: [], track: { id: 'a', name: 'A' } },
+      { type: 'add_section', path: [], sectionId: 'verse', params: verse },
+      loopIn('long', 'a', 'verse'),
+    ])
+    const before = planGrid({ grid, library: [asCut] })[0]?.tracks[0]?.cell
+    const kept = planOf('keep')
+    expect(kept?.type === 'loop' && before?.type === 'loop' && kept.fit).toEqual(before?.type === 'loop' && before.fit)
+    expect(planOf('stretch')).not.toEqual(kept)
   })
 })
 
