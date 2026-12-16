@@ -48,6 +48,7 @@ describe('a project saved as version 1', () => {
   })
 
   // Then, only tempo and genre said who declared them; bars went with the tempo.
+  // Its loops were never stretched to their bars: they keep being played as cut.
   it('keeps what was known of a demo loop', () => {
     expect(fragmentNamed('Round bass').metadata).toEqual({
       bpm: { type: 'declared', value: 84, by: 'demo' },
@@ -56,6 +57,7 @@ describe('a project saved as version 1', () => {
       key: { type: 'declared', value: { tonic: 9, mode: 'minor' }, by: 'unrecorded' },
       instrument: { type: 'declared', value: 'bass', by: 'unrecorded' },
       genre: { type: 'declared', value: 'lo-fi', by: 'demo' },
+      conform: 'keep',
     })
   })
 
@@ -67,6 +69,7 @@ describe('a project saved as version 1', () => {
       key: { type: 'declared', value: { tonic: 4, mode: 'minor' }, by: 'unrecorded' },
       instrument: { type: 'declared', value: 'bass', by: 'unrecorded' },
       genre: { type: 'declared', value: 'drill', by: 'file_name' },
+      conform: 'keep',
     })
   })
 
@@ -78,6 +81,7 @@ describe('a project saved as version 1', () => {
       key: { type: 'declared', value: { tonic: 0, mode: 'major' }, by: 'unrecorded' },
       instrument: { type: 'declared', value: 'chords', by: 'unrecorded' },
       genre: { type: 'unknown' },
+      conform: 'keep',
     })
   })
 
@@ -88,6 +92,7 @@ describe('a project saved as version 1', () => {
       meter: { type: 'unknown' },
       key: { type: 'declared', value: { tonic: 2, mode: 'minor' }, by: 'unrecorded' },
       genre: { type: 'declared', value: 'lo-fi', by: 'brief' },
+      conform: 'keep',
     }
     expect(fragmentNamed('Lo-fi hip hop').metadata).toEqual({ ...brief, instrument: { type: 'unknown' } })
     expect(fragmentNamed('Lo-fi hip hop · instrumental').metadata).toEqual({
@@ -97,6 +102,6 @@ describe('a project saved as version 1', () => {
   })
 
   it('keeps a rendered song', () => {
-    expect(fragmentNamed('Song · preview render').metadata).toEqual(unknownMetadata)
+    expect(fragmentNamed('Song · preview render').metadata).toEqual({ ...unknownMetadata, conform: 'keep' })
   })
 })

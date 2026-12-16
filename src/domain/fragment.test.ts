@@ -42,9 +42,11 @@ describe('tempoPatch', () => {
     expect(tempoPatch({ fragment: { metadata: at90, audio }, bpm: unknown })).toEqual({ bpm: unknown, bars: unknown })
   })
 
-  it('leaves the bars the user declared out of the change', () => {
-    const bars = declared({ value: 4, by: 'user' })
-    expect(tempoPatch({ fragment: { metadata: { ...at90, bars }, audio }, bpm: at180 })).toEqual({ bpm: at180 })
+  it('leaves declared bars out of the change, whoever declared them: they are the anchor', () => {
+    const byUser = declared({ value: 4, by: 'user' })
+    const byName = declared({ value: 4, by: 'file_name' })
+    expect(tempoPatch({ fragment: { metadata: { ...at90, bars: byUser }, audio }, bpm: at180 })).toEqual({ bpm: at180 })
+    expect(tempoPatch({ fragment: { metadata: { ...at90, bars: byName }, audio }, bpm: at180 })).toEqual({ bpm: at180 })
   })
 })
 

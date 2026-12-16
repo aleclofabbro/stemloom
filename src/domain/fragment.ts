@@ -5,7 +5,7 @@ import { wholeBarsIn, type Meter } from './bars.ts'
 import type { AudioFormat } from './generation.ts'
 import type { Genre } from './genre.ts'
 import type { MusicalKey } from './key.ts'
-import { declared, inherited, isDeclaredBy, unknown, valueOf, type Known } from './known.ts'
+import { declared, inherited, unknown, valueOf, type Known } from './known.ts'
 import { failed, ok, type Result } from './result.ts'
 
 export type FragmentId = string
@@ -58,7 +58,17 @@ export type FragmentMetadata = {
   readonly instrument: Known<string>
   /** A tag such as "lo-fi" or "house": what a composition picks its fragments by. */
   readonly genre: Known<Genre>
+  /** What to do when its length is a little off its declared bars at its declared tempo. */
+  readonly conform: Conform
 }
+
+/**
+ * A loop a little longer or shorter than its declared bars is stretched to
+ * last them exactly, or kept as cut: restarted on its bars, its tail cut off or
+ * its end left silent. New fragments stretch; those saved before the choice
+ * existed keep, and sound as they did.
+ */
+export type Conform = 'stretch' | 'keep'
 
 export const unknownMetadata: FragmentMetadata = {
   bpm: unknown,
@@ -67,6 +77,7 @@ export const unknownMetadata: FragmentMetadata = {
   key: unknown,
   instrument: unknown,
   genre: unknown,
+  conform: 'stretch',
 }
 
 /** Some fields of the metadata: what a description changes, the others staying as they are. */
@@ -96,6 +107,7 @@ export const stemMetadataOf = ({ parent, stemName }: StemMetadataInput): Fragmen
   key: inherited(parent.key),
   instrument: declared({ value: stemName, by: 'separation' }),
   genre: inherited(parent.genre),
+  conform: parent.conform,
 })
 
 type MetadataAndAudio = Pick<Fragment, 'metadata' | 'audio'>
@@ -107,11 +119,12 @@ export const barsOfFragment = ({ metadata, audio }: MetadataAndAudio): number | 
 export type TempoPatchInput = { readonly fragment: MetadataAndAudio; readonly bpm: Known<number> }
 
 /**
- * Another tempo, and the bars its audio lasts at that tempo: the two never
- * disagree. Bars the user declared stay as they are.
+ * Another tempo, and the bars its audio lasts at that tempo. Declared bars
+ * stay as they are, whoever declared them: they are the anchor, and the
+ * timing says how far the new tempo is off them.
  */
 export const tempoPatch = ({ fragment, bpm }: TempoPatchInput): MetadataPatch => {
-  if (isDeclaredBy({ known: fragment.metadata.bars, by: 'user' })) return { bpm }
+  if (fragment.metadata.bars.type === 'declared') return { bpm }
   const bars = barsAtTempo({ metadata: { ...fragment.metadata, bpm }, audio: fragment.audio })
   return {
     bpm,

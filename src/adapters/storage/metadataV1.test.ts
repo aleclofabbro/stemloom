@@ -24,6 +24,7 @@ describe('metadataV1', () => {
       key: { type: 'declared', value: { tonic: 9, mode: 'minor' }, by: 'unrecorded' },
       instrument: { type: 'declared', value: 'bass', by: 'unrecorded' },
       genre: { type: 'declared', value: 'drill', by: 'user' },
+      conform: 'keep',
     })
   })
 

@@ -221,6 +221,7 @@ const declaredMetadata = ({ bpm, key, bars, meter, genreText }: DeclaredInput): 
     key: declaredIfAny({ value: key, by }),
     instrument: unknown,
     genre: declaredGenreIn({ text: genreText, by }),
+    conform: 'stretch',
   }
 }
 

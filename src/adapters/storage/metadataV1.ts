@@ -60,6 +60,8 @@ const upcastMetadata = ({ bpm, key, bars, instrument, genre }: MetadataV1): Frag
   key: key.type === 'declared' ? declared({ value: key.key, by: 'unrecorded' }) : unknown,
   instrument: declaredIfAny({ value: instrument, by: 'unrecorded' }),
   genre: genre.type === 'declared' ? declared({ value: genre.genre, by: byOf(genre.source) }) : unknown,
+  // Then, a loop was never stretched to its bars: it keeps sounding as it did.
+  conform: 'keep',
 })
 
 const upcastBpm = (bpm: BpmV1): Known<number> => {
