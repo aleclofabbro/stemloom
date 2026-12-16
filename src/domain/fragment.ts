@@ -6,6 +6,7 @@ import type { AudioFormat } from './generation.ts'
 import type { Genre } from './genre.ts'
 import type { MusicalKey } from './key.ts'
 import { declared, inherited, isDeclaredBy, unknown, valueOf, type Known } from './known.ts'
+import { failed, ok, type Result } from './result.ts'
 
 export type FragmentId = string
 
@@ -118,12 +119,37 @@ export const tempoPatch = ({ fragment, bpm }: TempoPatchInput): MetadataPatch =>
   }
 }
 
+export type MeterPatchInput = { readonly fragment: MetadataAndAudio; readonly meter: Known<Meter> }
+
+/** Another meter: bars estimated from the length are read again in it; declared ones stay. */
+export const meterPatch = ({ fragment, meter }: MeterPatchInput): MetadataPatch => {
+  const { bars } = fragment.metadata
+  if (!(bars.type === 'estimated' && bars.by === 'duration')) return { meter }
+  const reread = barsAtTempo({ metadata: { ...fragment.metadata, meter }, audio: fragment.audio })
+  return { meter, bars: reread === undefined ? unknown : { ...bars, value: reread } }
+}
+
 // Whole bars of its meter, at its tempo; none without a tempo.
 const barsAtTempo = ({ metadata, audio }: MetadataAndAudio): number | undefined => {
   const bpm = valueOf(metadata.bpm)
   return bpm === undefined
     ? undefined
     : wholeBarsIn({ seconds: audio.audibleSeconds, tempo: { bpm }, meter: valueOf(metadata.meter) })
+}
+
+/** The bars a fragment can be declared to last. */
+export const fragmentBarLimits = { min: 1, max: 256 } as const
+
+export type BarsProblem = { readonly type: 'bars_out_of_range'; readonly min: number; readonly max: number }
+
+/** Bars typed by hand: a whole number within the limits, declared by the user; blank clears them. */
+export const typedBars = (typed: string): Result<Known<number>, BarsProblem> => {
+  if (typed.trim() === '') return ok(unknown)
+  const bars = Number(typed)
+  const { min, max } = fragmentBarLimits
+  return Number.isInteger(bars) && bars >= min && bars <= max
+    ? ok(declared({ value: bars, by: 'user' }))
+    : failed({ type: 'bars_out_of_range', min, max })
 }
 
 // Shorter than this, a fragment is a one-shot: nothing to separate.

@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { barsOfFragment, describedWith, stemMetadataOf, tempoPatch, unknownMetadata, type FragmentMetadata } from './fragment.ts'
+import {
+  barsOfFragment,
+  describedWith,
+  meterPatch,
+  stemMetadataOf,
+  tempoPatch,
+  typedBars,
+  unknownMetadata,
+  type FragmentMetadata,
+} from './fragment.ts'
+import type { Meter } from './bars.ts'
 import { declared, unknown } from './known.ts'
 
 // 4 bars of 4/4 at 90 BPM: 5 and a third of 3/4.
@@ -58,5 +68,31 @@ describe('stemMetadataOf', () => {
       bars: parent.bars,
       instrument: declared({ value: 'bass', by: 'separation' }),
     })
+  })
+})
+
+describe('typedBars', () => {
+  it('declares whole bars within the limits, clears on blank, refuses the rest', () => {
+    expect(typedBars(' 8 ')).toEqual({ type: 'ok', value: declared({ value: 8, by: 'user' }) })
+    expect(typedBars('')).toEqual({ type: 'ok', value: unknown })
+    expect(['2.5', '0', '300', 'four'].map((typed) => typedBars(typed).type)).toEqual(Array(4).fill('failed'))
+  })
+})
+
+describe('meterPatch', () => {
+  const threeFour = declared<Meter>({ value: { beats: 3, unit: 4 }, by: 'user' })
+
+  it('reads bars estimated from the length again in the new meter', () => {
+    const estimated = { type: 'estimated', value: 4, by: 'duration', confidence: 'high' } as const
+    expect(meterPatch({ fragment: { metadata: { ...at90, bars: estimated }, audio }, meter: threeFour })).toEqual({
+      meter: threeFour,
+      bars: { ...estimated, value: 5 },
+    })
+  })
+
+  it('leaves declared bars, and unknown ones, as they are', () => {
+    const bars = declared({ value: 4, by: 'file_name' })
+    expect(meterPatch({ fragment: { metadata: { ...at90, bars }, audio }, meter: threeFour })).toEqual({ meter: threeFour })
+    expect(meterPatch({ fragment: { metadata: at90, audio }, meter: threeFour })).toEqual({ meter: threeFour })
   })
 })

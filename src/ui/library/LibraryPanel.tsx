@@ -16,7 +16,7 @@ import { isSeparable, type Fragment, type FragmentId } from '../../domain/fragme
 import type { StemVariant } from '../../domain/generation.ts'
 import { knownGenres } from '../../domain/genre.ts'
 import { cellsPlaying } from '../../domain/grid.ts'
-import { pitchOf } from '../../domain/instrument.ts'
+import { commonInstruments, pitchOf } from '../../domain/instrument.ts'
 import { valueOf } from '../../domain/known.ts'
 import { searchLibrary } from '../../domain/library.ts'
 import { CreatePanel } from '../create/CreatePanel.tsx'
@@ -38,6 +38,7 @@ import { emptyFilterForm, genresIn, instrumentsIn, isFiltering, libraryFilterOf 
 import { isDraggingFiles } from './fragmentDrag.ts'
 import { FragmentRow, type StemsAction, type ToGridAction } from './FragmentRow.tsx'
 import { GenreSuggestions } from './GenreControl.tsx'
+import { InstrumentSuggestions } from './MetadataFields.tsx'
 import { LibraryFilters } from './LibraryFilters.tsx'
 import { usePreview } from './usePreview.ts'
 import { useTips } from '../tips/useTips.ts'
@@ -302,6 +303,7 @@ export const LibraryPanel = ({ session, generator, placing, onPlacing, onNotice,
             />
           )}
           <GenreSuggestions genres={[...new Set([...genres, ...knownGenres])].sort()} />
+          <InstrumentSuggestions instruments={[...new Set([...instrumentsIn(library), ...commonInstruments])].sort()} />
           <ul class="fragment-list">
             {shown.map((fragment) => (
               <FragmentRow

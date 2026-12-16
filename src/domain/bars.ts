@@ -29,6 +29,9 @@ export const quartersPerBar = ({ beats, unit }: Meter): number => (beats * 4) / 
 /** "4/4", "6/8". */
 export const meterName = ({ beats, unit }: Meter): string => `${String(beats)}/${String(unit)}`
 
+export const sameMeter = ({ a, b }: { readonly a: Meter; readonly b: Meter }): boolean =>
+  a.beats === b.beats && a.unit === b.unit
+
 export type BarsToSecondsInput = { readonly bars: number; readonly tempo: Tempo; readonly meter?: Meter | undefined }
 
 export const barsToSeconds = ({ bars, tempo, meter = commonTime }: BarsToSecondsInput): number =>

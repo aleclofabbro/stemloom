@@ -918,6 +918,30 @@ select.input--inline {
   flex: none;
 }
 
+/* A field of the line of metadata with what goes around it: "~" before an estimate, a unit after. */
+.field-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.field-inline__unit {
+  color: var(--color-text-subtle);
+  font-size: var(--text-xs);
+}
+
+/* The value is only estimated: the same colour as a tempo the grid guesses. */
+.estimate-mark {
+  color: var(--color-guess);
+  font-weight: var(--weight-medium);
+}
+
+.input--instrument {
+  max-width: 12ch;
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+}
+
 /* Secondary controls: over the end of the line, when the row is pointed at or holds the focus. */
 .fragment__actions {
   position: absolute;
