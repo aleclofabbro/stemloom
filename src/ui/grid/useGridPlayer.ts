@@ -110,7 +110,7 @@ export const useGridPlayer = ({ renderer, plan, trackGains, loopedSections, onNo
       onNotice(renderFailure(error))
       return
     }
-    player.play({ grid, trackGains: gains.current, loop, onEnded: stop })
+    player.play({ grid, trackGains: gains.current, loop, fromSeconds: 0, onEnded: stop })
     playing.current = { scope, sections, loop, asked: askedOf({ sections, loop }) }
     setState({ type: 'playing', scope, timeline: timelineOf(sections) })
     noticeLeftOut(grid)
