@@ -1,24 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { defaultComplexity } from '../../domain/compose.ts'
-import { complexityOf, compositionFilterOf, initialComposeForm, isShapedByMore } from './composeForm.ts'
+import { emptyFilterForm } from '../library/filterForm.ts'
+import { complexityOf, initialComposeForm, isShapedByMore } from './composeForm.ts'
 
 describe('composeForm', () => {
-  it('starts from the default complexity, without filters', () => {
+  it('starts from the default complexity', () => {
     expect(complexityOf(initialComposeForm)).toEqual(defaultComplexity)
-    expect(compositionFilterOf(initialComposeForm)).toEqual({})
   })
 
-  it('reads genre, tempo range and key', () => {
-    expect(compositionFilterOf({ ...initialComposeForm, genre: 'lo-fi', bpmMin: '80', bpmMax: '95', key: 'Am' })).toEqual({
-      genre: 'lo-fi',
-      bpmRange: { min: 80, max: 95 },
-      key: { tonic: 9, mode: 'minor' },
-    })
-  })
-
-  it('knows when a field kept under More shapes the song', () => {
-    expect(isShapedByMore({ ...initialComposeForm, genre: 'house', tracks: 6, seed: 9 })).toBe(false)
-    expect(isShapedByMore({ ...initialComposeForm, key: 'Am' })).toBe(true)
-    expect(isShapedByMore({ ...initialComposeForm, densityPercent: 40 })).toBe(true)
+  it('knows when a field kept under More shapes the song, the tempo and key of the filter among them', () => {
+    const shaped = (form: Partial<typeof initialComposeForm>, filter: Partial<typeof emptyFilterForm> = {}) =>
+      isShapedByMore({ form: { ...initialComposeForm, ...form }, filter: { ...emptyFilterForm, ...filter } })
+    expect(shaped({ tracks: 6, seed: 9 }, { genre: 'house' })).toBe(false)
+    expect(shaped({}, { key: 'Am' })).toBe(true)
+    expect(shaped({}, { bpmMin: '80' })).toBe(true)
+    expect(shaped({ densityPercent: 40 })).toBe(true)
   })
 })

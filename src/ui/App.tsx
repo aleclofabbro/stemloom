@@ -86,6 +86,8 @@ const Workspace = ({ session }: { readonly session: ProjectSession }) => {
             placing={placing}
             onPlacing={setPlacing}
             onNotice={setNotice}
+            filterForm={filterForm}
+            onFilterForm={setFilterForm}
           />
         </main>
         <NoticeBar

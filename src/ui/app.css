@@ -3597,3 +3597,15 @@ a.menu__item:hover {
   width: auto;
   max-width: 100%;
 }
+
+/* What Compose composes from: the library's filter in a line, and how many loops it lets through. */
+.compose__from {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compose__from-filter {
+  color: var(--color-text-muted);
+}

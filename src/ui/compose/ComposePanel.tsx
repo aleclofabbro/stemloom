@@ -3,8 +3,10 @@
 // the panel says so. One line: the genre, how many tracks and sections,
 // and Reshuffle, the gesture the panel is for: another song at every press.
 // Tempo, key, nesting, density, variety and the seed wait under "More". The
-// song it makes replaces the current one, after asking if that holds work of
-// its own.
+// song is composed from the loops the library's filter lets through: genre,
+// tempo and key here are the same fields as in the library, and the panel
+// says the whole filter in a line. The song it makes replaces the current
+// one, after asking if that holds work of its own.
 
 import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
@@ -14,6 +16,7 @@ import { seedOf } from '../../domain/random.ts'
 import { keyOfName } from '../format.ts'
 import { KeyPicker } from '../library/KeyPicker.tsx'
 import { explainComposeProblem, explainSupply } from '../messages.ts'
+import { filterSummaryOf } from '../library/filterForm.ts'
 import { isShapedByMore, nestingDepths, nestingLabels } from './composeForm.ts'
 import type { Composer, ComposeState } from './useComposer.ts'
 
@@ -29,9 +32,9 @@ type ComposePanelProps = {
 const moreId = 'compose-more'
 
 export const ComposePanel = ({ composer, genres, gridIsEmpty, nestedIn }: ComposePanelProps) => {
-  const { form, change } = composer
+  const { form, change, filterForm, changeFilter } = composer
   // Open from the start when the fields under it are not at their defaults: nothing shapes the song unseen.
-  const [more, setMore] = useState(() => isShapedByMore(form))
+  const [more, setMore] = useState(() => isShapedByMore({ form, filter: filterForm }))
   return (
     <section class="compose" aria-label={nestedIn === undefined ? 'Compose a song' : `Compose ${nestedIn}`}>
       <div class="compose__row">
@@ -44,9 +47,9 @@ export const ComposePanel = ({ composer, genres, gridIsEmpty, nestedIn }: Compos
         <Field label="Genre">
           <select
             class="input input--small"
-            value={form.genre}
+            value={filterForm.genre}
             onChange={(event) => {
-              change({ ...form, genre: event.currentTarget.value })
+              changeFilter({ ...filterForm, genre: event.currentTarget.value })
             }}
           >
             <option value="">Any genre</option>
@@ -93,6 +96,7 @@ export const ComposePanel = ({ composer, genres, gridIsEmpty, nestedIn }: Compos
         </div>
       </div>
       {more ? <MoreFields composer={composer} /> : null}
+      <FilterSummary composer={composer} />
     </section>
   )
 }
@@ -101,14 +105,11 @@ export const ComposePanel = ({ composer, genres, gridIsEmpty, nestedIn }: Compos
 
 type ComposeStatusProps = { readonly composer: Composer; readonly nested: boolean }
 
-const ComposeStatus = ({ composer: { state, matching, supply, form, changed, libraryIsEmpty }, nested }: ComposeStatusProps) => {
+const ComposeStatus = ({ composer: { state, supply, form, changed, libraryIsEmpty }, nested }: ComposeStatusProps) => {
   switch (state.type) {
     case 'idle':
       return (
         <span class="compose__status meta numeric" aria-live="polite" title={explainSupply(supply)}>
-          <span class="compose__count">
-            {matching} {matching === 1 ? 'fragment' : 'fragments'}
-          </span>
           {/* Said in the line, not only in its tooltip: with few fragments the song repeats them. */}
           {supply.type === 'repeated' ? <span class="compose__repeats">some repeat</span> : null}
           <span class="compose__seed-note">seed {form.seed}</span>
@@ -162,9 +163,27 @@ const ComposeActions = ({ composer, gridIsEmpty, nested }: ComposeActionsProps) 
     </button>
   )
 
+// --- what it composes from ------------------------------------------------------------------------------
+
+/** The library's filter in a line, and how many loops it lets through: "lo-fi · #dark · 80–95 BPM — 23 loops". */
+const FilterSummary = ({ composer: { filter, matching, shown } }: { readonly composer: Composer }) => {
+  const parts = filterSummaryOf(filter)
+  return (
+    <p class="compose__from meta" title="Compose uses the loops the library's filters let through: change them here or in the library">
+      <span class="compose__from-filter">{parts.length === 0 ? 'The whole library' : parts.join(' · ')}</span>
+      {' — '}
+      <span class="compose__count numeric">
+        {matching} {matching === 1 ? 'loop' : 'loops'}
+        {/* One-shots and long fragments the library shows are left out: said, so the two counts do not disagree unexplained. */}
+        {shown === matching ? null : ` of ${String(shown)} fragments shown`}
+      </span>
+    </p>
+  )
+}
+
 // --- under "More" ---------------------------------------------------------------------------------------
 
-const MoreFields = ({ composer: { form, state, change, compose } }: { readonly composer: Composer }) => (
+const MoreFields = ({ composer: { form, filterForm, state, change, changeFilter, compose } }: { readonly composer: Composer }) => (
   <div class="compose__row compose__more" id={moreId}>
     <Field label="BPM">
       <span class="filters__bpm">
@@ -174,9 +193,9 @@ const MoreFields = ({ composer: { form, state, change, compose } }: { readonly c
           min="0"
           placeholder="min"
           aria-label="Lowest BPM"
-          value={form.bpmMin}
+          value={filterForm.bpmMin}
           onInput={(event) => {
-            change({ ...form, bpmMin: event.currentTarget.value })
+            changeFilter({ ...filterForm, bpmMin: event.currentTarget.value })
           }}
         />
         <span class="filters__dash">–</span>
@@ -186,21 +205,21 @@ const MoreFields = ({ composer: { form, state, change, compose } }: { readonly c
           min="0"
           placeholder="max"
           aria-label="Highest BPM"
-          value={form.bpmMax}
+          value={filterForm.bpmMax}
           onInput={(event) => {
-            change({ ...form, bpmMax: event.currentTarget.value })
+            changeFilter({ ...filterForm, bpmMax: event.currentTarget.value })
           }}
         />
       </span>
     </Field>
     <Field label="Key">
       <KeyPicker
-        value={keyStateOf(form.key)}
+        value={keyStateOf(filterForm.key)}
         label="Key, or its relative"
         noneText="Any key"
         size="small"
         onChange={(picked) => {
-          change({ ...form, key: picked.type === 'declared' ? keyName(picked.key) : '' })
+          changeFilter({ ...filterForm, key: picked.type === 'declared' ? keyName(picked.key) : '' })
         }}
       />
     </Field>

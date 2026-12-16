@@ -1,26 +1,22 @@
-// Composing a song at random from the library: the fragments that pass the
-// filters, a few complexity parameters and a seed make a whole grid, tracks ×
-// sections with nested sections. Chance, not judgement: the result is a base
-// already laid out, to correct by hand. Same seed, same song.
+// Composing a song at random from the library: the loops that pass the
+// library's filter, a few complexity parameters and a seed make a whole grid,
+// tracks × sections with nested sections. Chance, not judgement: the result is
+// a base already laid out, to correct by hand. Same seed, same song. Only
+// loops go in: no one-shot, no section or song, nothing a cell cannot loop.
 
+import type { Tempo } from './bars.ts'
 import type { Fragment, FragmentId } from './fragment.ts'
-import type { Genre } from './genre.ts'
+import { kindOf } from './fragmentKind.ts'
 import { sectionLimits, type Cell, type Grid, type Section, type SectionParams, type Track } from './grid.ts'
-import { declaredKey, keyName, unknownKey, type KeyState, type MusicalKey } from './key.ts'
+import { declaredKey, keyName, unknownKey, type KeyState } from './key.ts'
 import { valueOf } from './known.ts'
-import { searchLibrary, type BpmRange } from './library.ts'
+import { searchLibrary, type LibraryFilter } from './library.ts'
 import { chance, pickOne, seededRandom, shuffled, type Random, type Seed } from './random.ts'
 import { failed, ok, type Result } from './result.ts'
 import { threadsOfInstruments } from './thread.ts'
+import { timingOf } from './timing.ts'
 
 // --- the input ---------------------------------------------------------------------------------
-
-/** Genre first; tempo and key are optional, since the player fits every loop to its section anyway. */
-export type CompositionFilter = {
-  readonly genre?: Genre
-  readonly bpmRange?: BpmRange
-  readonly key?: MusicalKey
-}
 
 /** How deep sections go inside sections: none, or one or two levels. */
 export type NestingDepth = 0 | 1 | 2
@@ -50,7 +46,8 @@ export const defaultSeed: Seed = 1
 
 export type ComposeSongInput = {
   readonly library: readonly Fragment[]
-  readonly filter: CompositionFilter
+  /** The library's filter: a song is composed from the loops the library shows. A key in it is the song's. */
+  readonly filter: LibraryFilter
   readonly complexity: Complexity
   readonly seed: Seed
   /**
@@ -65,6 +62,8 @@ export type ComposeSongInput = {
 
 export type ComposeProblem =
   | { readonly type: 'no_matching_fragments' }
+  /** Fragments pass the filter, but none is a loop: one-shots, sections, songs. */
+  | { readonly type: 'no_matching_loops'; readonly fragments: number }
   | {
       readonly type: 'complexity_out_of_range'
       readonly field: keyof typeof complexityLimits
@@ -88,20 +87,37 @@ export const composeSong = ({
 }: ComposeSongInput): Result<Composition, ComposeProblem> => {
   const problem = complexityProblem(complexity)
   if (problem !== undefined) return failed(problem)
-  const [first, ...rest] = searchLibrary({ fragments: library, filter })
-  if (first === undefined) return failed({ type: 'no_matching_fragments' })
+  const fragments = searchLibrary({ fragments: library, filter })
+  if (fragments.length === 0) return failed({ type: 'no_matching_fragments' })
+  const loops = fragments.filter((fragment) => kindOf(fragment) === 'loop')
+  // Every section of the song, nested ones included, has the same tempo: the song's, or the enclosing section's.
+  const tempo = enclosing?.tempo ?? { bpm: songBpm(loops) }
+  const [first, ...rest] = loops.filter((fragment) => loopsAt({ fragment, tempo }))
+  if (first === undefined) return failed({ type: 'no_matching_loops', fragments: fragments.length })
   const composer = composerOf({ pool: [first, ...rest], complexity, seed })
   const grid = composeGrid({
     composer,
     tracks: complexity.tracks,
     sections:
       enclosing === undefined
-        ? songSections({ composer, filter, count: complexity.sections })
+        ? songSections({ composer, filter, tempo, count: complexity.sections })
         : nestedSections({ enclosing, count: complexity.sections }),
     depth: complexity.depth,
   })
   return ok({ grid, supply: supplyOf({ fragments: composer.pool.length, grid }) })
 }
+
+export type LoopsToComposeInput = { readonly library: readonly Fragment[]; readonly filter: LibraryFilter }
+
+/** The loops of the library a song is composed from: those the filter lets through. */
+export const loopsToCompose = ({ library, filter }: LoopsToComposeInput): readonly Fragment[] =>
+  searchLibrary({ fragments: library, filter }).filter((fragment) => kindOf(fragment) === 'loop')
+
+type LoopsAtInput = { readonly fragment: Fragment; readonly tempo: Tempo }
+
+// A loop of unknown tempo and bars is read from its length at the section's tempo: at some, it is no loop's length.
+const loopsAt = ({ fragment: { metadata, audio }, tempo }: LoopsAtInput): boolean =>
+  timingOf({ metadata, audibleSeconds: audio.audibleSeconds, sectionTempo: tempo }).type !== 'untimed'
 
 // --- one grid, at any level ----------------------------------------------------------------------
 
@@ -325,11 +341,15 @@ const includes = ({ cells, at }: { readonly cells: readonly CellPosition[]; read
 
 // --- the sections of the song --------------------------------------------------------------------
 
-type SongSectionsInput = { readonly composer: Composer; readonly filter: CompositionFilter; readonly count: number }
+type SongSectionsInput = {
+  readonly composer: Composer
+  readonly filter: LibraryFilter
+  readonly tempo: Tempo
+  readonly count: number
+}
 
 /** One tempo and key for the whole song, read from the fragments; bars vary from section to section. */
-const songSections = ({ composer, filter, count }: SongSectionsInput): readonly SectionParams[] => {
-  const tempo = { bpm: songBpm(composer.pool) }
+const songSections = ({ composer, filter, tempo, count }: SongSectionsInput): readonly SectionParams[] => {
   const key = filter.key === undefined ? commonestKey(composer.pool) : declaredKey(filter.key)
   return sectionNames(count).map((name) => ({
     name,

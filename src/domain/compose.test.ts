@@ -4,6 +4,7 @@ import {
   defaultComplexity,
   defaultSeed,
   loopCellsIn,
+  loopsToCompose,
   type Complexity,
   type ComposeSongInput,
   type Composition,
@@ -12,6 +13,7 @@ import { unknownMetadata, type Fragment, type FragmentMetadata } from './fragmen
 import { cellAt, type Cell, type Grid } from './grid.ts'
 import { declaredKey, readKey } from './key.ts'
 import { declared, valueOf } from './known.ts'
+import { planGrid } from './renderPlan.ts'
 
 const fragment = (id: string, metadata: Partial<FragmentMetadata>): Fragment => ({
   id,
@@ -211,5 +213,49 @@ describe('composeSong, the roles of the tracks', () => {
         })
       })
     })
+  })
+})
+
+describe('composeSong, from the library filter', () => {
+  const at = (id: string, seconds: number, metadata: Partial<FragmentMetadata> = {}, tags: readonly string[] = []): Fragment => ({
+    ...fragment(id, metadata),
+    audio: { id: `audio-${id}`, format: 'wav', audibleSeconds: seconds },
+    tags,
+  })
+  const mixed: readonly Fragment[] = [
+    ...library.map((each, index) => ({ ...each, tags: index % 2 === 0 ? ['dark'] : ['bright'] })),
+    at('hit', 0.3, { genre: lofi }, ['dark']),
+    at('long-take', 150, { genre: lofi }, ['dark']),
+    { ...at('render', 8, { genre: lofi, bpm: bpm(88) }, ['dark']), origin: { type: 'rendered_song', from: 'Song', renderer: 'preview', seed: 1, transitions: 0 } },
+    // Of unknown tempo, a loop at 120 BPM and no loop's length at the lo-fi tempo.
+    at('odd', 1.6, { genre: lofi }, ['dark']),
+  ]
+  const filter = { genre: 'lo-fi', tags: { all: ['dark'], any: [], none: [] }, bpmRange: { min: 80, max: 95 } }
+  const composeMixed = (seed: number) =>
+    composed(composeSong({ library: mixed, filter, complexity: { ...defaultComplexity, depth: 2, density: 1 }, seed }))
+
+  it('takes every cell from the loops the filter lets through', () => {
+    const allowed = new Set(loopsToCompose({ library: mixed, filter }).map(({ id }) => id))
+    expect([...allowed].every((id) => id.startsWith('lofi-'))).toBe(true)
+    ;[1, 2, 3, 4, 5].forEach((seed) => {
+      expect(fragmentIdsIn(composeMixed(seed).grid).every((id) => allowed.has(id))).toBe(true)
+    })
+  })
+
+  it('never puts in a cell what is not a loop: one-shots, long takes, rendered songs', () => {
+    ;[1, 2, 3, 4, 5].forEach((seed) => {
+      const { grid } = composeMixed(seed)
+      expect(JSON.stringify(planGrid({ grid, library: mixed }))).not.toContain('not_a_loop')
+      expect(fragmentIdsIn(grid).some((id) => ['hit', 'long-take', 'render', 'odd'].includes(id))).toBe(false)
+    })
+  })
+
+  it('gives the same song for the same seed and filter', () => {
+    expect(composeMixed(4)).toEqual(composeMixed(4))
+  })
+
+  it('says when fragments pass the filter but none is a loop', () => {
+    const outcome = composeSong({ library: mixed, filter: { genre: 'lo-fi', kind: 'one_shot' }, complexity: defaultComplexity, seed: 1 })
+    expect(outcome).toEqual({ type: 'failed', error: { type: 'no_matching_loops', fragments: 1 } })
   })
 })

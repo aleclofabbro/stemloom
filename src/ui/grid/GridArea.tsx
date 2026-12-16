@@ -25,7 +25,7 @@ import { planBars, planGrid, playsAnything } from '../../domain/renderPlan.ts'
 import { ComposePanel } from '../compose/ComposePanel.tsx'
 import type { Generator } from '../generator.ts'
 import { useComposer } from '../compose/useComposer.ts'
-import { genresIn } from '../library/filterForm.ts'
+import { genresIn, type FilterForm } from '../library/filterForm.ts'
 import { explainGridEditProblem, explainNestedContext } from '../messages.ts'
 import { explainPlacing, placingNothing, type Placing } from '../placing.ts'
 import type { ProjectSession } from '../project/useOpenProject.ts'
@@ -54,13 +54,16 @@ type GridAreaProps = {
   readonly placing: Placing
   readonly onPlacing: (placing: Placing) => void
   readonly onNotice: (notice: Notice) => void
+  /** The library's filter: what Compose composes from. */
+  readonly filterForm: FilterForm
+  readonly onFilterForm: (form: FilterForm) => void
 }
 
 const songPath: GridPath = []
 
 const sectionsLoopByDefault = true
 
-export const GridArea = ({ session, generator, steps, placing, onPlacing, onNotice }: GridAreaProps) => {
+export const GridArea = ({ session, generator, steps, placing, onPlacing, onNotice, filterForm, onFilterForm }: GridAreaProps) => {
   const { song, library } = session.project
   const tips = useTips()
   const { path: askedPath, go } = useGridPathInUrl()
@@ -147,6 +150,8 @@ export const GridArea = ({ session, generator, steps, placing, onPlacing, onNoti
       setComposing(true)
     },
     onNotice,
+    filterForm,
+    onFilterForm,
   })
   // A song that has just started takes the focus to Play: the press that made it is followed by the one that sounds it.
   const playRef = useRef<HTMLButtonElement>(null)
