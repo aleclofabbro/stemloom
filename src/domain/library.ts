@@ -12,7 +12,7 @@ export type BpmRange = { readonly min: number; readonly max: number }
 export type LibraryFilter = {
   /**
    * Words that must all appear among those a fragment's row shows: name, origin
-   * badge, genre, instrument, key, tempo, bars and meter; and in where it came from
+   * badge, genre, instrument, key, tempo, bars, meter and tags; and in where it came from
    * (file name, brief, stem).
    */
   readonly text?: string
@@ -81,6 +81,7 @@ const searchableTextOf = (fragment: Fragment): string => {
     bpm === undefined ? '' : `${String(Math.round(bpm * 10) / 10)} bpm`,
     bars === undefined ? '' : `${String(bars)} ${bars === 1 ? 'bar' : 'bars'}`,
     meter === undefined ? '' : meterName(meter),
+    ...fragment.tags,
   ]
     .join(' ')
     .toLowerCase()

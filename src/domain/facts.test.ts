@@ -14,7 +14,7 @@ const entry = (id: string): FragmentEntry => ({
 })
 
 const history: readonly Fact[] = [
-  { type: 'fragment_imported', at, fragment: entry('sub'), fileName: 'Drill 90BPM 4Bars Sub Loop Am.wav' },
+  { type: 'fragment_imported', at, fragment: entry('sub'), fileName: 'Drill 90BPM 4Bars Sub Loop Am.wav', tags: [] },
   { type: 'loop_generated', at, fragment: entry('hats'), brief: 'trap hats, 140 BPM' },
   { type: 'section_generated', at, fragment: entry('song'), prompt: 'Warm lo-fi hip hop, 90 BPM, A minor' },
   {
@@ -86,7 +86,7 @@ describe('foldFacts', () => {
   it('keeps going past facts it cannot apply, and says why', () => {
     const broken: readonly Fact[] = [
       ...history,
-      { type: 'fragment_imported', at, fragment: entry('sub'), fileName: 'again.wav' },
+      { type: 'fragment_imported', at, fragment: entry('sub'), fileName: 'again.wav', tags: [] },
       { type: 'stems_separated', at, parentId: 'ghost', stems: [] },
       {
         type: 'grid_edited',
@@ -168,9 +168,9 @@ describe('undo and redo', () => {
 
   it('never takes a fragment out of the library: what came in after the step stays', () => {
     const facts: readonly Fact[] = [
-      { type: 'fragment_imported', at: 't0', fragment: entry('one'), fileName: 'one.wav' },
+      { type: 'fragment_imported', at: 't0', fragment: entry('one'), fileName: 'one.wav', tags: [] },
       added('a', 't1'),
-      { type: 'fragment_imported', at: 't2', fragment: entry('two'), fileName: 'two.wav' },
+      { type: 'fragment_imported', at: 't2', fragment: entry('two'), fileName: 'two.wav', tags: [] },
       undone('t3'),
     ]
     const project = foldFacts(facts)
@@ -217,7 +217,7 @@ describe('renaming and removing fragments', () => {
   })
 
   it('keeps a fragment imported after the removal through Undo and Redo', () => {
-    const imported: Fact = { type: 'fragment_imported', at: 't10', fragment: entry('new'), fileName: 'new.wav' }
+    const imported: Fact = { type: 'fragment_imported', at: 't10', fragment: entry('new'), fileName: 'new.wav', tags: [] }
     const facts = [...songUsingSub, removed, imported, later('step_undone', 't11'), later('step_redone', 't12')]
     expect(libraryIds(facts)).toEqual(['hats', 'song', 'song-vocals', 'song-instrumental', 'new'])
   })

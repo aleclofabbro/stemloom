@@ -63,6 +63,31 @@ describe('decodeFacts', () => {
     })
   })
 
+  it('reads tags put on and taken off, and colours picked for them', () => {
+    const tags = [
+      { type: 'fragment_tags_changed', at: 't', fragmentIds: ['a', 'b'], add: ['pack/vol1'], remove: ['old'] },
+      { type: 'tag_styled', at: 't', tag: 'pack/vol1', color: 3 },
+    ]
+    expect(decodeFacts(tags)).toEqual({ type: 'ok', value: tags })
+    expect(decodeFacts([{ ...tags[1], color: 9 }]).type).toBe('failed')
+  })
+
+  it('reads an import written before tags as one without, and one after with its own', () => {
+    const imported = {
+      type: 'fragment_imported',
+      at: 't',
+      fileName: 'a.wav',
+      fragment: { id: 'a', name: 'A', audio: { id: 'a', format: 'wav', audibleSeconds: 4 }, metadata: { bpm: { type: 'unknown' }, key: { type: 'unknown' } } },
+    }
+    const tagsOf = (value: unknown) => {
+      const decoded = decodeFacts([value])
+      const fact = decoded.type === 'ok' ? decoded.value[0] : undefined
+      return fact?.type === 'fragment_imported' ? fact.tags : undefined
+    }
+    expect(tagsOf(imported)).toEqual([])
+    expect(tagsOf({ ...imported, tags: ['pack/vol1'] })).toEqual(['pack/vol1'])
+  })
+
   it('reads a description that carries only what changed', () => {
     const described = { type: 'fragment_described', at: 't', fragmentId: 'a', patch: { genre: { type: 'unknown' } } }
     expect(decodeFacts([described])).toEqual({ type: 'ok', value: [described] })

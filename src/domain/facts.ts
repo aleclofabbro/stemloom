@@ -22,6 +22,7 @@ import {
   type GridEditProblem,
   type GridPath,
 } from './grid.ts'
+import { retagged, type TagColor, type TagColors, type TagName, noTagColors } from './tags.ts'
 
 /** A fragment as a fact brings it in; its origin is the kind of fact. */
 export type FragmentEntry = {
@@ -40,6 +41,8 @@ export type Fact =
       readonly at: string
       readonly fragment: FragmentEntry
       readonly fileName: string
+      /** Tags it comes in with: the folder it was dropped in. Facts written before tags have none. */
+      readonly tags: readonly TagName[]
     }
   | {
       readonly type: 'loop_generated'
@@ -73,6 +76,19 @@ export type Fact =
       readonly fragmentId: FragmentId
       readonly patch: MetadataPatch
     }
+  /**
+   * Tags put on some fragments and taken off them: a difference, not the
+   * whole list, so that two changes in quick succession each keep the other's.
+   */
+  | {
+      readonly type: 'fragment_tags_changed'
+      readonly at: string
+      readonly fragmentIds: readonly FragmentId[]
+      readonly add: readonly TagName[]
+      readonly remove: readonly TagName[]
+    }
+  /** A colour picked for a tag, in place of the one of its name. */
+  | { readonly type: 'tag_styled'; readonly at: string; readonly tag: TagName; readonly color: TagColor }
   /** A new name for a fragment: what the library and the cells show. */
   | { readonly type: 'fragment_renamed'; readonly at: string; readonly fragmentId: FragmentId; readonly name: string }
   /**
@@ -113,7 +129,7 @@ export type Composed = {
 }
 
 /** The project as a step found it, or left it: what Undo and Redo go back to. */
-export type Moment = Pick<Project, 'library' | 'song' | 'removed' | 'composed'>
+export type Moment = Pick<Project, 'library' | 'song' | 'removed' | 'composed' | 'tagColors'>
 
 /**
  * A step is what one gesture changed: the edits and corrections recorded at
@@ -137,6 +153,8 @@ export type Project = {
   readonly removed: readonly FragmentId[]
   /** The last composition, if any. */
   readonly composed: Composed | undefined
+  /** The colours picked for tags. */
+  readonly tagColors: TagColors
   readonly rejected: readonly RejectedFact[]
   readonly history: History
 }
@@ -148,6 +166,7 @@ export const emptyProject: Project = {
   song: emptyGrid,
   removed: [],
   composed: undefined,
+  tagColors: noTagColors,
   rejected: [],
   history: noHistory,
 }
@@ -188,7 +207,7 @@ type RememberStepInput = { readonly before: Project; readonly after: Project; re
 
 // The first fact of a step keeps the moment before it; the facts that follow at the same moment add to the step.
 const rememberStep = ({ before, after, fact }: RememberStepInput): Project => {
-  const changed = after.song !== before.song || after.library !== before.library
+  const changed = after.song !== before.song || after.library !== before.library || after.tagColors !== before.tagColors
   if (!isUndoable(fact) || !changed || before.history.stepAt === fact.at) return after
   return { ...after, history: { past: [...before.history.past, momentOf(before)], future: [], stepAt: fact.at } }
 }
@@ -196,13 +215,21 @@ const rememberStep = ({ before, after, fact }: RememberStepInput): Project => {
 const undoableFacts: ReadonlySet<Fact['type']> = new Set([
   'grid_edited',
   'fragment_described',
+  'fragment_tags_changed',
+  'tag_styled',
   'fragment_renamed',
   'fragment_removed',
 ])
 
 const isUndoable = (fact: ChangingFact): boolean => undoableFacts.has(fact.type)
 
-const momentOf = ({ library, song, removed, composed }: Project): Moment => ({ library, song, removed, composed })
+const momentOf = ({ library, song, removed, composed, tagColors }: Project): Moment => ({
+  library,
+  song,
+  removed,
+  composed,
+  tagColors,
+})
 
 const stepBack = ({ project, fact }: FactInput<'step_undone'>): Project => {
   const { past, future } = project.history
@@ -253,6 +280,10 @@ const changeProject = ({ project, fact }: { readonly project: Project; readonly 
       return separateStems({ project, fact })
     case 'fragment_described':
       return describeFragment({ project, fact })
+    case 'fragment_tags_changed':
+      return changeTags({ project, fact })
+    case 'tag_styled':
+      return { ...project, tagColors: { ...project.tagColors, [fact.tag]: fact.color } }
     case 'fragment_renamed':
       return renameFragment({ project, fact })
     case 'fragment_removed':
@@ -266,7 +297,12 @@ const changeProject = ({ project, fact }: { readonly project: Project; readonly 
 
 type NewFragmentFact = FactOf<'fragment_imported' | 'loop_generated' | 'section_generated' | 'demo_loop_added' | 'song_rendered'>
 
-const fragmentOf = (fact: NewFragmentFact): Fragment => ({ ...fact.fragment, origin: originOf(fact), addedAt: fact.at })
+const fragmentOf = (fact: NewFragmentFact): Fragment => ({
+  ...fact.fragment,
+  origin: originOf(fact),
+  addedAt: fact.at,
+  tags: fact.type === 'fragment_imported' ? fact.tags : [],
+})
 
 const originOf = (fact: NewFragmentFact): FragmentOrigin => {
   switch (fact.type) {
@@ -302,6 +338,7 @@ const separateStems = ({ project, fact }: FactInput<'stems_separated'>): Project
       ...entry,
       origin: { type: 'stem_of', parentId: fact.parentId, stemName },
       addedAt: fact.at,
+      tags: [],
     }),
   )
   return addFragments({ project, fact, fragments: stems })
@@ -316,6 +353,18 @@ const describeFragment = ({ project, fact }: FactInput<'fragment_described'>): P
 
 const renameFragment = ({ project, fact }: FactInput<'fragment_renamed'>): Project =>
   changeFragment({ project, fact, change: (fragment) => ({ ...fragment, name: fact.name }) })
+
+// Every fragment named must be in the library: a change to some of them only is not the change recorded.
+const changeTags = ({ project, fact }: FactInput<'fragment_tags_changed'>): Project => {
+  const missing = fact.fragmentIds.find((fragmentId) => !isInLibrary({ project, fragmentId }))
+  if (missing !== undefined) return reject({ project, fact, reason: { type: 'unknown_fragment', fragmentId: missing } })
+  return {
+    ...project,
+    library: project.library.map((fragment) =>
+      fact.fragmentIds.includes(fragment.id) ? { ...fragment, tags: retagged({ tags: fragment.tags, add: fact.add, remove: fact.remove }) } : fragment,
+    ),
+  }
+}
 
 type ChangeFragmentInput = {
   readonly project: Project
@@ -382,6 +431,8 @@ const fragmentEntriesOf = (fact: Fact): readonly FragmentEntry[] => {
     case 'stems_separated':
       return fact.stems
     case 'fragment_described':
+    case 'fragment_tags_changed':
+    case 'tag_styled':
     case 'fragment_renamed':
     case 'fragment_removed':
     case 'grid_edited':

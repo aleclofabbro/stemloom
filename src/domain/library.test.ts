@@ -11,6 +11,7 @@ const fragment = (id: string, name: string, metadata: Partial<FragmentMetadata>)
   audio: { id: `audio-${id}`, format: 'wav', audibleSeconds: 4 },
   metadata: { ...unknownMetadata, ...metadata },
   addedAt: '2026-12-13T10:00:00Z',
+  tags: [],
 })
 
 const am = readKey('Am')
@@ -67,6 +68,11 @@ describe('searchLibrary', () => {
     expect(ids({ genre: 'Lo-Fi' })).toEqual(['pad'])
     expect(ids({ genre: 'house' })).toEqual([])
     expect(ids({ text: 'lo-fi' })).toEqual(['pad'])
+  })
+
+  it('finds a tag as text', () => {
+    const tagged: Fragment = { ...fragment('tagged', 'Plain', {}), tags: ['pack/lofi vol1'] }
+    expect(searchLibrary({ fragments: [...fragments, tagged], filter: { text: 'lofi vol1' } }).map(({ id }) => id)).toEqual(['tagged'])
   })
 
   it('filters by instrument and combines filters', () => {

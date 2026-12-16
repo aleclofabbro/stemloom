@@ -90,7 +90,8 @@ const gridEdit = tagged({
 })
 
 const factShapes = tagged({
-  fragment_imported: object({ at: string, fragment: fragmentEntry, fileName: string }),
+  // Facts written before tags have none.
+  fragment_imported: object({ at: string, fragment: fragmentEntry, fileName: string, tags: withDefault({ decode: array(string), fallback: [] }) }),
   loop_generated: object({ at: string, fragment: fragmentEntry, brief: string }),
   section_generated: object({ at: string, fragment: fragmentEntry, prompt: string }),
   demo_loop_added: object({ at: string, fragment: fragmentEntry }),
@@ -107,6 +108,8 @@ const factShapes = tagged({
   fragment_described: object({ at: string, fragmentId: string, patch: partial(metadataFields) }),
   // Written before descriptions carried only what changed: the whole metadata, read as a patch of every field.
   fragment_metadata_corrected: object({ at: string, fragmentId: string, metadata }),
+  fragment_tags_changed: object({ at: string, fragmentIds: array(string), add: array(string), remove: array(string) }),
+  tag_styled: object({ at: string, tag: string, color: literal(1, 2, 3, 4, 5, 6, 7, 8) }),
   fragment_renamed: object({ at: string, fragmentId: string, name: string }),
   fragment_removed: object({ at: string, fragmentId: string }),
   grid_edited: object({ at: string, edit: gridEdit }),

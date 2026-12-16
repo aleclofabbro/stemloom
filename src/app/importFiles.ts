@@ -70,9 +70,9 @@ const importAudioFile = async ({ ports, library, file }: ImportAudioFileInput): 
     metadata: metadataFromFileName(file.name),
   })
   const at = ports.now()
-  const fact: Fact = { type: 'fragment_imported', at, fragment: entry, fileName: file.name }
+  const fact: Fact = { type: 'fragment_imported', at, fragment: entry, fileName: file.name, tags: [] }
   await ports.store.appendFact(fact)
-  return { type: 'imported', fact, fragment: { ...entry, origin: { type: 'imported', fileName: file.name }, addedAt: at } }
+  return { type: 'imported', fact, fragment: { ...entry, origin: { type: 'imported', fileName: file.name }, addedAt: at, tags: [] } }
 }
 
 const mimeFormats: Readonly<Record<string, AudioFormat>> = {
