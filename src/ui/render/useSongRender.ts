@@ -69,6 +69,10 @@ export type SongRender = {
   /** Closes the dialog; not while a render runs. */
   readonly close: () => void
   readonly togglePlay: () => void
+  /** Plays the result from this point, in seconds of its audio. */
+  readonly seek: (seconds: number) => void
+  /** Where the result plays, in seconds of its audio; undefined when it does not. */
+  readonly positionSeconds: () => number | undefined
   readonly download: () => void
 }
 
@@ -98,7 +102,7 @@ export const useSongRender = ({ session, generator, grid, from, gridPlan, trackG
     setState((current) => (current.type === 'ready' ? { ...current, playing: false } : current))
   }
 
-  const play = async ({ fragment }: RenderedResult) => {
+  const play = async ({ fragment }: RenderedResult, fromSeconds?: number) => {
     release.current = transport.begin({ scope: { type: 'clip', fragmentId: fragment.id }, stop: stopPlaying })
     setState((current) => (current.type === 'ready' ? { ...current, playing: true } : current))
     const clip = await session.clips.clipOf(fragment.audio.id)
@@ -106,7 +110,7 @@ export const useSongRender = ({ session, generator, grid, from, gridPlan, trackG
       stopPlaying()
       return
     }
-    player.play({ buffer: clip.clip.buffer, loop: undefined, onEnded: stopPlaying })
+    player.play({ buffer: clip.clip.buffer, loop: undefined, fromSeconds, onEnded: stopPlaying })
   }
 
   const run = async (offer: RenderOffer) => {
@@ -194,6 +198,12 @@ export const useSongRender = ({ session, generator, grid, from, gridPlan, trackG
       if (state.playing) stopPlaying()
       else void play(state.result)
     },
+    seek: (seconds) => {
+      if (state.type !== 'ready') return
+      const jumps = state.playing && player.seek(seconds).type === 'seeking'
+      if (!jumps) void play(state.result, seconds)
+    },
+    positionSeconds: player.positionSeconds,
     download: () => {
       if (state.type === 'ready') void download(state.result)
     },

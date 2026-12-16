@@ -1,5 +1,6 @@
 // A line moving across a section's column while it plays. It reads the audio
-// clock at every frame and moves itself: the grid does not re-render.
+// clock at every frame and moves itself: the grid does not re-render. While
+// nothing plays, a still line marks the cursor, where the next play starts.
 
 import { useRef } from 'preact/hooks'
 import type { TimelineEntry } from '../../domain/renderPlan.ts'
@@ -41,3 +42,21 @@ export const Playhead = ({ entry, column, rows, positionSeconds }: PlayheadProps
     </div>
   )
 }
+
+type ParkedPlayheadProps = {
+  /** How far across the section's column the cursor waits. */
+  readonly fraction: number
+  readonly column: number
+  readonly rows: number
+}
+
+/** The cursor while nothing plays: a still line where the next play starts. */
+export const ParkedPlayhead = ({ fraction, column, rows }: ParkedPlayheadProps) => (
+  <div
+    class="playhead playhead--parked"
+    style={{ gridColumn: `${String(column)} / span 1`, gridRow: `${String(firstTrackRow)} / span ${String(rows)}` }}
+    aria-hidden="true"
+  >
+    <div class="playhead__line" style={{ left: `${String(fraction * 100)}%` }} />
+  </div>
+)

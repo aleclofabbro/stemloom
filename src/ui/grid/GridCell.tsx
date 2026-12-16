@@ -1,8 +1,10 @@
 // One cell: empty, a loop (its waveform, once per pass of the section, and how
 // it is fitted), or a nested section (a small map of its own grid). A fragment
 // dragged from the library drops into any cell, and so does another cell,
-// moved or copied; the same is done without dragging, by picking one and
-// pressing the other. The figures at its foot open into words when pressed.
+// dragged with Alt held, moved or copied; the same is done without dragging,
+// by picking one and pressing the other. The figures at its foot open into
+// words when pressed. Across the cell runs the section's time: shift+click
+// moves the cursor there, on any cell, the nested section's map included.
 
 import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
@@ -16,6 +18,7 @@ import { draggedFragmentId, isDraggingFragment } from '../library/fragmentDrag.t
 import { draggedCell, isDraggingCell, startCellDrag } from './cellDrag.ts'
 import { explainFit, explainUnplayable, isRestretched } from '../messages.ts'
 import { Menu } from '../shell/Menu.tsx'
+import { fractionAcross, isSeekClick, keepSelectionOnSeek, seekHint } from '../shell/seekGesture.ts'
 import { Waveform } from '../waveform/Waveform.tsx'
 import { threadClass } from './thread.ts'
 
@@ -58,9 +61,11 @@ type GridCellProps = {
   readonly onAction: (action: CellAction) => void
   /** Zooms into the nested section. */
   readonly onOpen: () => void
+  /** Moves the cursor this far across the section. */
+  readonly onSeek: (fraction: number) => void
 }
 
-export const GridCell = ({ label, at, thread, silenced, cell, plan, clips, target, onAction, onOpen }: GridCellProps) => {
+export const GridCell = ({ label, at, thread, silenced, cell, plan, clips, target, onAction, onOpen, onSeek }: GridCellProps) => {
   const [droppingHere, setDroppingHere] = useState(false)
   const clear = () => {
     onAction({ type: 'clear' })
@@ -74,9 +79,21 @@ export const GridCell = ({ label, at, thread, silenced, cell, plan, clips, targe
       class={`cell cell--${cell.type} ${thread}${states}`}
       role="group"
       aria-label={label}
+      title={cell.type === 'empty' ? seekHint : `${seekHint} · Alt+drag: move to another cell (Ctrl too: copy)`}
       draggable={cell.type !== 'empty'}
       onDragStart={(event) => {
+        // Only with Alt: a plain press and move is not taken for a drag.
+        if (!event.altKey) {
+          event.preventDefault()
+          return
+        }
         if (event.dataTransfer !== null) startCellDrag({ data: event.dataTransfer, from: at })
+      }}
+      onMouseDown={keepSelectionOnSeek}
+      onClick={(event) => {
+        if (!isSeekClick(event) || !seeksFrom(event.target)) return
+        event.preventDefault()
+        onSeek(fractionAcross({ element: event.currentTarget, clientX: event.clientX }))
       }}
       onDragOver={(event) => {
         if (!isDraggingFragment(event.dataTransfer) && !isDraggingCell(event.dataTransfer)) return
@@ -88,7 +105,8 @@ export const GridCell = ({ label, at, thread, silenced, cell, plan, clips, targe
       }}
       onDrop={(event) => {
         setDroppingHere(false)
-        const dropped = event.dataTransfer === null ? undefined : droppedOf({ data: event.dataTransfer, copies: event.ctrlKey || event.altKey })
+        // Alt started the drag: Ctrl as well makes it a copy.
+        const dropped = event.dataTransfer === null ? undefined : droppedOf({ data: event.dataTransfer, copies: event.ctrlKey })
         if (dropped === undefined) return
         event.preventDefault()
         onAction(dropped)
@@ -128,9 +146,13 @@ export const GridCell = ({ label, at, thread, silenced, cell, plan, clips, targe
 /** Marks the button of a cell that takes what is being placed: the arrow keys move among them. */
 export const cellTargetAttribute = 'data-cell-target'
 
+// Shift+click seeks from the cell's surface, its waveform and the nested map; its buttons and menu keep the press.
+const seeksFrom = (target: EventTarget | null): boolean =>
+  target instanceof Element && (target.closest('.nested') !== null || target.closest('button, input, select, .menu, .cell__explained') === null)
+
 type DroppedOfInput = { readonly data: DataTransfer; readonly copies: boolean }
 
-// A fragment of the library, or a cell of this grid: moved, or copied with Ctrl or Alt held.
+// A fragment of the library, or a cell of this grid: moved, or copied with Ctrl held.
 const droppedOf = ({ data, copies }: DroppedOfInput): CellAction | undefined => {
   const fragmentId = draggedFragmentId(data)
   if (fragmentId !== undefined) return { type: 'loop', fragmentId }
@@ -221,7 +243,15 @@ type NestedCellProps = FilledCellProps & {
 const NestedCell = ({ grid, plan, onOpen, onClear, onPick }: NestedCellProps) => (
   <>
     <CellTitle name="Nested section" onClear={onClear} onPick={onPick} />
-    <button type="button" class="nested" title="Open: zoom into this section" onClick={onOpen}>
+    <button
+      type="button"
+      class="nested"
+      title={`Open: zoom into this section · ${seekHint}`}
+      onClick={(event) => {
+        // Shift+click is the cell's: it moves the cursor, it does not open.
+        if (!isSeekClick(event)) onOpen()
+      }}
+    >
       <MiniGrid grid={grid} />
       <span class="nested__open">
         Open <span aria-hidden="true">›</span>

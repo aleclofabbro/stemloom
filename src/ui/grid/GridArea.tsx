@@ -4,7 +4,7 @@
 // in view with a random one; a song not started yet shows where to start
 // instead of an empty grid. A loop picked in the library, or a cell picked
 // here, is put down by pressing cells; Escape puts it back, closes Compose,
-// then goes up a level.
+// then goes up a level. Home takes the cursor back to the start.
 
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { editGrid } from '../../app/editGrid.ts'
@@ -123,6 +123,7 @@ export const GridArea = ({ session, generator, steps, placing, onPlacing, onNoti
     if (wasLevel.current === level) return
     wasLevel.current = level
     player.stop()
+    player.rewind()
     if (placing.type === 'cell') onPlacing(placingNothing)
   }, [level])
 
@@ -184,11 +185,17 @@ export const GridArea = ({ session, generator, steps, placing, onPlacing, onNoti
   }
   const latestEscape = useRef(escape)
   latestEscape.current = escape
+  const latestRewind = useRef(player.rewind)
+  latestRewind.current = player.rewind
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       // A menu, a sheet or a field that used the key has said so; a field being typed in keeps it.
-      if (event.key !== 'Escape' || event.defaultPrevented || typesText(event.target)) return
-      latestEscape.current()
+      if (event.defaultPrevented || typesText(event.target)) return
+      if (event.key === 'Escape') latestEscape.current()
+      if (event.key === 'Home' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+        event.preventDefault()
+        latestRewind.current()
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => {
@@ -282,7 +289,7 @@ export const GridArea = ({ session, generator, steps, placing, onPlacing, onNoti
           }}
         />
       )}
-      <RenderDialog render={render} />
+      <RenderDialog render={render} clips={session.clips} />
     </section>
   )
 }

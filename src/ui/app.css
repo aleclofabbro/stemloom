@@ -3185,3 +3185,52 @@ a.menu__item:hover {
 .video-dialog__play .icon-play {
   scale: 1.8;
 }
+
+/* --- the cursor: shift+click plays from a point -------------------------------------------------- */
+
+/* A waveform that shows where it plays: the library's rows, the rendered song. */
+.seekable-waveform {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.seekable-waveform__line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: var(--radius-pill);
+  background: var(--color-playhead);
+  pointer-events: none;
+}
+
+/* The cursor while nothing plays: the line, still and lighter, without the lit column or the trail. */
+.playhead.playhead--parked {
+  background: none;
+}
+
+.playhead--parked .playhead__line {
+  opacity: 0.55;
+}
+
+.playhead--parked .playhead__line::before {
+  display: none;
+}
+
+/* The overview's still line sits in its section's block. */
+.overview__section {
+  position: relative;
+}
+
+.overview__line--parked {
+  opacity: 0.55;
+}
+
+/* The rendered song's waveform, between the line that names it and its buttons. */
+.render-wave {
+  display: flex;
+  margin-block: var(--space-2);
+}

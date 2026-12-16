@@ -3,12 +3,15 @@
 // track plays. It shows the
 // form of the song when the grid itself is wider than the screen: the sections
 // off screen are dimmed, a press brings one into view, and a line crosses it
-// all while the song plays.
+// all while the song plays. Shift+click puts the cursor there as well; a
+// still line marks the cursor while nothing plays.
 
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { placeAcrossPasses, type CursorPlace } from '../../domain/cursor.ts'
 import { cellAt, repeatOf, type Grid, type SectionId, type Track } from '../../domain/grid.ts'
 import type { GridPlan, TimelineEntry } from '../../domain/renderPlan.ts'
 import { formatClock } from '../format.ts'
+import { fractionAcross, isSeekClick, keepSelectionOnSeek, seekHint } from '../shell/seekGesture.ts'
 import { useAnimationFrame } from '../shell/useAnimationFrame.ts'
 import { threadClass } from './thread.ts'
 
@@ -21,13 +24,17 @@ type SongOverviewProps = {
   /** What plays now, section by section; empty when nothing does. */
   readonly timeline: readonly TimelineEntry[]
   readonly positionSeconds: () => number | undefined
+  /** The cursor, while nothing plays. */
+  readonly parked: CursorPlace | undefined
   readonly onShow: (sectionId: SectionId) => void
+  /** Moves the cursor there, and brings its section into view. */
+  readonly onSeek: (place: CursorPlace) => void
 }
 
 // More tracks than this would be hairlines: the first ones draw the form well enough.
 const mostTracksDrawn = 8
 
-export const SongOverview = ({ grid, plan, inView, timeline, positionSeconds, onShow }: SongOverviewProps) => {
+export const SongOverview = ({ grid, plan, inView, timeline, positionSeconds, parked, onShow, onSeek }: SongOverviewProps) => {
   const strip = useRef<HTMLDivElement>(null)
   const line = useRef<HTMLSpanElement>(null)
   // The section the line is in: it changes a few times a song, so it can be state.
@@ -66,9 +73,18 @@ export const SongOverview = ({ grid, plan, inView, timeline, positionSeconds, on
               style={{ flexGrow: String(Math.max(seconds, 0.001)) }}
               data-overview-section={section.id}
               aria-label={`Show ${section.name}: ${String(section.bars)} bars${times}, ${formatClock(seconds)}`}
-              title={`${section.name} · ${String(section.bars)} bars${times} · ${formatClock(seconds)}`}
-              onClick={() => {
-                onShow(section.id)
+              title={`${section.name} · ${String(section.bars)} bars${times} · ${formatClock(seconds)} · ${seekHint}`}
+              onMouseDown={keepSelectionOnSeek}
+              onClick={(event) => {
+                if (isSeekClick(event))
+                  onSeek(
+                    placeAcrossPasses({
+                      sectionId: section.id,
+                      passes: repeat,
+                      fraction: fractionAcross({ element: event.currentTarget, clientX: event.clientX }),
+                    }),
+                  )
+                else onShow(section.id)
               }}
             >
               <span class="overview__tracks" aria-hidden="true">
@@ -76,6 +92,13 @@ export const SongOverview = ({ grid, plan, inView, timeline, positionSeconds, on
                   <OverviewTrack key={track.id} track={track} trackIndex={trackIndex} filled={cellAt({ section, trackId: track.id }).type !== 'empty'} />
                 ))}
               </span>
+              {parked?.sectionId === section.id ? (
+                <span
+                  class="overview__line overview__line--parked"
+                  style={{ left: `${String(((Math.min(parked.pass, repeat - 1) + parked.fraction) / repeat) * 100)}%` }}
+                  aria-hidden="true"
+                />
+              ) : null}
               <span class="overview__name" aria-hidden="true">
                 <span class="overview__name-text">{section.name}</span>
                 {repeat === 1 ? null : <span class="overview__repeat numeric">{times}</span>}

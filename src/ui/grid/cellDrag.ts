@@ -1,5 +1,5 @@
 // Dragging what a cell holds to another cell of the grid in view: the drop
-// reads where it came from under this type. Moved, or copied with Ctrl or Alt.
+// reads where it came from under this type. Dragged with Alt held; moved, or copied with Ctrl as well.
 
 import type { GridStep } from '../../domain/grid.ts'
 

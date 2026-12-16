@@ -1,17 +1,24 @@
 // The dialog of "Render with ElevenMusic": what will happen and what it
 // should cost, before anything is spent; then the steps as they go; then the
-// result, to play and download, or what went wrong in plain words.
+// result, to play (from any point of its waveform, by shift+click) and
+// download, or what went wrong in plain words.
 
 import { useEffect, useRef } from 'preact/hooks'
+import type { BrowserClips } from '../../adapters/audio/browserClips.ts'
 import type { RenderStage } from '../../app/renderSong.ts'
 import { creditsPerMinute } from '../../domain/songRender.ts'
 import { formatClock } from '../format.ts'
+import { SeekableWaveform } from '../waveform/SeekableWaveform.tsx'
 import { explainLeftJoints, explainRenderProblem, explainRenderSource, explainRequestError } from '../messages.ts'
 import type { RenderedResult, RenderOffer, SongRender } from './useSongRender.ts'
 
-type RenderDialogProps = { readonly render: SongRender }
+type RenderDialogProps = {
+  readonly render: SongRender
+  /** Where the result's waveform is read from. */
+  readonly clips: BrowserClips
+}
 
-export const RenderDialog = ({ render }: RenderDialogProps) => {
+export const RenderDialog = ({ render, clips }: RenderDialogProps) => {
   const { state } = render
   const dialog = useRef<HTMLDialogElement>(null)
   const open = state.type !== 'closed'
@@ -47,7 +54,7 @@ export const RenderDialog = ({ render }: RenderDialogProps) => {
         </h2>
         {state.type === 'offering' ? <Offer offer={state.offer} render={render} /> : null}
         {state.type === 'running' ? <Running offer={state.offer} stage={state.stage} /> : null}
-        {state.type === 'ready' ? <Ready result={state.result} playing={state.playing} render={render} /> : null}
+        {state.type === 'ready' ? <Ready result={state.result} playing={state.playing} render={render} clips={clips} /> : null}
         {state.type === 'failed' ? (
           <>
             <div class="status status--failed" role="alert">
@@ -192,13 +199,27 @@ const Running = ({ offer, stage }: RunningProps) => {
 
 // --- after: the result -----------------------------------------------------------------------------
 
-type ReadyProps = { readonly result: RenderedResult; readonly playing: boolean; readonly render: SongRender }
+type ReadyProps = {
+  readonly result: RenderedResult
+  readonly playing: boolean
+  readonly render: SongRender
+  readonly clips: BrowserClips
+}
 
-const Ready = ({ result, playing, render }: ReadyProps) => (
+const Ready = ({ result, playing, render, clips }: ReadyProps) => (
   <>
     <p class="status status--done" role="status">
       Ready: {result.fragment.name}, {formatClock(result.fragment.audio.audibleSeconds)}
     </p>
+    <div class="render-wave">
+      <SeekableWaveform
+        audioId={result.fragment.audio.id}
+        clips={clips}
+        playing={playing}
+        positionSeconds={render.positionSeconds}
+        onSeek={render.seek}
+      />
+    </div>
     <div class="render-result">
       <button ref={focusOnce} autofocus type="button" class="button button--primary" onClick={render.togglePlay}>
         <span class={playing ? 'icon-stop' : 'icon-play'} aria-hidden="true" />
