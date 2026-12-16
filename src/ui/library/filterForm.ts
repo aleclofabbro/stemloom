@@ -3,8 +3,8 @@
 // bounds typed the wrong way round are read the right way.
 
 import type { Fragment } from '../../domain/fragment.ts'
-import { genreValueOf } from '../../domain/genre.ts'
 import { allKeys } from '../../domain/key.ts'
+import { valueOf } from '../../domain/known.ts'
 import type { BpmRange, LibraryFilter } from '../../domain/library.ts'
 import { keyOfName } from '../format.ts'
 
@@ -38,11 +38,11 @@ export const isFiltering = (form: FilterForm): boolean => Object.keys(libraryFil
 
 /** The instruments the library holds, for the instrument picker: each once, sorted. */
 export const instrumentsIn = (fragments: readonly Fragment[]): readonly string[] =>
-  [...new Set(fragments.flatMap(({ metadata }) => metadata.instrument?.toLowerCase() ?? []))].sort()
+  [...new Set(fragments.flatMap(({ metadata }) => valueOf(metadata.instrument)?.toLowerCase() ?? []))].sort()
 
 /** The genres the library holds, for the genre pickers: each once, sorted. */
 export const genresIn = (fragments: readonly Fragment[]): readonly string[] =>
-  [...new Set(fragments.flatMap(({ metadata }) => genreValueOf(metadata.genre) ?? []))].sort()
+  [...new Set(fragments.flatMap(({ metadata }) => valueOf(metadata.genre) ?? []))].sort()
 
 const bpmRangeOf = ({ bpmMin, bpmMax }: FilterForm): BpmRange | undefined => {
   const min = positiveNumber(bpmMin)

@@ -17,6 +17,7 @@ import type { StemVariant } from '../../domain/generation.ts'
 import { knownGenres } from '../../domain/genre.ts'
 import { cellsPlaying } from '../../domain/grid.ts'
 import { pitchOf } from '../../domain/instrument.ts'
+import { valueOf } from '../../domain/known.ts'
 import { searchLibrary } from '../../domain/library.ts'
 import { CreatePanel } from '../create/CreatePanel.tsx'
 import { idleRequest, type RequestState } from '../create/requestState.ts'
@@ -431,11 +432,17 @@ const SoundsLink = () => (
 /** What the tempo figures of the rows mean: only the kinds the library shows. */
 const BpmLegend = ({ library }: { readonly library: readonly Fragment[] }) => {
   const hasUnknown = library.some(({ metadata }) => metadata.bpm.type === 'unknown')
+  const hasEstimated = library.some(({ metadata }) => metadata.bpm.type === 'estimated')
   return (
     <span class="legend numeric">
       <span class="legend__item">
         <span class="bpm__value--declared">90</span> BPM declared
       </span>
+      {hasEstimated ? (
+        <span class="legend__item">
+          <span class="bpm__value--estimated">~90</span> estimated
+        </span>
+      ) : null}
       {hasUnknown ? (
         <span class="legend__item">
           <span class="bpm__value--unknown">?</span> unknown: set it, or a cell guesses it from the length
@@ -447,7 +454,7 @@ const BpmLegend = ({ library }: { readonly library: readonly Fragment[] }) => {
 
 // A tempo or a key nobody declared: the grid will guess the one and leave the other alone.
 const isGuessed = ({ metadata }: Fragment): boolean =>
-  metadata.bpm.type !== 'declared' || (metadata.key.type !== 'declared' && pitchOf(metadata.instrument) === 'pitched')
+  metadata.bpm.type !== 'declared' || (metadata.key.type !== 'declared' && pitchOf(valueOf(metadata.instrument)) === 'pitched')
 
 type HiddenByFiltersInput = {
   readonly outcome: ImportOutcome

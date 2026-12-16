@@ -7,8 +7,9 @@
 
 import { cellAt, repeatOf, sectionSeconds, type Grid, type Section } from './grid.ts'
 import type { Fragment } from './fragment.ts'
-import { genreValueOf, type Genre } from './genre.ts'
+import type { Genre } from './genre.ts'
 import { keySpokenName, shareNotes, type KeyState } from './key.ts'
+import { valueOf } from './known.ts'
 import { failed, ok, type Result } from './result.ts'
 
 // --- the limits of the API (reference read on 13 Dec 2026) ---------------------------------------
@@ -254,7 +255,7 @@ const genresIn = ({ section, grid, library }: GenresInInput): readonly Genre[] =
     const cell = cellAt({ section, trackId: id })
     if (cell.type === 'loop') {
       const fragment = library.find((each) => each.id === cell.fragmentId)
-      return [fragment === undefined ? undefined : genreValueOf(fragment.metadata.genre)].filter(isKnown)
+      return [fragment === undefined ? undefined : valueOf(fragment.metadata.genre)].filter(isKnown)
     }
     return cell.type === 'section'
       ? cell.grid.sections.flatMap((nested) => genresIn({ section: nested, grid: cell.grid, library }))

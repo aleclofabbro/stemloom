@@ -8,7 +8,7 @@
 import { strToU8, zipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import { foldFacts, type Project } from '../../domain/facts.ts'
-import type { Fragment } from '../../domain/fragment.ts'
+import { unknownMetadata, type Fragment } from '../../domain/fragment.ts'
 import { planGrid, soundOf } from '../../domain/renderPlan.ts'
 import savedFile from './__fixtures__/facts-v1.json'
 import savedSound from './__fixtures__/facts-v1.sound.json'
@@ -47,54 +47,56 @@ describe('a project saved as version 1', () => {
     expect(read.type === 'ok' && foldFacts(read.value.facts).library).toEqual(project().library)
   })
 
+  // Then, only tempo and genre said who declared them; bars went with the tempo.
   it('keeps what was known of a demo loop', () => {
     expect(fragmentNamed('Round bass').metadata).toEqual({
-      bpm: { type: 'declared', bpm: 84, source: 'demo' },
-      key: { type: 'declared', key: { tonic: 9, mode: 'minor' } },
-      bars: 4,
-      instrument: 'bass',
-      genre: { type: 'declared', genre: 'lo-fi', source: 'demo' },
+      bpm: { type: 'declared', value: 84, by: 'demo' },
+      bars: { type: 'declared', value: 4, by: 'demo' },
+      meter: { type: 'unknown' },
+      key: { type: 'declared', value: { tonic: 9, mode: 'minor' }, by: 'unrecorded' },
+      instrument: { type: 'declared', value: 'bass', by: 'unrecorded' },
+      genre: { type: 'declared', value: 'lo-fi', by: 'demo' },
     })
   })
 
   it('keeps an import as corrected by hand', () => {
     expect(fragmentNamed('Drill 90BPM 4Bars Sub Loop Am').metadata).toEqual({
-      bpm: { type: 'declared', bpm: 90, source: 'manual' },
-      key: { type: 'declared', key: { tonic: 4, mode: 'minor' } },
-      bars: 4,
-      instrument: 'bass',
-      genre: { type: 'declared', genre: 'drill', source: 'file_name' },
+      bpm: { type: 'declared', value: 90, by: 'user' },
+      bars: { type: 'declared', value: 4, by: 'user' },
+      meter: { type: 'unknown' },
+      key: { type: 'declared', value: { tonic: 4, mode: 'minor' }, by: 'unrecorded' },
+      instrument: { type: 'declared', value: 'bass', by: 'unrecorded' },
+      genre: { type: 'declared', value: 'drill', by: 'file_name' },
     })
   })
 
   it('keeps an import whose name gives no tempo', () => {
     expect(fragmentNamed('Warm Chords Loop Cmaj').metadata).toEqual({
       bpm: { type: 'unknown' },
-      key: { type: 'declared', key: { tonic: 0, mode: 'major' } },
-      bars: undefined,
-      instrument: 'chords',
+      bars: { type: 'unknown' },
+      meter: { type: 'unknown' },
+      key: { type: 'declared', value: { tonic: 0, mode: 'major' }, by: 'unrecorded' },
+      instrument: { type: 'declared', value: 'chords', by: 'unrecorded' },
       genre: { type: 'unknown' },
     })
   })
 
   it('keeps a generated section and its stem', () => {
     const brief = {
-      bpm: { type: 'declared', bpm: 90, source: 'brief' },
-      key: { type: 'declared', key: { tonic: 2, mode: 'minor' } },
-      bars: 4,
-      genre: { type: 'declared', genre: 'lo-fi', source: 'brief' },
+      bpm: { type: 'declared', value: 90, by: 'brief' },
+      bars: { type: 'declared', value: 4, by: 'brief' },
+      meter: { type: 'unknown' },
+      key: { type: 'declared', value: { tonic: 2, mode: 'minor' }, by: 'unrecorded' },
+      genre: { type: 'declared', value: 'lo-fi', by: 'brief' },
     }
-    expect(fragmentNamed('Lo-fi hip hop').metadata).toEqual({ ...brief, instrument: undefined })
-    expect(fragmentNamed('Lo-fi hip hop · instrumental').metadata).toEqual({ ...brief, instrument: 'instrumental' })
+    expect(fragmentNamed('Lo-fi hip hop').metadata).toEqual({ ...brief, instrument: { type: 'unknown' } })
+    expect(fragmentNamed('Lo-fi hip hop · instrumental').metadata).toEqual({
+      ...brief,
+      instrument: { type: 'declared', value: 'instrumental', by: 'unrecorded' },
+    })
   })
 
   it('keeps a rendered song', () => {
-    expect(fragmentNamed('Song · preview render').metadata).toEqual({
-      bpm: { type: 'unknown' },
-      key: { type: 'unknown' },
-      bars: undefined,
-      instrument: undefined,
-      genre: { type: 'unknown' },
-    })
+    expect(fragmentNamed('Song · preview render').metadata).toEqual(unknownMetadata)
   })
 })

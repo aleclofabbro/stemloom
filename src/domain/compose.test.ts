@@ -11,6 +11,7 @@ import {
 import { unknownMetadata, type Fragment, type FragmentMetadata } from './fragment.ts'
 import { cellAt, type Cell, type Grid } from './grid.ts'
 import { declaredKey, readKey } from './key.ts'
+import { declared, valueOf } from './known.ts'
 
 const fragment = (id: string, metadata: Partial<FragmentMetadata>): Fragment => ({
   id,
@@ -24,18 +25,19 @@ const fragment = (id: string, metadata: Partial<FragmentMetadata>): Fragment => 
 const am = readKey('Am')
 if (am === undefined) throw new Error('key')
 
-const lofi = { type: 'declared', genre: 'lo-fi', source: 'file_name' } as const
-const house = { type: 'declared', genre: 'house', source: 'manual' } as const
-const bpm = (value: number) => ({ type: 'declared', bpm: value, source: 'file_name' }) as const
+const lofi = declared({ value: 'lo-fi', by: 'file_name' })
+const house = declared({ value: 'house', by: 'user' })
+const bpm = (value: number) => declared({ value, by: 'file_name' })
+const playedBy = (instrument: string) => declared({ value: instrument, by: 'file_name' })
 
 const library: readonly Fragment[] = [
   ...['drums', 'bass', 'keys'].flatMap((instrument) =>
     [1, 2, 3].map((n) =>
-      fragment(`lofi-${instrument}-${String(n)}`, { genre: lofi, instrument, bpm: bpm(84 + n * 2), key: declaredKey(am) }),
+      fragment(`lofi-${instrument}-${String(n)}`, { genre: lofi, instrument: playedBy(instrument), bpm: bpm(84 + n * 2), key: declared({ value: am, by: 'file_name' }) }),
     ),
   ),
-  fragment('house-drums', { genre: house, instrument: 'drums', bpm: bpm(124) }),
-  fragment('house-chords', { genre: house, instrument: 'keys', bpm: bpm(124) }),
+  fragment('house-drums', { genre: house, instrument: playedBy('drums'), bpm: bpm(124) }),
+  fragment('house-chords', { genre: house, instrument: playedBy('keys'), bpm: bpm(124) }),
   fragment('untagged', {}),
 ]
 
@@ -187,7 +189,10 @@ describe('composeSong, the roles of the tracks', () => {
   const instrumentsIn = (grid: Grid): readonly (string | undefined)[] =>
     grid.sections.flatMap((section) =>
       Object.values(section.cells).flatMap((cell: Cell) => {
-        if (cell.type === 'loop') return [library.find(({ id }) => id === cell.fragmentId)?.metadata.instrument]
+        if (cell.type === 'loop') {
+          const fragment = library.find(({ id }) => id === cell.fragmentId)
+          return [fragment === undefined ? undefined : valueOf(fragment.metadata.instrument)]
+        }
         return cell.type === 'section' ? instrumentsIn(cell.grid) : []
       }),
     )

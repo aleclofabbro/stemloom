@@ -2,7 +2,7 @@
 
 import type { Fact, FragmentEntry } from '../../domain/facts.ts'
 import { unknownMetadata } from '../../domain/fragment.ts'
-import { declaredKey } from '../../domain/key.ts'
+import { declared, unknown } from '../../domain/known.ts'
 import type { ProjectContents } from './projectContents.ts'
 
 const at = '2026-12-13T10:00:00.000Z'
@@ -12,11 +12,12 @@ const entry = (id: string): FragmentEntry => ({
   name: id,
   audio: { id: `audio-${id}`, format: 'mp3', audibleSeconds: 10.67 },
   metadata: {
-    bpm: { type: 'declared', bpm: 90, source: 'file_name' },
-    key: declaredKey({ tonic: 9, mode: 'minor' }),
-    bars: 4,
-    instrument: undefined,
-    genre: { type: 'declared', genre: 'drill', source: 'file_name' },
+    bpm: declared({ value: 90, by: 'file_name' }),
+    bars: declared({ value: 4, by: 'file_name' }),
+    meter: unknown,
+    key: declared({ value: { tonic: 9, mode: 'minor' }, by: 'file_name' }),
+    instrument: unknown,
+    genre: declared({ value: 'drill', by: 'file_name' }),
   },
 })
 

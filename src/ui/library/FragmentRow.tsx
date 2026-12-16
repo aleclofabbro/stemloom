@@ -5,11 +5,11 @@
 
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { BrowserClips } from '../../adapters/audio/browserClips.ts'
-import type { BpmState } from '../../domain/bpm.ts'
 import { barsOfFragment, withTempo, type Fragment, type FragmentMetadata, type FragmentOrigin } from '../../domain/fragment.ts'
 import type { StemVariant } from '../../domain/generation.ts'
 import { pitchOf } from '../../domain/instrument.ts'
-import type { KeyState } from '../../domain/key.ts'
+import { keyStateOf, type KeyState } from '../../domain/key.ts'
+import { declaredIfAny, valueOf, type Known } from '../../domain/known.ts'
 import { RequestStatus } from '../create/RequestStatus.tsx'
 import type { RequestState } from '../create/requestState.ts'
 import { formatSeconds } from '../format.ts'
@@ -92,11 +92,12 @@ export const FragmentRow = ({
   const [panel, setPanel] = useState<RowPanel>(noPanel)
   const previewHere = preview.type !== 'stopped' && preview.fragmentId === fragment.id ? preview.type : 'stopped'
   // A new tempo changes the bars the audio lasts: both are corrected together.
-  const correct = (bpm: BpmState) => {
+  const correct = (bpm: Known<number>) => {
     onCorrect(withTempo({ fragment, bpm }))
   }
   const bars = barsOfFragment(fragment)
-  const unpitched = pitchOf(metadata.instrument) === 'unpitched'
+  const instrument = valueOf(metadata.instrument)
+  const unpitched = pitchOf(instrument) === 'unpitched'
   const closePanel = () => {
     setPanel(noPanel)
   }
@@ -164,17 +165,17 @@ export const FragmentRow = ({
           <BpmControl bpm={metadata.bpm} onChange={correct} />
           {/* Drums and percussion have no key to lack: never transposed, never flagged. */}
           <KeyPicker
-            value={metadata.key}
+            value={keyStateOf(metadata.key)}
             label={`Key of ${fragment.name}`}
             noneText={unpitched ? 'No key' : 'Key?'}
             flagsNone={!unpitched}
             size="inline"
             onChange={(key: KeyState) => {
-              onCorrect({ ...metadata, key })
+              onCorrect({ ...metadata, key: declaredIfAny({ value: key.type === 'declared' ? key.key : undefined, by: 'user' }) })
             }}
           />
           {/* Before the figures: where the line runs out of room, whole figures go, never half an instrument. */}
-          {metadata.instrument === undefined ? null : <span class="chip">{metadata.instrument}</span>}
+          {instrument === undefined ? null : <span class="chip">{instrument}</span>}
           {/* At its tempo, as a cell plays it: the row and the grid say the same. */}
           {bars === undefined ? null : (
             <span class="meta">

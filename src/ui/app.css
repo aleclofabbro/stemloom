@@ -989,7 +989,7 @@ select.input--inline {
   font-weight: var(--weight-medium);
 }
 
-.bpm__value--estimated_from_duration {
+.bpm__value--estimated {
   color: var(--color-guess);
   font-weight: var(--weight-medium);
   text-decoration: underline dotted;

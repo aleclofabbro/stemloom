@@ -10,13 +10,27 @@ describe('decodeFacts', () => {
     expect(decodeFacts(roundTrip(sampleFacts))).toEqual({ type: 'ok', value: roundTrip(sampleFacts) })
   })
 
-  it('reads facts written before genres existed as of unknown genre', () => {
-    const older = roundTrip(sampleFacts) as { fragment?: { metadata: { genre?: unknown } } }[]
-    const first = older[0]?.fragment
-    if (first !== undefined) delete first.metadata.genre
-    const decoded = decodeFacts(older)
+  it('reads metadata written in the first shape into today\'s', () => {
+    const v1 = {
+      type: 'demo_loop_added',
+      at: 't',
+      fragment: {
+        id: 'a',
+        name: 'A',
+        audio: { id: 'a', format: 'wav', audibleSeconds: 4 },
+        metadata: { bpm: { type: 'declared', bpm: 120, source: 'demo' }, key: { type: 'unknown' }, bars: 2 },
+      },
+    }
+    const decoded = decodeFacts([v1])
     const fact = decoded.type === 'ok' ? decoded.value[0] : undefined
-    expect(fact?.type === 'fragment_imported' && fact.fragment.metadata.genre).toEqual({ type: 'unknown' })
+    expect(fact?.type === 'demo_loop_added' && fact.fragment.metadata).toEqual({
+      bpm: { type: 'declared', value: 120, by: 'demo' },
+      bars: { type: 'declared', value: 2, by: 'demo' },
+      meter: { type: 'unknown' },
+      key: { type: 'unknown' },
+      instrument: { type: 'unknown' },
+      genre: { type: 'unknown' },
+    })
   })
 
   it('says where a fact is wrong and what was expected', () => {

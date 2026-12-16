@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { unknownMetadata, type Fragment } from './fragment.ts'
 import type { Grid, Section } from './grid.ts'
 import { declaredKey, unknownKey } from './key.ts'
+import { declaredIfAny } from './known.ts'
 import {
   estimateRenderCredits,
   maxTransitions,
@@ -152,7 +153,7 @@ describe('songPartsOf', () => {
     name: id,
     origin: { type: 'demo' },
     audio: { id, format: 'wav', audibleSeconds: 2 },
-    metadata: { ...unknownMetadata, genre: genre === undefined ? { type: 'unknown' } : { type: 'declared', genre, source: 'demo' } },
+    metadata: { ...unknownMetadata, genre: declaredIfAny({ value: genre, by: 'demo' }) },
     addedAt: '2026-12-13T10:00:00.000Z',
   })
   const library = [fragment('a', 'house'), fragment('b', 'house'), fragment('c', 'lo-fi'), fragment('d', undefined)]

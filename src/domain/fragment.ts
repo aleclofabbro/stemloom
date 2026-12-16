@@ -1,11 +1,11 @@
 // The fragments of the library: every piece of audio the user can put in a
 // cell, where it came from, and what is known of it.
 
-import { wholeBarsIn } from './bars.ts'
-import { bpmValueOf, unknownBpm, type BpmState } from './bpm.ts'
+import { wholeBarsIn, type Meter } from './bars.ts'
 import type { AudioFormat } from './generation.ts'
-import { unknownGenre, type GenreState } from './genre.ts'
-import { unknownKey, type KeyState } from './key.ts'
+import type { Genre } from './genre.ts'
+import type { MusicalKey } from './key.ts'
+import { isDeclaredBy, unknown, valueOf, type Known } from './known.ts'
 
 export type FragmentId = string
 
@@ -45,23 +45,27 @@ export type SongRenderSource = {
   readonly transitions: number
 }
 
+/** What is known of a fragment, each value with who declared or estimated it. */
 export type FragmentMetadata = {
-  readonly bpm: BpmState
-  readonly key: KeyState
-  /** Length in bars, when declared. */
-  readonly bars: number | undefined
-  /** Instrument or stem, when known: "bass", "drums", "vocals". */
-  readonly instrument: string | undefined
+  readonly bpm: Known<number>
+  /** Its length in bars of its meter, as declared; else read from its length at its tempo. */
+  readonly bars: Known<number>
+  /** Unknown is read as 4/4. */
+  readonly meter: Known<Meter>
+  readonly key: Known<MusicalKey>
+  /** Instrument or stem: "bass", "drums", "vocals". */
+  readonly instrument: Known<string>
   /** A tag such as "lo-fi" or "house": what a composition picks its fragments by. */
-  readonly genre: GenreState
+  readonly genre: Known<Genre>
 }
 
 export const unknownMetadata: FragmentMetadata = {
-  bpm: unknownBpm,
-  key: unknownKey,
-  bars: undefined,
-  instrument: undefined,
-  genre: unknownGenre,
+  bpm: unknown,
+  bars: unknown,
+  meter: unknown,
+  key: unknown,
+  instrument: unknown,
+  genre: unknown,
 }
 
 export type Fragment = {
@@ -74,18 +78,34 @@ export type Fragment = {
   readonly addedAt: string
 }
 
-/** How many bars the fragment lasts: at its tempo when one is known, as the grid plays it; else as declared. */
-export const barsOfFragment = ({ metadata, audio }: Pick<Fragment, 'metadata' | 'audio'>): number | undefined => {
-  const bpm = bpmValueOf(metadata.bpm)
-  return bpm === undefined ? metadata.bars : wholeBarsIn({ seconds: audio.audibleSeconds, tempo: { bpm } })
-}
+type MetadataAndAudio = Pick<Fragment, 'metadata' | 'audio'>
 
-export type WithTempoInput = { readonly fragment: Pick<Fragment, 'metadata' | 'audio'>; readonly bpm: BpmState }
+/** How many bars the fragment lasts: as its metadata says; else at its tempo, as the grid plays it; else unknown. */
+export const barsOfFragment = ({ metadata, audio }: MetadataAndAudio): number | undefined =>
+  valueOf(metadata.bars) ?? barsAtTempo({ metadata, audio })
 
-/** The metadata with another tempo, and the bars its audio lasts at that tempo: the two never disagree. */
+export type WithTempoInput = { readonly fragment: MetadataAndAudio; readonly bpm: Known<number> }
+
+/**
+ * The metadata with another tempo, and the bars its audio lasts at that
+ * tempo: the two never disagree. Bars the user declared stay as they are.
+ */
 export const withTempo = ({ fragment, bpm }: WithTempoInput): FragmentMetadata => {
   const metadata = { ...fragment.metadata, bpm }
-  return { ...metadata, bars: barsOfFragment({ metadata, audio: fragment.audio }) }
+  if (isDeclaredBy({ known: metadata.bars, by: 'user' })) return metadata
+  const bars = barsAtTempo({ metadata, audio: fragment.audio })
+  return {
+    ...metadata,
+    bars: bars === undefined ? unknown : { type: 'estimated', value: bars, by: 'duration', confidence: 'high' },
+  }
+}
+
+// Whole bars of its meter, at its tempo; none without a tempo.
+const barsAtTempo = ({ metadata, audio }: MetadataAndAudio): number | undefined => {
+  const bpm = valueOf(metadata.bpm)
+  return bpm === undefined
+    ? undefined
+    : wholeBarsIn({ seconds: audio.audibleSeconds, tempo: { bpm }, meter: valueOf(metadata.meter) })
 }
 
 // Shorter than this, a fragment is a one-shot: nothing to separate.

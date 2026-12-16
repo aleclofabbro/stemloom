@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { unknownBpm, type BpmState } from './bpm.ts'
-import type { Fragment } from './fragment.ts'
-import { unknownGenre } from './genre.ts'
+import { unknownMetadata, type Fragment } from './fragment.ts'
 import { applyGridEdit, emptyGrid, type Grid, type GridEdit, type SectionParams } from './grid.ts'
 import { declaredKey, unknownKey, type KeyState } from './key.ts'
+import { declaredIfAny, unknown, type Known } from './known.ts'
 import {
   fitLoop,
   passesOf,
@@ -25,21 +24,28 @@ const cMinor = declaredKey({ tonic: 0, mode: 'minor' })
 type FragmentInput = {
   readonly id: string
   readonly seconds: number
-  readonly bpm?: BpmState
+  readonly bpm?: Known<number>
   readonly key?: KeyState
   readonly instrument?: string
 }
 
-const fragment = ({ id, seconds, bpm = unknownBpm, key = unknownKey, instrument }: FragmentInput): Fragment => ({
+const by = 'file_name'
+
+const fragment = ({ id, seconds, bpm = unknown, key = unknownKey, instrument }: FragmentInput): Fragment => ({
   id,
   name: id,
   origin: { type: 'imported', fileName: `${id}.mp3` },
   audio: { id: `audio-${id}`, format: 'mp3', audibleSeconds: seconds },
-  metadata: { bpm, key, bars: undefined, instrument, genre: unknownGenre },
+  metadata: {
+    ...unknownMetadata,
+    bpm,
+    key: declaredIfAny({ value: key.type === 'declared' ? key.key : undefined, by }),
+    instrument: declaredIfAny({ value: instrument, by }),
+  },
   addedAt: '2026-12-13T10:00:00.000Z',
 })
 
-const declared = (bpm: number): BpmState => ({ type: 'declared', bpm, source: 'file_name' })
+const declared = (bpm: number): Known<number> => ({ type: 'declared', value: bpm, by })
 
 const fourBarsAt90 = (4 * 4 * 60) / 90
 

@@ -5,19 +5,17 @@
 // Seconds and ratios only: the audio adapter executes the plan, the cells show it.
 
 import { barsToSeconds, tempoOfBars, wholeBarsIn } from './bars.ts'
-import { loopBpmInSection, type BpmState, type LoopBarCount } from './bpm.ts'
+import { loopTempoInSection, type LoopTempo } from './bpm.ts'
 import type { AudioId, Fragment, FragmentId } from './fragment.ts'
 import { cellAt, playedOnce, repeatOf, sectionSeconds, type Cell, type Grid, type Section, type SectionId, type SectionParams, type TrackId } from './grid.ts'
 import { pitchOf, type Pitch } from './instrument.ts'
-import { shareNotes, transpositionFor, unknownKey, type KeyState, type Transposition } from './key.ts'
+import { keyStateOf, shareNotes, transpositionFor, unknownKey, type KeyState, type Transposition } from './key.ts'
+import { valueOf } from './known.ts'
 import { volumeGainsOf, type TrackGains } from './mix.ts'
 
 // --- the plan ---------------------------------------------------------------------------------
 
-/** The tempo a loop is played from. An estimate is worth a flag on the cell. */
-export type LoopTempo =
-  | { readonly type: 'declared'; readonly bpm: number }
-  | { readonly type: 'estimated_from_duration'; readonly bpm: number; readonly bars: LoopBarCount }
+export type { LoopTempo } from './bpm.ts'
 
 /** One pass of a loop within its section. */
 export type Repetition = { readonly startSeconds: number; readonly seconds: number }
@@ -222,15 +220,13 @@ const planFragmentLoop = ({ fragmentId, section, library }: PlanFragmentLoopInpu
   const fragment = library.find(({ id }) => id === fragmentId)
   if (fragment === undefined) return { type: 'unplayable', reason: { type: 'fragment_missing', fragmentId } }
   const { audio, metadata, name } = fragment
-  const tempo = loopTempoOf(
-    loopBpmInSection({ bpm: metadata.bpm, audibleSeconds: audio.audibleSeconds, sectionTempo: section.tempo }),
-  )
+  const tempo = loopTempoInSection({ bpm: metadata.bpm, audibleSeconds: audio.audibleSeconds, sectionTempo: section.tempo })
   if (tempo === undefined) return { type: 'unplayable', reason: unknownTempoReason(audio.audibleSeconds) }
   return {
     type: 'loop',
     source: { type: 'fragment', fragmentId, audioId: audio.id, name },
     fit: fitLoop({
-      loop: { tempo, key: metadata.key, pitch: pitchOf(metadata.instrument), seconds: audio.audibleSeconds },
+      loop: { tempo, key: keyStateOf(metadata.key), pitch: pitchOf(valueOf(metadata.instrument)), seconds: audio.audibleSeconds },
       section,
     }),
   }
@@ -239,11 +235,6 @@ const planFragmentLoop = ({ fragmentId, section, library }: PlanFragmentLoopInpu
 // With a length to read, a tempo that stays unknown is a length no loop has.
 const unknownTempoReason = (seconds: number): UnplayableReason =>
   Number.isFinite(seconds) && seconds > 0 ? { type: 'not_a_loop', seconds } : { type: 'tempo_unknown' }
-
-const loopTempoOf = (bpm: BpmState): LoopTempo | undefined => {
-  if (bpm.type === 'unknown' || !(bpm.bpm > 0)) return undefined
-  return bpm.type === 'declared' ? { type: 'declared', bpm: bpm.bpm } : bpm
-}
 
 type PlanNestedLoopInput = { readonly grid: Grid; readonly section: Section; readonly library: readonly Fragment[] }
 

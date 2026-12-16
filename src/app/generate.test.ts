@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createFakeGeneration } from '../adapters/api/fakeGeneration.ts'
 import { planLoop, planSection } from '../domain/brief.ts'
 import { foldFacts } from '../domain/facts.ts'
+import { valueOf } from '../domain/known.ts'
 import { generateLoop, generateSection, separateStemsOf } from './generate.ts'
 import { testPorts } from './testPorts.ts'
 
@@ -53,7 +54,7 @@ describe('separateStemsOf', () => {
         'Lo-fi · instrumental',
         { type: 'stem_of', parentId: section.id, stemName: 'instrumental' },
         section.metadata.bpm,
-        'instrumental',
+        { type: 'declared', value: 'instrumental', by: 'separation' },
       ],
     ])
   })
@@ -66,6 +67,6 @@ describe('separateStemsOf', () => {
     if (section === undefined) throw new Error('no section')
     await separateStemsOf({ ports, generation, parent: section, variant: 'six_stems_v1' })
     const stems = foldFacts(await ports.store.readFacts()).library.slice(1)
-    expect(stems.map(({ metadata }) => metadata.instrument)).toEqual(['drums', 'bass', 'guitar', 'piano', 'other'])
+    expect(stems.map(({ metadata }) => valueOf(metadata.instrument))).toEqual(['drums', 'bass', 'guitar', 'piano', 'other'])
   })
 })

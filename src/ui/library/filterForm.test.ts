@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { unknownMetadata, type Fragment } from '../../domain/fragment.ts'
+import { declaredIfAny } from '../../domain/known.ts'
 import { emptyFilterForm, genresIn, instrumentsIn, isFiltering, libraryFilterOf } from './filterForm.ts'
 
 describe('libraryFilterOf', () => {
@@ -33,7 +34,7 @@ describe('libraryFilterOf', () => {
 describe('instrumentsIn', () => {
   it('lists each instrument once, sorted', () => {
     const fragment = (instrument: string | undefined) =>
-      ({ metadata: { ...unknownMetadata, instrument } }) as Fragment
+      ({ metadata: { ...unknownMetadata, instrument: declaredIfAny({ value: instrument, by: 'file_name' }) } }) as Fragment
     expect(instrumentsIn([fragment('pad'), fragment('Bass'), fragment(undefined), fragment('bass')])).toEqual([
       'bass',
       'pad',
@@ -47,7 +48,7 @@ describe('genresIn', () => {
       ({
         metadata: {
           ...unknownMetadata,
-          genre: genre === undefined ? { type: 'unknown' } : { type: 'declared', genre, source: 'manual' },
+          genre: declaredIfAny({ value: genre, by: 'user' }),
         },
       }) as Fragment
     expect(genresIn([fragment('lo-fi'), fragment(undefined), fragment('house'), fragment('lo-fi')])).toEqual([

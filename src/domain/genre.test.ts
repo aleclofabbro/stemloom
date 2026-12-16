@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { genreIn, genreStateIn, typedGenre } from './genre.ts'
+import { declaredGenreIn, genreIn, typedGenre } from './genre.ts'
 
 describe('genreIn', () => {
   it.each([
@@ -27,22 +27,22 @@ describe('genreIn', () => {
   })
 })
 
-describe('genreStateIn', () => {
+describe('declaredGenreIn', () => {
   it('declares the genre found with its source, else leaves it unknown', () => {
-    expect(genreStateIn({ text: 'Trap Hats', source: 'file_name' })).toEqual({
+    expect(declaredGenreIn({ text: 'Trap Hats', by: 'file_name' })).toEqual({
       type: 'declared',
-      genre: 'trap',
-      source: 'file_name',
+      value: 'trap',
+      by: 'file_name',
     })
-    expect(genreStateIn({ text: 'Field recording', source: 'brief' })).toEqual({ type: 'unknown' })
+    expect(declaredGenreIn({ text: 'Field recording', by: 'brief' })).toEqual({ type: 'unknown' })
   })
 })
 
 describe('typedGenre', () => {
   it('declares any tag typed by hand, spellings of the vocabulary as their genre', () => {
-    expect(typedGenre('  LoFi ')).toEqual({ type: 'declared', genre: 'lo-fi', source: 'manual' })
-    expect(typedGenre('Boom-Bap')).toEqual({ type: 'declared', genre: 'boom bap', source: 'manual' })
-    expect(typedGenre('City  Pop')).toEqual({ type: 'declared', genre: 'city pop', source: 'manual' })
+    expect(typedGenre('  LoFi ')).toEqual({ type: 'declared', value: 'lo-fi', by: 'user' })
+    expect(typedGenre('Boom-Bap')).toEqual({ type: 'declared', value: 'boom bap', by: 'user' })
+    expect(typedGenre('City  Pop')).toEqual({ type: 'declared', value: 'city pop', by: 'user' })
   })
 
   it('clears the genre when left blank', () => {

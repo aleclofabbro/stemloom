@@ -2,6 +2,7 @@
 // loop into the key of a section.
 
 import type { Pitch } from './instrument.ts'
+import type { Known } from './known.ts'
 
 /** A note without octave: 0 = C, 1 = C♯ … 11 = B. */
 export type PitchClass = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11
@@ -16,6 +17,9 @@ export type KeyState = { readonly type: 'declared'; readonly key: MusicalKey } |
 export const unknownKey: KeyState = { type: 'unknown' }
 
 export const declaredKey = (key: MusicalKey): KeyState => ({ type: 'declared', key })
+
+/** What a fragment's metadata knows of its key, as a section reads it: declared or estimated, a key all the same. */
+export const keyStateOf = (key: Known<MusicalKey>): KeyState => (key.type === 'unknown' ? unknownKey : declaredKey(key.value))
 
 // --- reading keys ------------------------------------------------------------------
 

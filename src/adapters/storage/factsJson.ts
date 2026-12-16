@@ -3,35 +3,41 @@
 // because a project file can come from anywhere.
 
 import type { Fact } from '../../domain/facts.ts'
-import { unknownGenre } from '../../domain/genre.ts'
-import { array, literal, number, object, optional, partial, string, tagged, withDefault, type Decoder } from './decode.ts'
+import type { FragmentMetadata } from '../../domain/fragment.ts'
+import type { Known } from '../../domain/known.ts'
+import { array, literal, number, object, oneOf, optional, partial, string, tagged, type Decoder } from './decode.ts'
+import { metadataV1 } from './metadataV1.ts'
 
 const pitchClass = literal(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)
 
-const keyState = tagged({
-  declared: object({ key: object({ tonic: pitchClass, mode: literal('major', 'minor') }) }),
-  unknown: object({}),
-})
+const musicalKey = object({ tonic: pitchClass, mode: literal('major', 'minor') })
 
-const bpmState = tagged({
-  declared: object({ bpm: number, source: literal('brief', 'file_name', 'manual', 'demo') }),
-  estimated_from_duration: object({ bpm: number, bars: literal(1, 2, 4, 8, 16) }),
-  unknown: object({}),
-})
+const keyState = tagged({ declared: object({ key: musicalKey }), unknown: object({}) })
 
-const genreState = tagged({
-  declared: object({ genre: string, source: literal('brief', 'file_name', 'manual', 'demo') }),
-  unknown: object({}),
-})
+const declaredBy = literal('user', 'brief', 'file_name', 'file_tags', 'demo', 'parent', 'separation', 'grid', 'unrecorded')
 
-const metadata = object({
-  bpm: bpmState,
-  key: keyState,
-  bars: optional(number),
-  instrument: optional(string),
-  // Facts written before genres existed have none: unknown.
-  genre: withDefault({ decode: genreState, fallback: unknownGenre }),
-})
+const estimatedBy = literal('duration', 'api')
+
+const known = <T>(value: Decoder<T>): Decoder<Known<T>> =>
+  tagged({
+    declared: object({ value, by: declaredBy }),
+    estimated: object({ value, by: estimatedBy, confidence: literal('low', 'medium', 'high') }),
+    unknown: object({}),
+  })
+
+const meter = object({ beats: number, unit: literal(2, 4, 8, 16) })
+
+const metadataFields = {
+  bpm: known(number),
+  bars: known(number),
+  meter: known(meter),
+  key: known(musicalKey),
+  instrument: known(string),
+  genre: known(string),
+}
+
+// Facts written by the first version carry metadata in its own shape: read into today's.
+const metadata: Decoder<FragmentMetadata> = oneOf(object(metadataFields), metadataV1)
 
 const fragmentFields = {
   id: string,

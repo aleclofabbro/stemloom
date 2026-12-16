@@ -2,10 +2,12 @@
 // differently. Click to type it; ÷2 and ×2 fix the usual half/double-time slip.
 
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { bpmLimits, correctBpm, declareBpm, type BpmCorrection, type BpmSource, type BpmState } from '../../domain/bpm.ts'
+import { bpmLimits, correctBpm, declareBpm, type BpmCorrection } from '../../domain/bpm.ts'
+import { valueOf, type Known } from '../../domain/known.ts'
 import { formatBpm } from '../format.ts'
+import { estimateMark, provenanceOf } from './provenance.ts'
 
-type BpmControlProps = { readonly bpm: BpmState; readonly onChange: (bpm: BpmState) => void }
+type BpmControlProps = { readonly bpm: Known<number>; readonly onChange: (bpm: Known<number>) => void }
 
 /** Typing a tempo: idle, being typed, or typed out of range (the field stays open and says the limits). */
 type Editing = { readonly type: 'idle' } | { readonly type: 'typing' } | { readonly type: 'out_of_range' }
@@ -131,44 +133,21 @@ export const BpmCorrections = ({ bpm, onChange }: BpmControlProps) => (
   </>
 )
 
-type CorrectionInput = { readonly bpm: BpmState; readonly correction: BpmCorrection }
+type CorrectionInput = { readonly bpm: Known<number>; readonly correction: BpmCorrection }
 
 // Only a known tempo that stays within the limits.
 const canCorrect = ({ bpm, correction }: CorrectionInput): boolean =>
-  bpm.type !== 'unknown' && correctBpm({ state: bpm, correction }).type === 'ok'
+  bpm.type !== 'unknown' && correctBpm({ bpm, correction }).type === 'ok'
 
 const correctWith = ({ bpm, correction, onChange }: CorrectionInput & Pick<BpmControlProps, 'onChange'>): void => {
-  const corrected = correctBpm({ state: bpm, correction })
+  const corrected = correctBpm({ bpm, correction })
   if (corrected.type === 'ok') onChange(corrected.value)
 }
 
-const valueOf = (bpm: BpmState): number | undefined => (bpm.type === 'unknown' ? undefined : bpm.bpm)
-
-const figureOf = (bpm: BpmState): string => {
-  switch (bpm.type) {
-    case 'declared':
-      return formatBpm(bpm.bpm)
-    case 'estimated_from_duration':
-      return `~${formatBpm(bpm.bpm)}`
-    case 'unknown':
-      return '?'
-  }
+const figureOf = (bpm: Known<number>): string => {
+  const value = valueOf(bpm)
+  return value === undefined ? '?' : `${estimateMark(bpm)}${formatBpm(value)}`
 }
 
-const sourceNames: Readonly<Record<BpmSource, string>> = {
-  brief: 'the brief',
-  file_name: 'the file name',
-  manual: 'you',
-  demo: 'the demo pack',
-}
-
-const describe = (bpm: BpmState): string => {
-  switch (bpm.type) {
-    case 'declared':
-      return `Declared by ${sourceNames[bpm.source]}. Click to change.`
-    case 'estimated_from_duration':
-      return `Estimated from the duration, as ${String(bpm.bars)} bars. Click to set it.`
-    case 'unknown':
-      return 'Unknown tempo. Click to set it.'
-  }
-}
+const describe = (bpm: Known<number>): string =>
+  bpm.type === 'unknown' ? 'Unknown tempo. Click to set it.' : `${provenanceOf(bpm)} Click to change.`

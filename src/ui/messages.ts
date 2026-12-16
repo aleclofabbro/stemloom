@@ -143,12 +143,21 @@ export const explainFit = (fit: LoopFit): string =>
     `One pass lasts ${String(fit.periodBars)} ${fit.periodBars === 1 ? 'bar' : 'bars'} of this section (${formatClock(fit.periodSeconds)}).`,
     isRestretched(fit) ? `${formatRate(fit.rate)}: its speed here, the section tempo over its own.` : undefined,
     explainTransposition(fit),
-    fit.tempo.type === 'estimated_from_duration'
-      ? `~${formatBpm(fit.tempo.bpm)} BPM: its tempo is a guess from its length, as ${String(fit.tempo.bars)} ${fit.tempo.bars === 1 ? 'bar' : 'bars'}. Set the BPM in the library to fix it.`
-      : undefined,
+    explainGuessedTempo(fit),
   ]
     .filter((sentence) => sentence !== undefined)
     .join(' ')
+
+const explainGuessedTempo = ({ tempo }: LoopFit): string | undefined => {
+  switch (tempo.type) {
+    case 'declared':
+      return undefined
+    case 'estimated':
+      return `~${formatBpm(tempo.bpm)} BPM: its tempo is an estimate. Set the BPM in the library to fix it.`
+    case 'estimated_from_duration':
+      return `~${formatBpm(tempo.bpm)} BPM: its tempo is a guess from its length, as ${String(tempo.bars)} ${tempo.bars === 1 ? 'bar' : 'bars'}. Set the BPM in the library to fix it.`
+  }
+}
 
 const explainTransposition = ({ transposition }: LoopFit): string | undefined => {
   if (transposition.type === 'transpose')

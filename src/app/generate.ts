@@ -5,6 +5,7 @@
 import type { GenerationPlan } from '../domain/brief.ts'
 import type { Fact, FragmentEntry, StemEntry } from '../domain/facts.ts'
 import type { Fragment } from '../domain/fragment.ts'
+import { declared } from '../domain/known.ts'
 import type {
   AudioData,
   ComposeSectionRequest,
@@ -117,7 +118,7 @@ const storeStems = async ({ ports, parent, stems }: StoreStemsInput): Promise<Re
       ports,
       audio: stem.audio,
       name: `${parent.name} · ${stem.name}`,
-      metadata: { ...parent.metadata, instrument: stem.name },
+      metadata: { ...parent.metadata, instrument: declared({ value: stem.name, by: 'separation' }) },
     })
     if (entry.type === 'ok') stored.push({ type: 'kept', entry: { ...entry.value, stemName: stem.name } })
     else if (entry.error.type === 'silent') stored.push({ type: 'silent', name: stem.name })

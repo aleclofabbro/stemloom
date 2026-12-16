@@ -30,7 +30,7 @@ const history: readonly Fact[] = [
     type: 'fragment_metadata_corrected',
     at,
     fragmentId: 'hats',
-    metadata: { ...unknownMetadata, bpm: { type: 'declared', bpm: 70, source: 'manual' } },
+    metadata: { ...unknownMetadata, bpm: { type: 'declared', value: 70, by: 'user' } },
   },
   { type: 'grid_edited', at, edit: { type: 'add_track', path: [], track: { id: 'low', name: 'Low end' } } },
   {
@@ -62,8 +62,8 @@ describe('foldFacts', () => {
   it('applies metadata corrections', () => {
     expect(project.library.find(({ id }) => id === 'hats')?.metadata.bpm).toEqual({
       type: 'declared',
-      bpm: 70,
-      source: 'manual',
+      value: 70,
+      by: 'user',
     })
   })
 

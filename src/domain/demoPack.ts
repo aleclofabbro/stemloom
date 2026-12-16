@@ -6,9 +6,11 @@
 // A loop is a score on a grid of sixteenth notes: what plays, when and for how
 // long. How a kick or an electric piano sounds is the synth's business.
 
+import { commonTime } from './bars.ts'
 import type { FragmentMetadata } from './fragment.ts'
 import type { Genre } from './genre.ts'
-import { declaredKey, type MusicalKey } from './key.ts'
+import type { MusicalKey } from './key.ts'
+import { declared } from './known.ts'
 
 // --- a loop as a score ---------------------------------------------------------------------------
 
@@ -50,13 +52,17 @@ export type DemoLoop = {
 export const stepsPerBar = 16
 
 /** What the library knows of a demo loop: everything, since it was written with it. */
-export const demoMetadataOf = ({ bpm, key, bars, instrument, genre }: DemoLoop): FragmentMetadata => ({
-  bpm: { type: 'declared', bpm, source: 'demo' },
-  key: declaredKey(key),
-  bars,
-  instrument,
-  genre: { type: 'declared', genre, source: 'demo' },
-})
+export const demoMetadataOf = ({ bpm, key, bars, instrument, genre }: DemoLoop): FragmentMetadata => {
+  const by = 'demo'
+  return {
+    bpm: declared({ value: bpm, by }),
+    bars: declared({ value: bars, by }),
+    meter: declared({ value: commonTime, by }),
+    key: declared({ value: key, by }),
+    instrument: declared({ value: instrument, by }),
+    genre: declared({ value: genre, by }),
+  }
+}
 
 // --- writing scores ------------------------------------------------------------------------------
 

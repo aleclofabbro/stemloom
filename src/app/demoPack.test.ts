@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { defaultComplexity, loopCellsIn } from '../domain/compose.ts'
 import { demoLoops, demoStartGenre } from '../domain/demoPack.ts'
 import { emptyProject, foldFacts } from '../domain/facts.ts'
-import { genreValueOf } from '../domain/genre.ts'
+import { valueOf } from '../domain/known.ts'
 import { addDemoPack, composeFromDemoPack, lacksDemoLoops } from './demoPack.ts'
 import { testPorts } from './testPorts.ts'
 
@@ -39,7 +39,7 @@ describe('composeFromDemoPack', () => {
     expect(project.song).toEqual(start.value.composition.grid)
     expect(loopCellsIn(project.song)).toBeGreaterThan(0)
     const used = new Set(JSON.stringify(project.song).match(/demo-[a-z-]+/g))
-    const genres = project.library.filter(({ id }) => used.has(id)).map(({ metadata }) => genreValueOf(metadata.genre))
+    const genres = project.library.filter(({ id }) => used.has(id)).map(({ metadata }) => valueOf(metadata.genre))
     expect(new Set(genres)).toEqual(new Set([demoStartGenre]))
   })
 

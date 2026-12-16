@@ -2,19 +2,10 @@
 // the brief, the file name or the user, or unknown. Names and briefs are read
 // against a small closed vocabulary; a tag typed by hand can be any word.
 
+import { declared, declaredIfAny, unknown, type DeclaredBy, type Known } from './known.ts'
+
 /** A genre tag, lower case: one of the vocabulary, or any tag the user typed. */
 export type Genre = string
-
-export type GenreSource = 'brief' | 'file_name' | 'manual' | 'demo'
-
-export type GenreState =
-  | { readonly type: 'declared'; readonly genre: Genre; readonly source: GenreSource }
-  | { readonly type: 'unknown' }
-
-export const unknownGenre: GenreState = { type: 'unknown' }
-
-export const genreValueOf = (state: GenreState): Genre | undefined =>
-  state.type === 'declared' ? state.genre : undefined
 
 // --- the vocabulary --------------------------------------------------------------------------
 
@@ -58,23 +49,20 @@ export const genreIn = (text: string): Genre | undefined => {
   )?.genre
 }
 
-export type GenreInInput = { readonly text: string; readonly source: Exclude<GenreSource, 'manual' | 'demo'> }
+export type GenreInInput = { readonly text: string; readonly by: DeclaredBy }
 
 /** What a text declares about the genre: the one it names, or unknown. */
-export const genreStateIn = ({ text, source }: GenreInInput): GenreState => {
-  const genre = genreIn(text)
-  return genre === undefined ? unknownGenre : { type: 'declared', genre, source }
-}
+export const declaredGenreIn = ({ text, by }: GenreInInput): Known<Genre> => declaredIfAny({ value: genreIn(text), by })
 
 /**
  * A tag typed by hand: declared, whatever it says; blank clears it. A spelling
  * of the vocabulary becomes its genre, so "LoFi" and "lo-fi" filter together.
  */
-export const typedGenre = (typed: string): GenreState => {
+export const typedGenre = (typed: string): Known<Genre> => {
   const tag = typed.trim().replace(/\s+/g, ' ').toLowerCase()
-  if (tag === '') return unknownGenre
+  if (tag === '') return unknown
   const known = Object.entries(vocabulary).find(([, spellings]) => spellings.includes(wordsOf(tag)))?.[0]
-  return { type: 'declared', genre: known ?? tag, source: 'manual' }
+  return declared({ value: known ?? tag, by: 'user' })
 }
 
 /** The text as lower case words, one space apart; "&" and "-" split words like any sign. */

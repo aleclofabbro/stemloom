@@ -3,11 +3,11 @@
 // sections with nested sections. Chance, not judgement: the result is a base
 // already laid out, to correct by hand. Same seed, same song.
 
-import { bpmValueOf } from './bpm.ts'
 import type { Fragment, FragmentId } from './fragment.ts'
 import type { Genre } from './genre.ts'
 import { sectionLimits, type Cell, type Grid, type Section, type SectionParams, type Track } from './grid.ts'
 import { declaredKey, keyName, unknownKey, type KeyState, type MusicalKey } from './key.ts'
+import { valueOf } from './known.ts'
 import { searchLibrary, type BpmRange } from './library.ts'
 import { chance, pickOne, seededRandom, shuffled, type Random, type Seed } from './random.ts'
 import { failed, ok, type Result } from './result.ts'
@@ -253,9 +253,9 @@ const lanesOf = ({ composer, count, sections }: LanesInput): readonly Lane[] => 
 type InstrumentGroup = { readonly name: string | undefined; readonly fragments: NonEmpty<Fragment> }
 
 const instrumentGroupsOf = (pool: NonEmpty<Fragment>): readonly InstrumentGroup[] => {
-  const instruments = [...new Set(pool.map(({ metadata }) => metadata.instrument?.toLowerCase()))]
+  const instruments = [...new Set(pool.map(({ metadata }) => valueOf(metadata.instrument)?.toLowerCase()))]
   return instruments.flatMap((instrument) => {
-    const [first, ...rest] = pool.filter(({ metadata }) => metadata.instrument?.toLowerCase() === instrument)
+    const [first, ...rest] = pool.filter(({ metadata }) => valueOf(metadata.instrument)?.toLowerCase() === instrument)
     return first === undefined ? [] : [{ name: instrument === undefined ? undefined : capitalized(instrument), fragments: [first, ...rest] }]
   })
 }
@@ -345,7 +345,7 @@ const fallbackBpm = 120
 
 /** The median of the tempos the fragments declare or estimate, in whole BPM; 120 when none is known. */
 const songBpm = (pool: readonly Fragment[]): number => {
-  const known = pool.flatMap(({ metadata }) => bpmValueOf(metadata.bpm) ?? []).sort((a, b) => a - b)
+  const known = pool.flatMap(({ metadata }) => valueOf(metadata.bpm) ?? []).sort((a, b) => a - b)
   const middle = known[Math.floor(known.length / 2)]
   const bpm = middle === undefined ? fallbackBpm : Math.round(middle)
   return Math.min(sectionLimits.bpm.max, Math.max(sectionLimits.bpm.min, bpm))
@@ -353,7 +353,7 @@ const songBpm = (pool: readonly Fragment[]): number => {
 
 /** The key most fragments declare, the first one met on a tie; unknown when none declares one. */
 const commonestKey = (pool: readonly Fragment[]): KeyState => {
-  const keys = pool.flatMap(({ metadata }) => (metadata.key.type === 'declared' ? [metadata.key.key] : []))
+  const keys = pool.flatMap(({ metadata }) => valueOf(metadata.key) ?? [])
   const counted = keys.map((key) => ({ key, count: keys.filter((other) => keyName(other) === keyName(key)).length }))
   const commonest = counted.reduce<(typeof counted)[number] | undefined>(
     (best, each) => (best === undefined || each.count > best.count ? each : best),
