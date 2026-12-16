@@ -5,7 +5,7 @@
 
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { BrowserClips } from '../../adapters/audio/browserClips.ts'
-import { barsOfFragment, withTempo, type Fragment, type FragmentMetadata, type FragmentOrigin } from '../../domain/fragment.ts'
+import { barsOfFragment, tempoPatch, type Fragment, type FragmentOrigin, type MetadataPatch } from '../../domain/fragment.ts'
 import type { StemVariant } from '../../domain/generation.ts'
 import { pitchOf } from '../../domain/instrument.ts'
 import { keyStateOf, type KeyState } from '../../domain/key.ts'
@@ -61,7 +61,8 @@ type FragmentRowProps = {
   /** Whether its preview goes round until stopped. */
   readonly looping: boolean
   readonly onToggleLoop: () => void
-  readonly onCorrect: (metadata: FragmentMetadata) => void
+  /** Only the fields that change. */
+  readonly onDescribe: (patch: MetadataPatch) => void
   readonly onRename: (name: string) => void
   /** How many cells of the song play it, nested ones included. */
   readonly cellsPlaying: number
@@ -80,7 +81,7 @@ export const FragmentRow = ({
   previewPosition,
   looping,
   onToggleLoop,
-  onCorrect,
+  onDescribe,
   onRename,
   cellsPlaying,
   onRemove,
@@ -93,7 +94,7 @@ export const FragmentRow = ({
   const previewHere = preview.type !== 'stopped' && preview.fragmentId === fragment.id ? preview.type : 'stopped'
   // A new tempo changes the bars the audio lasts: both are corrected together.
   const correct = (bpm: Known<number>) => {
-    onCorrect(withTempo({ fragment, bpm }))
+    onDescribe(tempoPatch({ fragment, bpm }))
   }
   const bars = barsOfFragment(fragment)
   const instrument = valueOf(metadata.instrument)
@@ -136,7 +137,7 @@ export const FragmentRow = ({
           genre={metadata.genre}
           label={`Genre of ${fragment.name}`}
           onChange={(genre) => {
-            onCorrect({ ...metadata, genre })
+            onDescribe({ genre })
           }}
         />
         <OriginBadge origin={fragment.origin} addedAt={fragment.addedAt} />
@@ -171,7 +172,7 @@ export const FragmentRow = ({
             flagsNone={!unpitched}
             size="inline"
             onChange={(key: KeyState) => {
-              onCorrect({ ...metadata, key: declaredIfAny({ value: key.type === 'declared' ? key.key : undefined, by: 'user' }) })
+              onDescribe({ key: declaredIfAny({ value: key.type === 'declared' ? key.key : undefined, by: 'user' }) })
             }}
           />
           {/* Before the figures: where the line runs out of room, whole figures go, never half an instrument. */}

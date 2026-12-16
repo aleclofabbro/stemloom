@@ -5,7 +5,7 @@
 import type { Fact } from '../../domain/facts.ts'
 import type { FragmentMetadata } from '../../domain/fragment.ts'
 import type { Known } from '../../domain/known.ts'
-import { array, literal, number, object, oneOf, optional, partial, string, tagged, type Decoder } from './decode.ts'
+import { array, literal, mapped, number, object, oneOf, optional, partial, string, tagged, type Decoded, type Decoder } from './decode.ts'
 import { metadataV1 } from './metadataV1.ts'
 
 const pitchClass = literal(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)
@@ -83,7 +83,7 @@ const gridEdit = tagged({
   copy_cell: object({ path, from: cellPlace, to: cellPlace }),
 })
 
-export const decodeFact: Decoder<Fact> = tagged({
+const factShapes = tagged({
   fragment_imported: object({ at: string, fragment: fragmentEntry, fileName: string }),
   loop_generated: object({ at: string, fragment: fragmentEntry, brief: string }),
   section_generated: object({ at: string, fragment: fragmentEntry, prompt: string }),
@@ -98,6 +98,8 @@ export const decodeFact: Decoder<Fact> = tagged({
     parentId: string,
     stems: array(object({ ...fragmentFields, stemName: string })),
   }),
+  fragment_described: object({ at: string, fragmentId: string, patch: partial(metadataFields) }),
+  // Written before descriptions carried only what changed: the whole metadata, read as a patch of every field.
   fragment_metadata_corrected: object({ at: string, fragmentId: string, metadata }),
   fragment_renamed: object({ at: string, fragmentId: string, name: string }),
   fragment_removed: object({ at: string, fragmentId: string }),
@@ -106,5 +108,15 @@ export const decodeFact: Decoder<Fact> = tagged({
   step_undone: object({ at: string }),
   step_redone: object({ at: string }),
 })
+
+type FactShape = Decoded<typeof factShapes>
+
+// A correction of the first version is a description of every field.
+const upcastFact = (fact: FactShape): Fact =>
+  fact.type === 'fragment_metadata_corrected'
+    ? { type: 'fragment_described', at: fact.at, fragmentId: fact.fragmentId, patch: fact.metadata }
+    : fact
+
+export const decodeFact: Decoder<Fact> = mapped({ decode: factShapes, to: upcastFact })
 
 export const decodeFacts: Decoder<readonly Fact[]> = array(decodeFact)

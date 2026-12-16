@@ -13,7 +13,14 @@ import { decodeFacts } from './factsJson.ts'
 import type { ProjectContents, StoredAudio } from './projectContents.ts'
 
 export const projectFormat = 'stemloom-project'
-export const projectVersion = 1
+
+/**
+ * The version written. Version 1 is still read: its facts carry the metadata
+ * in its first shape, which the decoder reads into today's.
+ */
+export const projectVersion = 2
+
+const readableVersions: readonly unknown[] = [1, projectVersion]
 
 export type ProjectFileProblem =
   | { readonly type: 'not_a_zip'; readonly message: string }
@@ -55,10 +62,10 @@ const readFactsJson = (bytes: Uint8Array): Result<ProjectContents['facts'], Proj
   const [parseError, json] = tryit(() => JSON.parse(strFromU8(bytes)) as unknown)()
   if (parseError !== undefined) return failed({ type: 'unreadable_facts', message: parseError.message })
   const header = typeof json === 'object' && json !== null ? (json as Readonly<Record<string, unknown>>) : {}
-  if (header['format'] !== projectFormat || header['version'] !== projectVersion)
+  if (header['format'] !== projectFormat || !readableVersions.includes(header['version']))
     return failed({
       type: 'unsupported_format',
-      message: `Expected ${projectFormat} version ${String(projectVersion)}.`,
+      message: `Expected ${projectFormat} version ${readableVersions.join(' or ')}.`,
     })
   const decoded = decodeFacts(header['facts'])
   if (decoded.type === 'failed')

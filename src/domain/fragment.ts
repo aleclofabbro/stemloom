@@ -68,6 +68,13 @@ export const unknownMetadata: FragmentMetadata = {
   genre: unknown,
 }
 
+/** Some fields of the metadata: what a description changes, the others staying as they are. */
+export type MetadataPatch = Partial<FragmentMetadata>
+
+export type DescribedWithInput = { readonly metadata: FragmentMetadata; readonly patch: MetadataPatch }
+
+export const describedWith = ({ metadata, patch }: DescribedWithInput): FragmentMetadata => ({ ...metadata, ...patch })
+
 export type Fragment = {
   readonly id: FragmentId
   readonly name: string
@@ -84,18 +91,17 @@ type MetadataAndAudio = Pick<Fragment, 'metadata' | 'audio'>
 export const barsOfFragment = ({ metadata, audio }: MetadataAndAudio): number | undefined =>
   valueOf(metadata.bars) ?? barsAtTempo({ metadata, audio })
 
-export type WithTempoInput = { readonly fragment: MetadataAndAudio; readonly bpm: Known<number> }
+export type TempoPatchInput = { readonly fragment: MetadataAndAudio; readonly bpm: Known<number> }
 
 /**
- * The metadata with another tempo, and the bars its audio lasts at that
- * tempo: the two never disagree. Bars the user declared stay as they are.
+ * Another tempo, and the bars its audio lasts at that tempo: the two never
+ * disagree. Bars the user declared stay as they are.
  */
-export const withTempo = ({ fragment, bpm }: WithTempoInput): FragmentMetadata => {
-  const metadata = { ...fragment.metadata, bpm }
-  if (isDeclaredBy({ known: metadata.bars, by: 'user' })) return metadata
-  const bars = barsAtTempo({ metadata, audio: fragment.audio })
+export const tempoPatch = ({ fragment, bpm }: TempoPatchInput): MetadataPatch => {
+  if (isDeclaredBy({ known: fragment.metadata.bars, by: 'user' })) return { bpm }
+  const bars = barsAtTempo({ metadata: { ...fragment.metadata, bpm }, audio: fragment.audio })
   return {
-    ...metadata,
+    bpm,
     bars: bars === undefined ? unknown : { type: 'estimated', value: bars, by: 'duration', confidence: 'high' },
   }
 }

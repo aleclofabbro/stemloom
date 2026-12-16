@@ -33,6 +33,38 @@ describe('decodeFacts', () => {
     })
   })
 
+  it('reads a correction of the first version as a description of every field', () => {
+    const corrected = {
+      type: 'fragment_metadata_corrected',
+      at: 't',
+      fragmentId: 'a',
+      metadata: { bpm: { type: 'declared', bpm: 70, source: 'manual' }, key: { type: 'unknown' }, bars: 4, instrument: 'keys' },
+    }
+    expect(decodeFacts([corrected])).toEqual({
+      type: 'ok',
+      value: [
+        {
+          type: 'fragment_described',
+          at: 't',
+          fragmentId: 'a',
+          patch: {
+            bpm: { type: 'declared', value: 70, by: 'user' },
+            bars: { type: 'declared', value: 4, by: 'user' },
+            meter: { type: 'unknown' },
+            key: { type: 'unknown' },
+            instrument: { type: 'declared', value: 'keys', by: 'unrecorded' },
+            genre: { type: 'unknown' },
+          },
+        },
+      ],
+    })
+  })
+
+  it('reads a description that carries only what changed', () => {
+    const described = { type: 'fragment_described', at: 't', fragmentId: 'a', patch: { genre: { type: 'unknown' } } }
+    expect(decodeFacts([described])).toEqual({ type: 'ok', value: [described] })
+  })
+
   it('says where a fact is wrong and what was expected', () => {
     const broken = roundTrip(sampleFacts) as { fragment?: { audio: { format: string } } }[]
     const first = broken[0]?.fragment

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { barsOfFragment, unknownMetadata, withTempo, type FragmentMetadata } from './fragment.ts'
+import { barsOfFragment, describedWith, tempoPatch, unknownMetadata, type FragmentMetadata } from './fragment.ts'
 import { declared, unknown } from './known.ts'
 
 // 4 bars of 4/4 at 90 BPM: 5 and a third of 3/4.
@@ -21,16 +21,26 @@ describe('barsOfFragment', () => {
   })
 })
 
-describe('withTempo', () => {
+describe('tempoPatch', () => {
+  const at180 = declared({ value: 180, by: 'user' })
+
   it('reads the bars again at the new tempo, as an estimate from the length', () => {
-    const doubled = withTempo({ fragment: { metadata: at90, audio }, bpm: declared({ value: 180, by: 'user' }) })
-    expect(doubled.bpm).toEqual({ type: 'declared', value: 180, by: 'user' })
-    expect(doubled.bars).toEqual({ type: 'estimated', value: 8, by: 'duration', confidence: 'high' })
-    expect(withTempo({ fragment: { metadata: at90, audio }, bpm: unknown }).bars).toEqual(unknown)
+    expect(tempoPatch({ fragment: { metadata: at90, audio }, bpm: at180 })).toEqual({
+      bpm: at180,
+      bars: { type: 'estimated', value: 8, by: 'duration', confidence: 'high' },
+    })
+    expect(tempoPatch({ fragment: { metadata: at90, audio }, bpm: unknown })).toEqual({ bpm: unknown, bars: unknown })
   })
 
-  it('keeps the bars the user declared', () => {
+  it('leaves the bars the user declared out of the change', () => {
     const bars = declared({ value: 4, by: 'user' })
-    expect(withTempo({ fragment: { metadata: { ...at90, bars }, audio }, bpm: declared({ value: 180, by: 'user' }) }).bars).toBe(bars)
+    expect(tempoPatch({ fragment: { metadata: { ...at90, bars }, audio }, bpm: at180 })).toEqual({ bpm: at180 })
+  })
+})
+
+describe('describedWith', () => {
+  it('changes the fields of the patch, and only those', () => {
+    const genre = declared({ value: 'house', by: 'user' })
+    expect(describedWith({ metadata: at90, patch: { genre } })).toEqual({ ...at90, genre })
   })
 })

@@ -8,7 +8,7 @@ export type DecodeProblem = { readonly path: readonly (string | number)[]; reado
 
 export type Decoder<T> = (value: unknown) => Result<T, DecodeProblem>
 
-type Decoded<D> = D extends Decoder<infer T> ? T : never
+export type Decoded<D> = D extends Decoder<infer T> ? T : never
 
 const expected = (what: string) => failed<DecodeProblem>({ path: [], expected: what })
 

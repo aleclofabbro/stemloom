@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { editGrid } from '../../app/editGrid.ts'
 import { separateStemsOf } from '../../app/generate.ts'
 import { importAudioFiles, type ImportOutcome } from '../../app/importFiles.ts'
-import { correctMetadata, removeFragment, renameFragment } from '../../app/project.ts'
+import { describeFragment, removeFragment, renameFragment } from '../../app/project.ts'
 import { foldFacts } from '../../domain/facts.ts'
 import { isSeparable, type Fragment, type FragmentId } from '../../domain/fragment.ts'
 import type { StemVariant } from '../../domain/generation.ts'
@@ -320,8 +320,8 @@ export const LibraryPanel = ({ session, generator, placing, onPlacing, onNotice,
                 onToggleLoop={() => {
                   preview.toggleLoop(fragment.id)
                 }}
-                onCorrect={(metadata) => {
-                  void correctMetadata({ ports: session.ports, fragmentId: fragment.id, metadata }).then((fact) => {
+                onDescribe={(patch) => {
+                  void describeFragment({ ports: session.ports, fragmentId: fragment.id, patch }).then((fact) => {
                     session.record([fact])
                   })
                 }}

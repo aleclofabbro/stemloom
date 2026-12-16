@@ -26,6 +26,12 @@ export const sampleFacts: readonly Fact[] = [
   { type: 'section_generated', at, fragment: { ...entry('song'), metadata: unknownMetadata }, prompt: 'Lo-fi, 90 BPM' },
   { type: 'stems_separated', at, parentId: 'song', stems: [{ ...entry('song-bass'), stemName: 'bass' }] },
   {
+    type: 'fragment_described',
+    at,
+    fragmentId: 'sub',
+    patch: { instrument: declared({ value: 'bass', by: 'user' }), meter: declared({ value: { beats: 4, unit: 4 }, by: 'user' }) },
+  },
+  {
     type: 'grid_edited',
     at,
     edit: {
