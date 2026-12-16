@@ -1,7 +1,8 @@
 // One fragment in the library: its name, genre and origin, the strip that
 // plays it (and drags into the grid, by its id), the button that takes it to
-// the grid without dragging, and the metadata that can be corrected. Behind
-// its menu: rename, split into stems, delete; each opens in the row itself.
+// the grid without dragging, the metadata that can be corrected, and its tags.
+// Behind its menu: tags, rename, split into stems, delete; each opens in the
+// row itself.
 
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { BrowserClips } from '../../adapters/audio/browserClips.ts'
@@ -28,6 +29,8 @@ import { TimingChip, TimingChoices } from './TimingChoices.tsx'
 import { LoopToggle } from '../shell/LoopToggle.tsx'
 import { Menu, type MenuItem } from '../shell/Menu.tsx'
 import type { PreviewState } from './usePreview.ts'
+import type { TagChange } from '../../domain/tags.ts'
+import { TagEditor, TagLine, type TagContext } from './TagControls.tsx'
 
 /** Whether this fragment can be split now, and why not. */
 export type StemsAction =
@@ -45,8 +48,14 @@ type RowPanel =
   | { readonly type: 'choosing_stems' }
   /** Its length is off its bars, or its tempo comes from them: what can be done about it. */
   | { readonly type: 'choosing_timing' }
+  | { readonly type: 'tagging' }
 
 const noPanel: RowPanel = { type: 'none' }
+
+/** Whether rows are being picked, to act on several at once; and this one with them. */
+export type RowSelection =
+  | { readonly type: 'off' }
+  | { readonly type: 'on'; readonly selected: boolean; readonly toggle: () => void }
 
 /** How this fragment gets into the grid without being dragged, as things stand. */
 export type ToGridAction =
@@ -78,6 +87,9 @@ type FragmentRowProps = {
   readonly toGrid: ToGridAction
   readonly stems: StemsAction
   readonly stemsRequest: RequestState
+  readonly tagContext: TagContext
+  readonly onChangeTags: (change: TagChange) => void
+  readonly selection: RowSelection
 }
 
 export const FragmentRow = ({
@@ -96,6 +108,9 @@ export const FragmentRow = ({
   toGrid,
   stems,
   stemsRequest,
+  tagContext,
+  onChangeTags,
+  selection,
 }: FragmentRowProps) => {
   const { metadata } = fragment
   const [panel, setPanel] = useState<RowPanel>(noPanel)
@@ -128,18 +143,29 @@ export const FragmentRow = ({
     if (panel.type === 'none' || panel.type === 'renaming') return
     const opened = row.current?.querySelector<HTMLElement>('.fragment__panel')
     opened?.scrollIntoView({ block: 'nearest' })
-    opened?.querySelector<HTMLElement>('input, button')?.focus({ preventScroll: true })
+    opened?.querySelector<HTMLElement>(panel.type === 'tagging' ? '.tag-field__input' : 'input, button')?.focus({ preventScroll: true })
   }, [panel.type])
   return (
     <li
       ref={row}
-      class={`fragment${previewHere === 'stopped' ? '' : ' is-previewing'}${toGrid.type === 'picked' ? ' is-picked' : ''}`}
+      class={`fragment${previewHere === 'stopped' ? '' : ' is-previewing'}${toGrid.type === 'picked' ? ' is-picked' : ''}${
+        selection.type === 'on' && selection.selected ? ' is-selected' : ''
+      }`}
       draggable
       onDragStart={(event) => {
         if (event.dataTransfer !== null) startFragmentDrag({ data: event.dataTransfer, fragment })
       }}
     >
       <div class="fragment__title">
+        {selection.type === 'on' ? (
+          <input
+            type="checkbox"
+            class="fragment__select"
+            aria-label={`Select ${fragment.name}`}
+            checked={selection.selected}
+            onChange={selection.toggle}
+          />
+        ) : null}
         {panel.type === 'renaming' ? (
           <RenameField
             name={fragment.name}
@@ -239,6 +265,9 @@ export const FragmentRow = ({
               onRename: () => {
                 setPanel({ type: 'renaming' })
               },
+              onTags: () => {
+                setPanel({ type: 'tagging' })
+              },
               onStems: () => {
                 setPanel({ type: 'choosing_stems' })
               },
@@ -250,6 +279,20 @@ export const FragmentRow = ({
           />
         </div>
       </div>
+      {fragment.tags.length > 0 ? (
+        <TagLine
+          name={fragment.name}
+          tags={fragment.tags}
+          colors={tagContext.colors}
+          open={panel.type === 'tagging'}
+          onToggle={() => {
+            setPanel(panel.type === 'tagging' ? noPanel : { type: 'tagging' })
+          }}
+        />
+      ) : null}
+      {panel.type === 'tagging' ? (
+        <TagEditor name={fragment.name} tags={fragment.tags} context={tagContext} onChange={onChangeTags} onClose={closePanel} />
+      ) : null}
       {panel.type === 'confirming_removal' ? (
         <RemovalQuestion
           name={fragment.name}
@@ -293,11 +336,13 @@ type RowMenuInput = {
   readonly stems: StemsAction
   readonly running: boolean
   readonly onRename: () => void
+  readonly onTags: () => void
   readonly onStems: () => void
   readonly onRemove: () => void
 }
 
-const rowMenuItems = ({ stems, running, onRename, onStems, onRemove }: RowMenuInput): readonly MenuItem[] => [
+const rowMenuItems = ({ stems, running, onRename, onTags, onStems, onRemove }: RowMenuInput): readonly MenuItem[] => [
+  { label: 'Tags…', title: 'Put tags on it, take them off, pick their colours', onSelect: onTags },
   { label: 'Rename', onSelect: onRename },
   ...(stems.type === 'hidden'
     ? []

@@ -3275,3 +3275,208 @@ a.menu__item:hover {
 .timing-choices .fragment__panel-actions {
   flex-wrap: wrap;
 }
+
+/* --- tags ---------------------------------------------------------------------------------------- */
+
+/* The tags of a row, under its figures: a chip each, its dot and its name; pressed, the editor opens. */
+.fragment__tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-self: start;
+  gap: var(--space-1);
+  max-width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fragment__tags:hover .tag,
+.fragment__tags[aria-expanded='true'] .tag {
+  background: var(--color-field-hover);
+  color: var(--color-text);
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  min-width: 0;
+  padding: 1px var(--space-2) 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-field);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.tag__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tag__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--tag-color);
+}
+
+.tag__dot--1 { --tag-color: var(--color-tag-1); }
+.tag__dot--2 { --tag-color: var(--color-tag-2); }
+.tag__dot--3 { --tag-color: var(--color-tag-3); }
+.tag__dot--4 { --tag-color: var(--color-tag-4); }
+.tag__dot--5 { --tag-color: var(--color-tag-5); }
+.tag__dot--6 { --tag-color: var(--color-tag-6); }
+.tag__dot--7 { --tag-color: var(--color-tag-7); }
+.tag__dot--8 { --tag-color: var(--color-tag-8); }
+
+.tag-editor__list {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tag-editor__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+
+.tag-editor__item > .tag {
+  flex: 0 1 auto;
+}
+
+.tag-editor__actions {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.tag-editor__rename {
+  flex: 1;
+  min-width: 0;
+}
+
+.tag-editor .hint {
+  margin: 0;
+}
+
+.tag-editor__add {
+  justify-content: stretch;
+}
+
+.tag-field {
+  display: flex;
+  flex: 1;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.tag-field__input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The palette, as radio buttons: the one picked ringed, the one in focus ringed in the focus colour. */
+.tag-colors {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tag-colors__swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-size-mini);
+  height: var(--control-size-mini);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.tag-colors__swatch .tag__dot {
+  width: 12px;
+  height: 12px;
+}
+
+.tag-colors__swatch:hover {
+  background: var(--color-field-hover);
+}
+
+.tag-colors__swatch:has(input:checked) {
+  box-shadow: inset 0 0 0 1.5px var(--color-text);
+}
+
+.tag-colors__swatch:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+/* Selecting rows: a box before each name, and a bar over the list with what to do to them. */
+.fragment__select {
+  flex: none;
+  align-self: center;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.fragment.is-selected .fragment__player {
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
+.selection-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+  font-size: var(--text-xs);
+}
+
+.selection-bar__count {
+  flex: 1;
+  color: var(--color-text-muted);
+}
+
+.selection-bar__tag {
+  display: flex;
+  flex: 1 1 100%;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.selection-bar__tag .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
