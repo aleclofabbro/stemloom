@@ -1,0 +1,918 @@
+[
+  {
+    "sectionId": "c7-5",
+    "bars": 4,
+    "seconds": 11.428571428571429,
+    "repeat": 1,
+    "tracks": [
+      {
+        "trackId": "c7-1",
+        "cell": {
+          "type": "loop",
+          "source": {
+            "type": "fragment",
+            "fragmentId": "demo-lofi-lead-night",
+            "audioId": "demo-lofi-lead-night"
+          },
+          "fit": {
+            "tempo": {
+              "type": "declared",
+              "bpm": 84
+            },
+            "rate": 1,
+            "transposition": {
+              "type": "transpose",
+              "semitones": 0
+            },
+            "periodBars": 4,
+            "periodSeconds": 11.428571428571429,
+            "sourceSeconds": 11.428571428571429,
+            "repetitions": [
+              {
+                "startSeconds": 0,
+                "seconds": 11.428571428571429
+              }
+            ]
+          }
+        }
+      },
+      {
+        "trackId": "c7-2",
+        "cell": {
+          "type": "silent"
+        }
+      },
+      {
+        "trackId": "c7-3",
+        "cell": {
+          "type": "loop",
+          "source": {
+            "type": "fragment",
+            "fragmentId": "demo-lofi-keys-chords",
+            "audioId": "demo-lofi-keys-chords"
+          },
+          "fit": {
+            "tempo": {
+              "type": "declared",
+              "bpm": 84
+            },
+            "rate": 1,
+            "transposition": {
+              "type": "transpose",
+              "semitones": 0
+            },
+            "periodBars": 4,
+            "periodSeconds": 11.428571428571429,
+            "sourceSeconds": 11.428571428571429,
+            "repetitions": [
+              {
+                "startSeconds": 0,
+                "seconds": 11.428571428571429
+              }
+            ]
+          }
+        }
+      },
+      {
+        "trackId": "c7-4",
+        "cell": {
+          "type": "loop",
+          "source": {
+            "type": "nested",
+            "sections": [
+              {
+                "sectionId": "c7-8",
+                "bars": 2,
+                "seconds": 5.714285714285714,
+                "repeat": 1,
+                "tracks": [
+                  {
+                    "trackId": "c7-6",
+                    "cell": {
+                      "type": "loop",
+                      "source": {
+                        "type": "fragment",
+                        "fragmentId": "demo-lofi-drums-lazy",
+                        "audioId": "demo-lofi-drums-lazy"
+                      },
+                      "fit": {
+                        "tempo": {
+                          "type": "declared",
+                          "bpm": 84
+                        },
+                        "rate": 1,
+                        "transposition": {
+                          "type": "keep_original",
+                          "reason": "unpitched"
+                        },
+                        "periodBars": 2,
+                        "periodSeconds": 5.714285714285714,
+                        "sourceSeconds": 5.714285714285714,
+                        "repetitions": [
+                          {
+                            "startSeconds": 0,
+                            "seconds": 5.714285714285714
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "trackId": "c7-7",
+                    "cell": {
+                      "type": "loop",
+                      "source": {
+                        "type": "fragment",
+                        "fragmentId": "demo-lofi-drums-lazy",
+                        "audioId": "demo-lofi-drums-lazy"
+                      },
+                      "fit": {
+                        "tempo": {
+                          "type": "declared",
+                          "bpm": 84
+                        },
+                        "rate": 1,
+                        "transposition": {
+                          "type": "keep_original",
+                          "reason": "unpitched"
+                        },
+                        "periodBars": 2,
+                        "periodSeconds": 5.714285714285714,
+                        "sourceSeconds": 5.714285714285714,
+                        "repetitions": [
+                          {
+                            "startSeconds": 0,
+                            "seconds": 5.714285714285714
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "sectionId": "c7-9",
+                "bars": 2,
+                "seconds": 5.714285714285714,
+                "repeat": 1,
+                "tracks": [
+                  {
+                    "trackId": "c7-6",
+                    "cell": {
+                      "type": "loop",
+                      "source": {
+                        "type": "fragment",
+                        "fragmentId": "demo-lofi-drums-dusty",
+                        "audioId": "demo-lofi-drums-dusty"
+                      },
+                      "fit": {
+                        "tempo": {
+                          "type": "declared",
+                          "bpm": 84
+                        },
+                        "rate": 1,
+                        "transposition": {
+                          "type": "keep_original",
+                          "reason": "unpitched"
+                        },
+                        "periodBars": 2,
+                        "periodSeconds": 5.714285714285714,
+                        "sourceSeconds": 5.714285714285714,
+                        "repetitions": [
+                          {
+                            "startSeconds": 0,
+                            "seconds": 5.714285714285714
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "trackId": "c7-7",
+                    "cell": {
+                      "type": "silent"
+                    }
+                  }
+                ]
+              }
+            ],
+            "gains": {
+              "c7-6": 1,
+              "c7-7": 1
+            }
+          },
+          "fit": {
+            "tempo": {
+              "type": "declared",
+              "bpm": 84
+            },
+            "rate": 1,
+            "transposition": {
+              "type": "transpose",
+              "semitones": 0
+            },
+            "periodBars": 4,
+            "periodSeconds": 11.428571428571429,
+            "sourceSeconds": 11.428571428571429,
+            "repetitions": [
+              {
+                "startSeconds": 0,
+                "seconds": 11.428571428571429
+              }
+            ]
+          }
+        }
+      },
+      {
+        "trackId": "extra",
+        "cell": {
+          "type": "loop",
+          "source": {
+            "type": "fragment",
+            "fragmentId": "id-2",
+            "audioId": "id-1"
+          },
+          "fit": {
+            "tempo": {
+              "type": "declared",
+              "bpm": 90
+            },
+            "rate": 0.9333333333333333,
+            "transposition": {
+              "type": "transpose",
+              "semitones": 5
+            },
+            "periodBars": 4,
+            "periodSeconds": 11.428571428571429,
+            "sourceSeconds": 10.666666666666668,
+            "repetitions": [
+              {
+                "startSeconds": 0,
+                "seconds": 11.428571428571429
+              }
+            ]
+          }
+        }
+      },
+      {
+        "trackId": "nest",
+        "cell": {
+          "type": "loop",
+          "source": {
+            "type": "nested",
+            "sections": [
+              {
+                "sectionId": "inner-a",
+                "bars": 2,
+                "seconds": 5.333333333333333,
+                "repeat": 1,
+                "tracks": [
+                  {
+                    "trackId": "n1",
+                    "cell": {
+                      "type": "loop",
+                      "source": {
+                        "type": "fragment",
+                        "fragmentId": "id-9",
+                        "audioId": "id-8"
+                      },
+                      "fit": {
+                        "tempo": {
+                          "type": "declared",
+                          "bpm": 90
+                        },
+                        "rate": 1,
+                        "transposition": {
+                          "type": "transpose",
+                          "semitones": -5
+                        },
+                        "periodBars": 4,
+                        "periodSeconds": 10.666666666666666,
+                        "sourceSeconds": 10.666666666666666,
+                        "repetitions": [
+                          {
+                            "startSeconds": 0,
+                            "seconds": 5.333333333333333
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "gains": {
+              "n1": 1
+            }
+          },
+          "fit": {
+            "tempo": {
+              "type": "declared",
+              "bpm": 90
+            },
+            "rate": 0.9333333333333333,
+            "transposition": {
+              "type": "transpose",
+              "semitones": 0
+            },
+            "periodBars": 2,
+            "periodSeconds": 5.714285714285714,
+            "sourceSeconds": 5.333333333333333,
+            "repetitions": [
+              {
+                "startSeconds": 0,
+                "seconds": 5.714285714285714
+              },
+              {
+                "startSeconds": 5.714285714285714,
+                "seconds": 5.714285714285714
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "sectionId": "c7-10",
+    "bars": 4,
+    "seconds": 11.428571428571429,
+    "repeat": 1,
+    "tracks": [
+      {
+        "trackId": "c7-1",
+        "cell": {
+          "type": "loop",
+          "source": {
+            "type": "fragment",
+            "fragmentId": "demo-lofi-lead-night",
+            "audioId": "demo-lofi-lead-night"
+          },
+          "fit": {
+            "tempo": {
+              "type": "declared",
+              "bpm": 84
+            },
+            "rate": 1,
+            "transposition": {
+              "type": "transpose",
+              "semitones": -5
+            },
+            "periodBars": 4,
+            "periodSeconds": 11.428571428571429,
+            "sourceSeconds": 11.428571428571429,
+            "repetitions": [
+              {
+                "startSeconds": 0,
+                "seconds": 11.428571428571429
+              }
+            ]
+          }
+        }
+      },
+      {
+        "trackId": "c7-2",
+        "cell": {
+          "type": "silent"
+        }
+      },
+      {
+        "trackId": "c7-3",
+        "cell": {
+          "type": "loop",
+          "source": {
+            "type": "nested",
+            "sections": [
+              {
+                "sectionId": "c7-13",
+                "bars": 2,
+                "seconds": 5.714285714285714,
+                "repeat": 1,
+                "tracks": [
+                  {
+                    "trackId": "c7-11",
+                    "cell": {
+                      "type": "loop",
+                      "source": {
+                        "type": "fragment",
+                        "fragmentId": "demo-lofi-keys-broken",
+                        "audioId": "demo-lofi-keys-broken"
+                      },
+                      "fit": {
+                        "tempo": {
+                          "type": "declared",
+                          "bpm": 84
+                        },
+                        "rate": 1,
+                        "transposition": {
+                          "type": "transpose",
+                          "semitones": 0
+                        },
+                        "periodBars": 4,
+                        "periodSeconds": 11.428571428571429,
+                        "sourceSeconds": 11.428571428571429,
+                        "repetitions": [
+                          {
+                            "startSeconds": 0,
+                            "seconds": 5.714285714285714
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "trackId": "c7-12",
+                    "cell": {
+                      "type": "loop",
+                      "source": {
+                        "type": "fragment",
+                        "fragmentId": "demo-lofi-keys-broken",
+                        "audioId": "demo-lofi-keys-broken"
+                      },
+                      "fit": {
+                        "tempo": {
+                          "type": "declared",
+                          "bpm": 84
+                        },
+                        "rate": 1,
+                        "transposition": {
+                          "type": "transpose",
+                          "semitones": 0
+                        },
+                        "periodBars": 4,
+                        "periodSeconds": 11.428571428571429,
+                        "sourceSeconds": 11.428571428571429,
+                        "repetitions": [
+                          {
+                            "startSeconds": 0,
+                            "seconds": 5.714285714285714
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "sectionId": "c7-14",
+                "bars": 2,
+                "seconds": 5.714285714285714,
+                "repeat": 1,
+                "tracks": [
+                  {
+                    "trackId": "c7-11",
+                    "cell": {
+                      "type": "loop",
+                      "source": {
+                        "type": "fragment",
+                        "fragmentId": "demo-lofi-keys-broken",
+                        "audioId": "demo-lofi-keys-broken"
+                      },
+                      "fit": {
+                        "tempo": {
+                          "type": "declared",
+                          "bpm": 84
+                        },
+                        "rate": 1,
+                        "transposition": {
+                          "type": "transpose",
+                          "semitones": 0
+                        },
+                        "periodBars": 4,
+                        "periodSeconds": 11.428571428571429,
+                        "sourceSeconds": 11.428571428571429,
+                        "repetitions": [
+                          {
+                            "startSeconds": 0,
+                            "seconds": 5.714285714285714
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "trackId": "c7-12",
+                    "cell": {
+                      "type": "silent"
+                    }
+                  }
+                ]
+              }
+            ],
+            "gains": {
+              "c7-11": 1,
+              "c7-12": 1
+            }
+          },
+          "fit": {
+            "tempo": {
+              "type": "declared",
+              "bpm": 84
+            },
+            "rate": 1,
+            "transposition": {
+              "type": "transpose",
+              "semitones": -5
+            },
+            "periodBars": 4,
+            "periodSeconds": 11.428571428571429,
+            "sourceSeconds": 11.428571428571429,
+            "repetitions": [
+              {
+                "startSeconds": 0,
+                "seconds": 11.428571428571429
+              }
+            ]
+          }
+        }
+      },
+      {
+        "trackId": "c7-4",
+        "cell": {
+          "type": "silent"
+        }
+      },
+      {
+        "trackId": "extra",
+        "cell": {
+          "type": "loop",
+          "source": {
+            "type": "fragment",
+            "fragmentId": "id-4",
+            "audioId": "id-3"
+          },
+          "fit": {
+            "tempo": {
+              "type": "estimated_from_duration",
+              "bpm": 60,
+              "bars": 2
+            },
+            "rate": 1.4,
+            "transposition": {
+              "type": "transpose",
+              "semitones": -5
+            },
+            "periodBars": 2,
+            "periodSeconds": 5.714285714285714,
+            "sourceSeconds": 8,
+            "repetitions": [
+              {
+                "startSeconds": 0,
+                "seconds": 5.714285714285714
+              },
+              {
+                "startSeconds": 5.714285714285714,
+                "seconds": 5.714285714285714
+              }
+            ]
+          }
+        }
+      },
+      {
+        "trackId": "nest",
+        "cell": {
+          "type": "silent"
+        }
+      }
+    ]
+  },
+  {
+    "sectionId": "c7-15",
+    "bars": 16,
+    "seconds": 45.714285714285715,
+    "repeat": 1,
+    "tracks": [
+      {
+        "trackId": "c7-1",
+        "cell": {
+          "type": "silent"
+        }
+      },
+      {
+        "trackId": "c7-2",
+        "cell": {
+          "type": "loop",
+          "source": {
+            "type": "fragment",
+            "fragmentId": "demo-lofi-bass-long",
+            "audioId": "demo-lofi-bass-long"
+          },
+          "fit": {
+            "tempo": {
+              "type": "declared",
+              "bpm": 84
+            },
+            "rate": 1,
+            "transposition": {
+              "type": "transpose",
+              "semitones": 0
+            },
+            "periodBars": 4,
+            "periodSeconds": 11.428571428571429,
+            "sourceSeconds": 11.428571428571429,
+            "repetitions": [
+              {
+                "startSeconds": 0,
+                "seconds": 11.428571428571429
+              },
+              {
+                "startSeconds": 11.428571428571429,
+                "seconds": 11.428571428571429
+              },
+              {
+                "startSeconds": 22.857142857142858,
+                "seconds": 11.428571428571429
+              },
+              {
+                "startSeconds": 34.285714285714285,
+                "seconds": 11.428571428571429
+              }
+            ]
+          }
+        }
+      },
+      {
+        "trackId": "c7-3",
+        "cell": {
+          "type": "loop",
+          "source": {
+            "type": "fragment",
+            "fragmentId": "demo-lofi-keys-broken",
+            "audioId": "demo-lofi-keys-broken"
+          },
+          "fit": {
+            "tempo": {
+              "type": "declared",
+              "bpm": 84
+            },
+            "rate": 1,
+            "transposition": {
+              "type": "transpose",
+              "semitones": 0
+            },
+            "periodBars": 4,
+            "periodSeconds": 11.428571428571429,
+            "sourceSeconds": 11.428571428571429,
+            "repetitions": [
+              {
+                "startSeconds": 0,
+                "seconds": 11.428571428571429
+              },
+              {
+                "startSeconds": 11.428571428571429,
+                "seconds": 11.428571428571429
+              },
+              {
+                "startSeconds": 22.857142857142858,
+                "seconds": 11.428571428571429
+              },
+              {
+                "startSeconds": 34.285714285714285,
+                "seconds": 11.428571428571429
+              }
+            ]
+          }
+        }
+      },
+      {
+        "trackId": "c7-4",
+        "cell": {
+          "type": "loop",
+          "source": {
+            "type": "fragment",
+            "fragmentId": "demo-lofi-drums-dusty",
+            "audioId": "demo-lofi-drums-dusty"
+          },
+          "fit": {
+            "tempo": {
+              "type": "declared",
+              "bpm": 84
+            },
+            "rate": 1,
+            "transposition": {
+              "type": "keep_original",
+              "reason": "unpitched"
+            },
+            "periodBars": 2,
+            "periodSeconds": 5.714285714285714,
+            "sourceSeconds": 5.714285714285714,
+            "repetitions": [
+              {
+                "startSeconds": 0,
+                "seconds": 5.714285714285714
+              },
+              {
+                "startSeconds": 5.714285714285714,
+                "seconds": 5.714285714285714
+              },
+              {
+                "startSeconds": 11.428571428571429,
+                "seconds": 5.714285714285714
+              },
+              {
+                "startSeconds": 17.142857142857142,
+                "seconds": 5.714285714285714
+              },
+              {
+                "startSeconds": 22.857142857142858,
+                "seconds": 5.714285714285714
+              },
+              {
+                "startSeconds": 28.571428571428573,
+                "seconds": 5.714285714285714
+              },
+              {
+                "startSeconds": 34.285714285714285,
+                "seconds": 5.714285714285714
+              },
+              {
+                "startSeconds": 40,
+                "seconds": 5.714285714285714
+              }
+            ]
+          }
+        }
+      },
+      {
+        "trackId": "extra",
+        "cell": {
+          "type": "silent"
+        }
+      },
+      {
+        "trackId": "nest",
+        "cell": {
+          "type": "silent"
+        }
+      }
+    ]
+  },
+  {
+    "sectionId": "c7-16",
+    "bars": 8,
+    "seconds": 22.857142857142858,
+    "repeat": 1,
+    "tracks": [
+      {
+        "trackId": "c7-1",
+        "cell": {
+          "type": "loop",
+          "source": {
+            "type": "fragment",
+            "fragmentId": "demo-lofi-lead-night",
+            "audioId": "demo-lofi-lead-night"
+          },
+          "fit": {
+            "tempo": {
+              "type": "declared",
+              "bpm": 84
+            },
+            "rate": 1,
+            "transposition": {
+              "type": "transpose",
+              "semitones": 0
+            },
+            "periodBars": 4,
+            "periodSeconds": 11.428571428571429,
+            "sourceSeconds": 11.428571428571429,
+            "repetitions": [
+              {
+                "startSeconds": 0,
+                "seconds": 11.428571428571429
+              },
+              {
+                "startSeconds": 11.428571428571429,
+                "seconds": 11.428571428571429
+              }
+            ]
+          }
+        }
+      },
+      {
+        "trackId": "c7-2",
+        "cell": {
+          "type": "loop",
+          "source": {
+            "type": "fragment",
+            "fragmentId": "demo-lofi-bass-round",
+            "audioId": "demo-lofi-bass-round"
+          },
+          "fit": {
+            "tempo": {
+              "type": "declared",
+              "bpm": 84
+            },
+            "rate": 1,
+            "transposition": {
+              "type": "transpose",
+              "semitones": 0
+            },
+            "periodBars": 4,
+            "periodSeconds": 11.428571428571429,
+            "sourceSeconds": 11.428571428571429,
+            "repetitions": [
+              {
+                "startSeconds": 0,
+                "seconds": 11.428571428571429
+              },
+              {
+                "startSeconds": 11.428571428571429,
+                "seconds": 11.428571428571429
+              }
+            ]
+          }
+        }
+      },
+      {
+        "trackId": "c7-3",
+        "cell": {
+          "type": "loop",
+          "source": {
+            "type": "fragment",
+            "fragmentId": "demo-lofi-keys-chords",
+            "audioId": "demo-lofi-keys-chords"
+          },
+          "fit": {
+            "tempo": {
+              "type": "declared",
+              "bpm": 84
+            },
+            "rate": 1,
+            "transposition": {
+              "type": "transpose",
+              "semitones": 0
+            },
+            "periodBars": 4,
+            "periodSeconds": 11.428571428571429,
+            "sourceSeconds": 11.428571428571429,
+            "repetitions": [
+              {
+                "startSeconds": 0,
+                "seconds": 11.428571428571429
+              },
+              {
+                "startSeconds": 11.428571428571429,
+                "seconds": 11.428571428571429
+              }
+            ]
+          }
+        }
+      },
+      {
+        "trackId": "c7-4",
+        "cell": {
+          "type": "loop",
+          "source": {
+            "type": "fragment",
+            "fragmentId": "demo-lofi-drums-dusty",
+            "audioId": "demo-lofi-drums-dusty"
+          },
+          "fit": {
+            "tempo": {
+              "type": "declared",
+              "bpm": 84
+            },
+            "rate": 1,
+            "transposition": {
+              "type": "keep_original",
+              "reason": "unpitched"
+            },
+            "periodBars": 2,
+            "periodSeconds": 5.714285714285714,
+            "sourceSeconds": 5.714285714285714,
+            "repetitions": [
+              {
+                "startSeconds": 0,
+                "seconds": 5.714285714285714
+              },
+              {
+                "startSeconds": 5.714285714285714,
+                "seconds": 5.714285714285714
+              },
+              {
+                "startSeconds": 11.428571428571429,
+                "seconds": 5.714285714285714
+              },
+              {
+                "startSeconds": 17.142857142857142,
+                "seconds": 5.714285714285714
+              }
+            ]
+          }
+        }
+      },
+      {
+        "trackId": "extra",
+        "cell": {
+          "type": "silent"
+        }
+      },
+      {
+        "trackId": "nest",
+        "cell": {
+          "type": "silent"
+        }
+      }
+    ]
+  }
+]

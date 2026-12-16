@@ -1,0 +1,1402 @@
+{
+  "format": "stemloom-project",
+  "version": 1,
+  "facts": [
+    {
+      "at": "2026-12-13T10:00:00.000Z",
+      "fragment": {
+        "id": "demo-lofi-drums-dusty",
+        "name": "Dusty drums",
+        "audio": {
+          "id": "demo-lofi-drums-dusty",
+          "format": "wav",
+          "audibleSeconds": 5.714285714285714
+        },
+        "metadata": {
+          "bpm": {
+            "bpm": 84,
+            "source": "demo",
+            "type": "declared"
+          },
+          "key": {
+            "key": {
+              "tonic": 9,
+              "mode": "minor"
+            },
+            "type": "declared"
+          },
+          "bars": 2,
+          "instrument": "drums",
+          "genre": {
+            "genre": "lo-fi",
+            "source": "demo",
+            "type": "declared"
+          }
+        }
+      },
+      "type": "demo_loop_added"
+    },
+    {
+      "at": "2026-12-13T10:00:00.000Z",
+      "fragment": {
+        "id": "demo-lofi-drums-lazy",
+        "name": "Lazy drums",
+        "audio": {
+          "id": "demo-lofi-drums-lazy",
+          "format": "wav",
+          "audibleSeconds": 5.714285714285714
+        },
+        "metadata": {
+          "bpm": {
+            "bpm": 84,
+            "source": "demo",
+            "type": "declared"
+          },
+          "key": {
+            "key": {
+              "tonic": 9,
+              "mode": "minor"
+            },
+            "type": "declared"
+          },
+          "bars": 2,
+          "instrument": "drums",
+          "genre": {
+            "genre": "lo-fi",
+            "source": "demo",
+            "type": "declared"
+          }
+        }
+      },
+      "type": "demo_loop_added"
+    },
+    {
+      "at": "2026-12-13T10:00:00.000Z",
+      "fragment": {
+        "id": "demo-lofi-bass-round",
+        "name": "Round bass",
+        "audio": {
+          "id": "demo-lofi-bass-round",
+          "format": "wav",
+          "audibleSeconds": 11.428571428571429
+        },
+        "metadata": {
+          "bpm": {
+            "bpm": 84,
+            "source": "demo",
+            "type": "declared"
+          },
+          "key": {
+            "key": {
+              "tonic": 9,
+              "mode": "minor"
+            },
+            "type": "declared"
+          },
+          "bars": 4,
+          "instrument": "bass",
+          "genre": {
+            "genre": "lo-fi",
+            "source": "demo",
+            "type": "declared"
+          }
+        }
+      },
+      "type": "demo_loop_added"
+    },
+    {
+      "at": "2026-12-13T10:00:00.000Z",
+      "fragment": {
+        "id": "demo-lofi-bass-long",
+        "name": "Long bass",
+        "audio": {
+          "id": "demo-lofi-bass-long",
+          "format": "wav",
+          "audibleSeconds": 11.428571428571429
+        },
+        "metadata": {
+          "bpm": {
+            "bpm": 84,
+            "source": "demo",
+            "type": "declared"
+          },
+          "key": {
+            "key": {
+              "tonic": 9,
+              "mode": "minor"
+            },
+            "type": "declared"
+          },
+          "bars": 4,
+          "instrument": "bass",
+          "genre": {
+            "genre": "lo-fi",
+            "source": "demo",
+            "type": "declared"
+          }
+        }
+      },
+      "type": "demo_loop_added"
+    },
+    {
+      "at": "2026-12-13T10:00:00.000Z",
+      "fragment": {
+        "id": "demo-lofi-keys-chords",
+        "name": "Electric piano chords",
+        "audio": {
+          "id": "demo-lofi-keys-chords",
+          "format": "wav",
+          "audibleSeconds": 11.428571428571429
+        },
+        "metadata": {
+          "bpm": {
+            "bpm": 84,
+            "source": "demo",
+            "type": "declared"
+          },
+          "key": {
+            "key": {
+              "tonic": 9,
+              "mode": "minor"
+            },
+            "type": "declared"
+          },
+          "bars": 4,
+          "instrument": "keys",
+          "genre": {
+            "genre": "lo-fi",
+            "source": "demo",
+            "type": "declared"
+          }
+        }
+      },
+      "type": "demo_loop_added"
+    },
+    {
+      "at": "2026-12-13T10:00:00.000Z",
+      "fragment": {
+        "id": "demo-lofi-keys-broken",
+        "name": "Broken chords",
+        "audio": {
+          "id": "demo-lofi-keys-broken",
+          "format": "wav",
+          "audibleSeconds": 11.428571428571429
+        },
+        "metadata": {
+          "bpm": {
+            "bpm": 84,
+            "source": "demo",
+            "type": "declared"
+          },
+          "key": {
+            "key": {
+              "tonic": 9,
+              "mode": "minor"
+            },
+            "type": "declared"
+          },
+          "bars": 4,
+          "instrument": "keys",
+          "genre": {
+            "genre": "lo-fi",
+            "source": "demo",
+            "type": "declared"
+          }
+        }
+      },
+      "type": "demo_loop_added"
+    },
+    {
+      "at": "2026-12-13T10:00:00.000Z",
+      "fragment": {
+        "id": "demo-lofi-lead-night",
+        "name": "Night pluck",
+        "audio": {
+          "id": "demo-lofi-lead-night",
+          "format": "wav",
+          "audibleSeconds": 11.428571428571429
+        },
+        "metadata": {
+          "bpm": {
+            "bpm": 84,
+            "source": "demo",
+            "type": "declared"
+          },
+          "key": {
+            "key": {
+              "tonic": 9,
+              "mode": "minor"
+            },
+            "type": "declared"
+          },
+          "bars": 4,
+          "instrument": "lead",
+          "genre": {
+            "genre": "lo-fi",
+            "source": "demo",
+            "type": "declared"
+          }
+        }
+      },
+      "type": "demo_loop_added"
+    },
+    {
+      "at": "2026-12-13T10:00:00.000Z",
+      "fragment": {
+        "id": "demo-lofi-pad-warm",
+        "name": "Warm pad",
+        "audio": {
+          "id": "demo-lofi-pad-warm",
+          "format": "wav",
+          "audibleSeconds": 11.428571428571429
+        },
+        "metadata": {
+          "bpm": {
+            "bpm": 84,
+            "source": "demo",
+            "type": "declared"
+          },
+          "key": {
+            "key": {
+              "tonic": 9,
+              "mode": "minor"
+            },
+            "type": "declared"
+          },
+          "bars": 4,
+          "instrument": "pad",
+          "genre": {
+            "genre": "lo-fi",
+            "source": "demo",
+            "type": "declared"
+          }
+        }
+      },
+      "type": "demo_loop_added"
+    },
+    {
+      "at": "2026-12-13T10:00:00.000Z",
+      "fragment": {
+        "id": "demo-house-drums-floor",
+        "name": "Four on the floor",
+        "audio": {
+          "id": "demo-house-drums-floor",
+          "format": "wav",
+          "audibleSeconds": 3.8709750566893426
+        },
+        "metadata": {
+          "bpm": {
+            "bpm": 124,
+            "source": "demo",
+            "type": "declared"
+          },
+          "key": {
+            "key": {
+              "tonic": 5,
+              "mode": "minor"
+            },
+            "type": "declared"
+          },
+          "bars": 2,
+          "instrument": "drums",
+          "genre": {
+            "genre": "house",
+            "source": "demo",
+            "type": "declared"
+          }
+        }
+      },
+      "type": "demo_loop_added"
+    },
+    {
+      "at": "2026-12-13T10:00:00.000Z",
+      "fragment": {
+        "id": "demo-house-bass-offbeat",
+        "name": "Offbeat bass",
+        "audio": {
+          "id": "demo-house-bass-offbeat",
+          "format": "wav",
+          "audibleSeconds": 7.741927437641723
+        },
+        "metadata": {
+          "bpm": {
+            "bpm": 124,
+            "source": "demo",
+            "type": "declared"
+          },
+          "key": {
+            "key": {
+              "tonic": 5,
+              "mode": "minor"
+            },
+            "type": "declared"
+          },
+          "bars": 4,
+          "instrument": "bass",
+          "genre": {
+            "genre": "house",
+            "source": "demo",
+            "type": "declared"
+          }
+        }
+      },
+      "type": "demo_loop_added"
+    },
+    {
+      "at": "2026-12-13T10:00:00.000Z",
+      "fragment": {
+        "id": "demo-house-keys-stabs",
+        "name": "Chord stabs",
+        "audio": {
+          "id": "demo-house-keys-stabs",
+          "format": "wav",
+          "audibleSeconds": 7.741927437641723
+        },
+        "metadata": {
+          "bpm": {
+            "bpm": 124,
+            "source": "demo",
+            "type": "declared"
+          },
+          "key": {
+            "key": {
+              "tonic": 5,
+              "mode": "minor"
+            },
+            "type": "declared"
+          },
+          "bars": 4,
+          "instrument": "keys",
+          "genre": {
+            "genre": "house",
+            "source": "demo",
+            "type": "declared"
+          }
+        }
+      },
+      "type": "demo_loop_added"
+    },
+    {
+      "at": "2026-12-13T10:00:00.000Z",
+      "fragment": {
+        "id": "demo-house-lead-arp",
+        "name": "Minor arpeggio",
+        "audio": {
+          "id": "demo-house-lead-arp",
+          "format": "wav",
+          "audibleSeconds": 7.741927437641723
+        },
+        "metadata": {
+          "bpm": {
+            "bpm": 124,
+            "source": "demo",
+            "type": "declared"
+          },
+          "key": {
+            "key": {
+              "tonic": 5,
+              "mode": "minor"
+            },
+            "type": "declared"
+          },
+          "bars": 4,
+          "instrument": "lead",
+          "genre": {
+            "genre": "house",
+            "source": "demo",
+            "type": "declared"
+          }
+        }
+      },
+      "type": "demo_loop_added"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [],
+        "track": {
+          "id": "c7-1",
+          "name": "Lead",
+          "thread": 4
+        },
+        "type": "add_track"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [],
+        "track": {
+          "id": "c7-2",
+          "name": "Bass",
+          "thread": 1
+        },
+        "type": "add_track"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [],
+        "track": {
+          "id": "c7-3",
+          "name": "Keys",
+          "thread": 2
+        },
+        "type": "add_track"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [],
+        "track": {
+          "id": "c7-4",
+          "name": "Drums",
+          "thread": 0
+        },
+        "type": "add_track"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [],
+        "sectionId": "c7-5",
+        "params": {
+          "name": "Intro",
+          "bars": 4,
+          "tempo": {
+            "bpm": 84
+          },
+          "key": {
+            "key": {
+              "tonic": 9,
+              "mode": "minor"
+            },
+            "type": "declared"
+          }
+        },
+        "type": "add_section"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [],
+        "sectionId": "c7-10",
+        "params": {
+          "name": "Verse",
+          "bars": 4,
+          "tempo": {
+            "bpm": 84
+          },
+          "key": {
+            "key": {
+              "tonic": 9,
+              "mode": "minor"
+            },
+            "type": "declared"
+          }
+        },
+        "type": "add_section"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [],
+        "sectionId": "c7-15",
+        "params": {
+          "name": "Chorus",
+          "bars": 16,
+          "tempo": {
+            "bpm": 84
+          },
+          "key": {
+            "key": {
+              "tonic": 9,
+              "mode": "minor"
+            },
+            "type": "declared"
+          }
+        },
+        "type": "add_section"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [],
+        "sectionId": "c7-16",
+        "params": {
+          "name": "Outro",
+          "bars": 8,
+          "tempo": {
+            "bpm": 84
+          },
+          "key": {
+            "key": {
+              "tonic": 9,
+              "mode": "minor"
+            },
+            "type": "declared"
+          }
+        },
+        "type": "add_section"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [],
+        "sectionId": "c7-5",
+        "trackId": "c7-1",
+        "content": {
+          "fragmentId": "demo-lofi-lead-night",
+          "type": "loop"
+        },
+        "type": "set_cell"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [],
+        "sectionId": "c7-5",
+        "trackId": "c7-3",
+        "content": {
+          "fragmentId": "demo-lofi-keys-chords",
+          "type": "loop"
+        },
+        "type": "set_cell"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [],
+        "sectionId": "c7-5",
+        "trackId": "c7-4",
+        "content": {
+          "type": "section"
+        },
+        "type": "set_cell"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [
+          {
+            "sectionId": "c7-5",
+            "trackId": "c7-4"
+          }
+        ],
+        "track": {
+          "id": "c7-6",
+          "name": "Drums",
+          "thread": 0
+        },
+        "type": "add_track"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [
+          {
+            "sectionId": "c7-5",
+            "trackId": "c7-4"
+          }
+        ],
+        "track": {
+          "id": "c7-7",
+          "name": "Drums 2",
+          "thread": 1
+        },
+        "type": "add_track"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [
+          {
+            "sectionId": "c7-5",
+            "trackId": "c7-4"
+          }
+        ],
+        "sectionId": "c7-8",
+        "params": {
+          "name": "A",
+          "bars": 2,
+          "tempo": {
+            "bpm": 84
+          },
+          "key": {
+            "key": {
+              "tonic": 9,
+              "mode": "minor"
+            },
+            "type": "declared"
+          }
+        },
+        "type": "add_section"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [
+          {
+            "sectionId": "c7-5",
+            "trackId": "c7-4"
+          }
+        ],
+        "sectionId": "c7-9",
+        "params": {
+          "name": "B",
+          "bars": 2,
+          "tempo": {
+            "bpm": 84
+          },
+          "key": {
+            "key": {
+              "tonic": 9,
+              "mode": "minor"
+            },
+            "type": "declared"
+          }
+        },
+        "type": "add_section"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [
+          {
+            "sectionId": "c7-5",
+            "trackId": "c7-4"
+          }
+        ],
+        "sectionId": "c7-8",
+        "trackId": "c7-6",
+        "content": {
+          "fragmentId": "demo-lofi-drums-lazy",
+          "type": "loop"
+        },
+        "type": "set_cell"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [
+          {
+            "sectionId": "c7-5",
+            "trackId": "c7-4"
+          }
+        ],
+        "sectionId": "c7-8",
+        "trackId": "c7-7",
+        "content": {
+          "fragmentId": "demo-lofi-drums-lazy",
+          "type": "loop"
+        },
+        "type": "set_cell"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [
+          {
+            "sectionId": "c7-5",
+            "trackId": "c7-4"
+          }
+        ],
+        "sectionId": "c7-9",
+        "trackId": "c7-6",
+        "content": {
+          "fragmentId": "demo-lofi-drums-dusty",
+          "type": "loop"
+        },
+        "type": "set_cell"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [],
+        "sectionId": "c7-10",
+        "trackId": "c7-1",
+        "content": {
+          "fragmentId": "demo-lofi-lead-night",
+          "type": "loop"
+        },
+        "type": "set_cell"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [],
+        "sectionId": "c7-10",
+        "trackId": "c7-3",
+        "content": {
+          "type": "section"
+        },
+        "type": "set_cell"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [
+          {
+            "sectionId": "c7-10",
+            "trackId": "c7-3"
+          }
+        ],
+        "track": {
+          "id": "c7-11",
+          "name": "Keys",
+          "thread": 2
+        },
+        "type": "add_track"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [
+          {
+            "sectionId": "c7-10",
+            "trackId": "c7-3"
+          }
+        ],
+        "track": {
+          "id": "c7-12",
+          "name": "Keys 2",
+          "thread": 3
+        },
+        "type": "add_track"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [
+          {
+            "sectionId": "c7-10",
+            "trackId": "c7-3"
+          }
+        ],
+        "sectionId": "c7-13",
+        "params": {
+          "name": "A",
+          "bars": 2,
+          "tempo": {
+            "bpm": 84
+          },
+          "key": {
+            "key": {
+              "tonic": 9,
+              "mode": "minor"
+            },
+            "type": "declared"
+          }
+        },
+        "type": "add_section"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [
+          {
+            "sectionId": "c7-10",
+            "trackId": "c7-3"
+          }
+        ],
+        "sectionId": "c7-14",
+        "params": {
+          "name": "B",
+          "bars": 2,
+          "tempo": {
+            "bpm": 84
+          },
+          "key": {
+            "key": {
+              "tonic": 9,
+              "mode": "minor"
+            },
+            "type": "declared"
+          }
+        },
+        "type": "add_section"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [
+          {
+            "sectionId": "c7-10",
+            "trackId": "c7-3"
+          }
+        ],
+        "sectionId": "c7-13",
+        "trackId": "c7-11",
+        "content": {
+          "fragmentId": "demo-lofi-keys-broken",
+          "type": "loop"
+        },
+        "type": "set_cell"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [
+          {
+            "sectionId": "c7-10",
+            "trackId": "c7-3"
+          }
+        ],
+        "sectionId": "c7-13",
+        "trackId": "c7-12",
+        "content": {
+          "fragmentId": "demo-lofi-keys-broken",
+          "type": "loop"
+        },
+        "type": "set_cell"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [
+          {
+            "sectionId": "c7-10",
+            "trackId": "c7-3"
+          }
+        ],
+        "sectionId": "c7-14",
+        "trackId": "c7-11",
+        "content": {
+          "fragmentId": "demo-lofi-keys-broken",
+          "type": "loop"
+        },
+        "type": "set_cell"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [],
+        "sectionId": "c7-15",
+        "trackId": "c7-2",
+        "content": {
+          "fragmentId": "demo-lofi-bass-long",
+          "type": "loop"
+        },
+        "type": "set_cell"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [],
+        "sectionId": "c7-15",
+        "trackId": "c7-3",
+        "content": {
+          "fragmentId": "demo-lofi-keys-broken",
+          "type": "loop"
+        },
+        "type": "set_cell"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [],
+        "sectionId": "c7-15",
+        "trackId": "c7-4",
+        "content": {
+          "fragmentId": "demo-lofi-drums-dusty",
+          "type": "loop"
+        },
+        "type": "set_cell"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [],
+        "sectionId": "c7-16",
+        "trackId": "c7-1",
+        "content": {
+          "fragmentId": "demo-lofi-lead-night",
+          "type": "loop"
+        },
+        "type": "set_cell"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [],
+        "sectionId": "c7-16",
+        "trackId": "c7-2",
+        "content": {
+          "fragmentId": "demo-lofi-bass-round",
+          "type": "loop"
+        },
+        "type": "set_cell"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [],
+        "sectionId": "c7-16",
+        "trackId": "c7-3",
+        "content": {
+          "fragmentId": "demo-lofi-keys-chords",
+          "type": "loop"
+        },
+        "type": "set_cell"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "edit": {
+        "path": [],
+        "sectionId": "c7-16",
+        "trackId": "c7-4",
+        "content": {
+          "fragmentId": "demo-lofi-drums-dusty",
+          "type": "loop"
+        },
+        "type": "set_cell"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:01:00.000Z",
+      "path": [],
+      "seed": 7,
+      "type": "song_composed"
+    },
+    {
+      "at": "2026-12-13T10:02:00.000Z",
+      "fragment": {
+        "id": "id-2",
+        "name": "Drill 90BPM 4Bars Sub Loop Am",
+        "audio": {
+          "id": "id-1",
+          "format": "wav",
+          "audibleSeconds": 10.67
+        },
+        "metadata": {
+          "bpm": {
+            "bpm": 90,
+            "source": "file_name",
+            "type": "declared"
+          },
+          "key": {
+            "key": {
+              "tonic": 9,
+              "mode": "minor"
+            },
+            "type": "declared"
+          },
+          "bars": 4,
+          "instrument": "sub",
+          "genre": {
+            "genre": "drill",
+            "source": "file_name",
+            "type": "declared"
+          }
+        }
+      },
+      "fileName": "Drill 90BPM 4Bars Sub Loop Am.wav",
+      "type": "fragment_imported"
+    },
+    {
+      "at": "2026-12-13T10:03:00.000Z",
+      "fragment": {
+        "id": "id-4",
+        "name": "Warm Chords Loop Cmaj",
+        "audio": {
+          "id": "id-3",
+          "format": "wav",
+          "audibleSeconds": 8
+        },
+        "metadata": {
+          "bpm": {
+            "type": "unknown"
+          },
+          "key": {
+            "key": {
+              "tonic": 0,
+              "mode": "major"
+            },
+            "type": "declared"
+          },
+          "instrument": "chords",
+          "genre": {
+            "type": "unknown"
+          }
+        }
+      },
+      "fileName": "Warm Chords Loop Cmaj.wav",
+      "type": "fragment_imported"
+    },
+    {
+      "at": "2026-12-13T10:04:00.000Z",
+      "fragment": {
+        "id": "id-6",
+        "name": "Lo-fi hip hop",
+        "audio": {
+          "id": "id-5",
+          "format": "wav",
+          "audibleSeconds": 10.666984126984127
+        },
+        "metadata": {
+          "bpm": {
+            "bpm": 90,
+            "source": "brief",
+            "type": "declared"
+          },
+          "key": {
+            "key": {
+              "tonic": 2,
+              "mode": "minor"
+            },
+            "type": "declared"
+          },
+          "bars": 4,
+          "genre": {
+            "genre": "lo-fi",
+            "source": "brief",
+            "type": "declared"
+          }
+        }
+      },
+      "prompt": "An instrumental lo-fi hip hop section at 90 BPM in D minor. Instruments: keys, bass. Mood: mellow. Keep a steady groove that loops cleanly: no intro, no fade-out, no ending.",
+      "type": "section_generated"
+    },
+    {
+      "at": "2026-12-13T10:05:00.000Z",
+      "parentId": "id-6",
+      "stems": [
+        {
+          "id": "id-9",
+          "name": "Lo-fi hip hop · instrumental",
+          "audio": {
+            "id": "id-8",
+            "format": "wav",
+            "audibleSeconds": 10.666984126984127
+          },
+          "metadata": {
+            "bpm": {
+              "bpm": 90,
+              "source": "brief",
+              "type": "declared"
+            },
+            "key": {
+              "key": {
+                "tonic": 2,
+                "mode": "minor"
+              },
+              "type": "declared"
+            },
+            "bars": 4,
+            "instrument": "instrumental",
+            "genre": {
+              "genre": "lo-fi",
+              "source": "brief",
+              "type": "declared"
+            }
+          },
+          "stemName": "instrumental"
+        }
+      ],
+      "type": "stems_separated"
+    },
+    {
+      "at": "2026-12-13T10:06:00.000Z",
+      "fragmentId": "id-2",
+      "metadata": {
+        "bpm": {
+          "bpm": 180,
+          "source": "manual",
+          "type": "declared"
+        },
+        "key": {
+          "key": {
+            "tonic": 4,
+            "mode": "minor"
+          },
+          "type": "declared"
+        },
+        "bars": 8,
+        "instrument": "sub",
+        "genre": {
+          "genre": "drill",
+          "source": "file_name",
+          "type": "declared"
+        }
+      },
+      "type": "fragment_metadata_corrected"
+    },
+    {
+      "at": "2026-12-13T10:07:00.000Z",
+      "fragmentId": "id-2",
+      "metadata": {
+        "bpm": {
+          "bpm": 90,
+          "source": "manual",
+          "type": "declared"
+        },
+        "key": {
+          "key": {
+            "tonic": 4,
+            "mode": "minor"
+          },
+          "type": "declared"
+        },
+        "bars": 4,
+        "instrument": "bass",
+        "genre": {
+          "genre": "drill",
+          "source": "file_name",
+          "type": "declared"
+        }
+      },
+      "type": "fragment_metadata_corrected"
+    },
+    {
+      "at": "2026-12-13T10:08:00.000Z",
+      "edit": {
+        "path": [],
+        "track": {
+          "id": "extra",
+          "name": "Extra"
+        },
+        "type": "add_track"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:08:00.000Z",
+      "edit": {
+        "path": [],
+        "track": {
+          "id": "nest",
+          "name": "Nest"
+        },
+        "type": "add_track"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:08:00.000Z",
+      "edit": {
+        "path": [],
+        "sectionId": "c7-5",
+        "trackId": "extra",
+        "content": {
+          "fragmentId": "id-2",
+          "type": "loop"
+        },
+        "type": "set_cell"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:08:00.000Z",
+      "edit": {
+        "path": [],
+        "sectionId": "c7-10",
+        "trackId": "extra",
+        "content": {
+          "fragmentId": "id-4",
+          "type": "loop"
+        },
+        "type": "set_cell"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:08:00.000Z",
+      "edit": {
+        "path": [],
+        "sectionId": "c7-10",
+        "params": {
+          "key": {
+            "key": {
+              "tonic": 7,
+              "mode": "major"
+            },
+            "type": "declared"
+          }
+        },
+        "type": "set_section_params"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:08:00.000Z",
+      "edit": {
+        "path": [],
+        "sectionId": "c7-5",
+        "trackId": "nest",
+        "content": {
+          "type": "section"
+        },
+        "type": "set_cell"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:09:00.000Z",
+      "edit": {
+        "path": [
+          {
+            "sectionId": "c7-5",
+            "trackId": "nest"
+          }
+        ],
+        "track": {
+          "id": "n1",
+          "name": "Inner"
+        },
+        "type": "add_track"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:09:00.000Z",
+      "edit": {
+        "path": [
+          {
+            "sectionId": "c7-5",
+            "trackId": "nest"
+          }
+        ],
+        "sectionId": "inner-a",
+        "params": {
+          "name": "Inner A",
+          "bars": 2,
+          "tempo": {
+            "bpm": 90
+          },
+          "key": {
+            "key": {
+              "tonic": 9,
+              "mode": "minor"
+            },
+            "type": "declared"
+          }
+        },
+        "type": "add_section"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:09:00.000Z",
+      "edit": {
+        "path": [
+          {
+            "sectionId": "c7-5",
+            "trackId": "nest"
+          }
+        ],
+        "sectionId": "inner-a",
+        "trackId": "n1",
+        "content": {
+          "fragmentId": "id-9",
+          "type": "loop"
+        },
+        "type": "set_cell"
+      },
+      "type": "grid_edited"
+    },
+    {
+      "at": "2026-12-13T10:10:00.000Z",
+      "fragment": {
+        "id": "id-11",
+        "name": "Song · preview render",
+        "audio": {
+          "id": "id-10",
+          "format": "wav",
+          "audibleSeconds": 91.43
+        },
+        "metadata": {
+          "bpm": {
+            "type": "unknown"
+          },
+          "key": {
+            "type": "unknown"
+          },
+          "genre": {
+            "type": "unknown"
+          }
+        }
+      },
+      "source": {
+        "from": "Song",
+        "renderer": "preview",
+        "seed": 7,
+        "transitions": 3
+      },
+      "type": "song_rendered"
+    },
+    {
+      "at": "2026-12-13T10:11:00.000Z",
+      "type": "step_undone"
+    },
+    {
+      "at": "2026-12-13T10:12:00.000Z",
+      "type": "step_redone"
+    }
+  ]
+}
