@@ -3480,3 +3480,120 @@ a.menu__item:hover {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* --- collections and the tags in the filter ------------------------------------------------------- */
+
+/* Saved filters at the head of the library, as pills: the one the filters match is pressed. */
+.collections {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.collection {
+  display: inline-flex;
+  align-items: stretch;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-field);
+  font-size: var(--text-xs);
+}
+
+.collection.is-pressed {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.collection__open,
+.collection__remove {
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.collection__open {
+  overflow: hidden;
+  padding: 2px var(--space-1) 2px var(--space-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.collection.is-pressed .collection__open {
+  color: var(--color-accent-strong);
+}
+
+.collection__remove {
+  padding: 2px var(--space-2) 2px var(--space-1);
+  color: var(--color-text-subtle);
+}
+
+.collection__open:hover,
+.collection__remove:hover {
+  color: var(--color-text);
+}
+
+.collections__name {
+  display: flex;
+  flex: 1;
+  gap: var(--space-1);
+  min-width: 12em;
+}
+
+.collections__name .input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Each tag of the filter with its rule before it: has, any of, not. */
+.filters__tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.tag-rule {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 0 0 var(--space-1);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+}
+
+.tag-rule--none .tag__name {
+  text-decoration: line-through;
+}
+
+.tag-rule__rule {
+  border: 0;
+  background: none;
+  color: var(--color-text-subtle);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.tag-rule__remove {
+  padding: 0 var(--space-2) 0 2px;
+  border: 0;
+  background: none;
+  color: var(--color-text-subtle);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tag-rule__remove:hover {
+  color: var(--color-text);
+}
+
+.filters__add-tag {
+  width: auto;
+  max-width: 100%;
+}

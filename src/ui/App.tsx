@@ -8,6 +8,7 @@ import { useGenerator } from './generator.ts'
 import { GridArea } from './grid/GridArea.tsx'
 import { ApiKeyPanel } from './key/ApiKeyPanel.tsx'
 import { useApiKey } from './key/useApiKey.ts'
+import { emptyFilterForm } from './library/filterForm.ts'
 import { LibraryPanel } from './library/LibraryPanel.tsx'
 import { placingNothing, type Placing } from './placing.ts'
 import { useOpenProject, type ProjectSession } from './project/useOpenProject.ts'
@@ -52,6 +53,8 @@ const Workspace = ({ session }: { readonly session: ProjectSession }) => {
   const steps = useSteps({ session, onNotice: setNotice })
   // A loop on its way to a cell: picked in the library or in the grid, put down in the other.
   const [placing, setPlacing] = useState<Placing>(placingNothing)
+  // One filter for the library and for Compose: what the library shows is what a song is composed from.
+  const [filterForm, setFilterForm] = useState(emptyFilterForm)
   const tips = useTipsState()
   const video = useVideoState()
   return (
@@ -73,8 +76,17 @@ const Workspace = ({ session }: { readonly session: ProjectSession }) => {
             onPlacing={setPlacing}
             onNotice={setNotice}
             onUndo={steps.undo}
+            filterForm={filterForm}
+            onFilterForm={setFilterForm}
           />
-          <GridArea session={session} generator={generator} steps={steps} placing={placing} onPlacing={setPlacing} onNotice={setNotice} />
+          <GridArea
+            session={session}
+            generator={generator}
+            steps={steps}
+            placing={placing}
+            onPlacing={setPlacing}
+            onNotice={setNotice}
+          />
         </main>
         <NoticeBar
           notice={notice}

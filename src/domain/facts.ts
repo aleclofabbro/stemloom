@@ -1,6 +1,7 @@
 // The history of a project: an append-only log of facts. The library and the
 // song are not stored, they are what the facts add up to.
 
+import { hasCollection, withCollection, withoutCollection, type Collection } from './collections.ts'
 import {
   describedWith,
   type AudioId,
@@ -22,6 +23,7 @@ import {
   type GridEditProblem,
   type GridPath,
 } from './grid.ts'
+import type { LibraryFilter } from './library.ts'
 import { retagged, type TagColor, type TagColors, type TagName, noTagColors } from './tags.ts'
 
 /** A fragment as a fact brings it in; its origin is the kind of fact. */
@@ -89,6 +91,9 @@ export type Fact =
     }
   /** A colour picked for a tag, in place of the one of its name. */
   | { readonly type: 'tag_styled'; readonly at: string; readonly tag: TagName; readonly color: TagColor }
+  /** A filter of the library kept under a name, in place of one of that name. Facts written before collections have none. */
+  | { readonly type: 'filter_saved'; readonly at: string; readonly name: string; readonly filter: LibraryFilter }
+  | { readonly type: 'filter_removed'; readonly at: string; readonly name: string }
   /** A new name for a fragment: what the library and the cells show. */
   | { readonly type: 'fragment_renamed'; readonly at: string; readonly fragmentId: FragmentId; readonly name: string }
   /**
@@ -116,6 +121,7 @@ export type FactRejection =
   | { readonly type: 'nothing_to_redo' }
   /** The grid a composition was recorded for is not in the song. */
   | { readonly type: 'composed_grid_missing' }
+  | { readonly type: 'unknown_collection'; readonly name: string }
 
 export type RejectedFact = { readonly fact: Fact; readonly reason: FactRejection }
 
@@ -129,7 +135,7 @@ export type Composed = {
 }
 
 /** The project as a step found it, or left it: what Undo and Redo go back to. */
-export type Moment = Pick<Project, 'library' | 'song' | 'removed' | 'composed' | 'tagColors'>
+export type Moment = Pick<Project, 'library' | 'song' | 'removed' | 'composed' | 'tagColors' | 'collections'>
 
 /**
  * A step is what one gesture changed: the edits and corrections recorded at
@@ -155,6 +161,8 @@ export type Project = {
   readonly composed: Composed | undefined
   /** The colours picked for tags. */
   readonly tagColors: TagColors
+  /** The filters saved under a name, in the order they were first saved. */
+  readonly collections: readonly Collection[]
   readonly rejected: readonly RejectedFact[]
   readonly history: History
 }
@@ -167,6 +175,7 @@ export const emptyProject: Project = {
   removed: [],
   composed: undefined,
   tagColors: noTagColors,
+  collections: [],
   rejected: [],
   history: noHistory,
 }
@@ -207,7 +216,11 @@ type RememberStepInput = { readonly before: Project; readonly after: Project; re
 
 // The first fact of a step keeps the moment before it; the facts that follow at the same moment add to the step.
 const rememberStep = ({ before, after, fact }: RememberStepInput): Project => {
-  const changed = after.song !== before.song || after.library !== before.library || after.tagColors !== before.tagColors
+  const changed =
+    after.song !== before.song ||
+    after.library !== before.library ||
+    after.tagColors !== before.tagColors ||
+    after.collections !== before.collections
   if (!isUndoable(fact) || !changed || before.history.stepAt === fact.at) return after
   return { ...after, history: { past: [...before.history.past, momentOf(before)], future: [], stepAt: fact.at } }
 }
@@ -217,18 +230,21 @@ const undoableFacts: ReadonlySet<Fact['type']> = new Set([
   'fragment_described',
   'fragment_tags_changed',
   'tag_styled',
+  'filter_saved',
+  'filter_removed',
   'fragment_renamed',
   'fragment_removed',
 ])
 
 const isUndoable = (fact: ChangingFact): boolean => undoableFacts.has(fact.type)
 
-const momentOf = ({ library, song, removed, composed, tagColors }: Project): Moment => ({
+const momentOf = ({ library, song, removed, composed, tagColors, collections }: Project): Moment => ({
   library,
   song,
   removed,
   composed,
   tagColors,
+  collections,
 })
 
 const stepBack = ({ project, fact }: FactInput<'step_undone'>): Project => {
@@ -284,6 +300,13 @@ const changeProject = ({ project, fact }: { readonly project: Project; readonly 
       return changeTags({ project, fact })
     case 'tag_styled':
       return { ...project, tagColors: { ...project.tagColors, [fact.tag]: fact.color } }
+    case 'filter_saved':
+      return {
+        ...project,
+        collections: withCollection({ collections: project.collections, collection: { name: fact.name, filter: fact.filter } }),
+      }
+    case 'filter_removed':
+      return removeCollection({ project, fact })
     case 'fragment_renamed':
       return renameFragment({ project, fact })
     case 'fragment_removed':
@@ -392,6 +415,13 @@ const removeFragment = ({ project, fact }: FactInput<'fragment_removed'>): Proje
   }
 }
 
+const removeCollection = ({ project, fact }: FactInput<'filter_removed'>): Project => {
+  const { collections } = project
+  if (!hasCollection({ collections, name: fact.name }))
+    return reject({ project, fact, reason: { type: 'unknown_collection', name: fact.name } })
+  return { ...project, collections: withoutCollection({ collections, name: fact.name }) }
+}
+
 const rememberComposition = ({ project, fact }: FactInput<'song_composed'>): Project => {
   const grid = gridAt({ grid: project.song, path: fact.path })
   if (grid === undefined) return reject({ project, fact, reason: { type: 'composed_grid_missing' } })
@@ -433,6 +463,8 @@ const fragmentEntriesOf = (fact: Fact): readonly FragmentEntry[] => {
     case 'fragment_described':
     case 'fragment_tags_changed':
     case 'tag_styled':
+    case 'filter_saved':
+    case 'filter_removed':
     case 'fragment_renamed':
     case 'fragment_removed':
     case 'grid_edited':

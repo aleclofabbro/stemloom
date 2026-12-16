@@ -13,7 +13,9 @@ import { editGrid } from '../../app/editGrid.ts'
 import { separateStemsOf } from '../../app/generate.ts'
 import { importAudioFiles, type FileToImport, type ImportOutcome } from '../../app/importFiles.ts'
 import { describeFragment, removeFragment, renameFragment } from '../../app/project.ts'
+import { removeCollection, saveCollection } from '../../app/collections.ts'
 import { changeTags, renameTag, styleTag } from '../../app/tags.ts'
+import type { Collection } from '../../domain/collections.ts'
 import { foldFacts } from '../../domain/facts.ts'
 import { isSeparable, type Fragment, type FragmentId } from '../../domain/fragment.ts'
 import type { StemVariant } from '../../domain/generation.ts'
@@ -38,7 +40,8 @@ import { explainPlacing, placingNothing, type Placing } from '../placing.ts'
 import type { Notice } from '../shell/notice.ts'
 import { focusRegion, songRegionId } from '../shell/regions.ts'
 import { narrowScreen, useMediaQuery } from '../shell/useMediaQuery.ts'
-import { emptyFilterForm, genresIn, instrumentsIn, isFiltering, libraryFilterOf } from './filterForm.ts'
+import { Collections } from './Collections.tsx'
+import { emptyFilterForm, filterFormOf, genresIn, instrumentsIn, isFiltering, libraryFilterOf, metersIn, type FilterForm } from './filterForm.ts'
 import { entriesDropped, filesOfEntries } from './droppedFiles.ts'
 import { isDraggingFiles } from './fragmentDrag.ts'
 import { FragmentRow, type RowSelection, type StemsAction, type ToGridAction } from './FragmentRow.tsx'
@@ -59,6 +62,9 @@ type LibraryPanelProps = {
   readonly onNotice: (notice: Notice) => void
   /** Takes the last step back: offered after a fragment is deleted. */
   readonly onUndo: () => void
+  /** The filters, shared with Compose: what the library shows is what a song is composed from. */
+  readonly filterForm: FilterForm
+  readonly onFilterForm: (form: FilterForm) => void
 }
 
 /** Where ElevenMusic keeps its free loops and sounds: a link only, the API does not list them. */
@@ -70,10 +76,18 @@ type LibraryPlace = 'beside' | 'sheet_closed' | 'sheet_open'
 /** One split at a time: the request and the fragment it is for. */
 type StemsRequest = { readonly fragmentId: FragmentId | undefined; readonly state: RequestState }
 
-export const LibraryPanel = ({ session, generator, placing, onPlacing, onNotice, onUndo }: LibraryPanelProps) => {
+export const LibraryPanel = ({
+  session,
+  generator,
+  placing,
+  onPlacing,
+  onNotice,
+  onUndo,
+  filterForm,
+  onFilterForm: setFilterForm,
+}: LibraryPanelProps) => {
   const { library } = session.project
   const tips = useTips()
-  const [filterForm, setFilterForm] = useState(emptyFilterForm)
   const [creating, setCreating] = useState(false)
   const [dropping, setDropping] = useState(false)
   const [importing, setImporting] = useState(false)
@@ -83,7 +97,8 @@ export const LibraryPanel = ({ session, generator, placing, onPlacing, onNotice,
   const [sheetUp, setSheetUp] = useState(false)
   const place: LibraryPlace = !narrow ? 'beside' : sheetUp ? 'sheet_open' : 'sheet_closed'
   const preview = usePreview({ clips: session.clips, library })
-  const shown = searchLibrary({ fragments: library, filter: libraryFilterOf(filterForm) })
+  const filter = libraryFilterOf(filterForm)
+  const shown = searchLibrary({ fragments: library, filter })
   const genres = genresIn(library)
   // Selecting is a mode: off, the rows show no boxes. What is selected and out of sight is left alone.
   const [selecting, setSelecting] = useState(false)
@@ -133,7 +148,7 @@ export const LibraryPanel = ({ session, generator, placing, onPlacing, onNotice,
     onNotice(
       importNotice({
         outcome,
-        hidden: hiddenByFilters({ outcome, filtering: isFiltering(filterForm), shownBy: libraryFilterOf(filterForm) }),
+        hidden: hiddenByFilters({ outcome, filtering: isFiltering(filterForm), shownBy: filter }),
         clearFilters: () => {
           setFilterForm(emptyFilterForm)
         },
@@ -167,6 +182,16 @@ export const LibraryPanel = ({ session, generator, placing, onPlacing, onNotice,
 
   const rename = async ({ fragment, name }: { readonly fragment: Fragment; readonly name: string }) => {
     session.record([await renameFragment({ ports: session.ports, fragmentId: fragment.id, name })])
+  }
+
+  const save = async (collection: Collection) => {
+    session.record([await saveCollection({ ports: session.ports, collection })])
+  }
+
+  // Removed at once, like a fragment: the way back is in the notice, and in Undo. Its fragments stay.
+  const forget = async (name: string) => {
+    session.record([await removeCollection({ ports: session.ports, name })])
+    onNotice({ type: 'info', text: `Removed the collection “${name}”.`, action: { label: 'Undo', run: onUndo } })
   }
 
   // Deleted at once: the way back is in the notice, and in Undo.
@@ -355,10 +380,28 @@ export const LibraryPanel = ({ session, generator, placing, onPlacing, onNotice,
             <CreatePanel session={session} generator={generator} />
           </div>
           {library.length === 0 ? null : (
+            <Collections
+              collections={session.project.collections}
+              filter={filter}
+              onOpen={(collection) => {
+                setFilterForm(filterFormOf(collection.filter))
+              }}
+              onSave={(collection) => {
+                void save(collection)
+              }}
+              onRemove={(name) => {
+                void forget(name)
+              }}
+            />
+          )}
+          {library.length === 0 ? null : (
             <LibraryFilters
               form={filterForm}
               genres={genres}
               instruments={instrumentsIn(library)}
+              meters={metersIn(library)}
+              tags={tags}
+              tagColors={tagColors}
               shown={shown.length}
               total={library.length}
               onChange={setFilterForm}
