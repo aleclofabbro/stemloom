@@ -5,7 +5,7 @@ import { wholeBarsIn, type Meter } from './bars.ts'
 import type { AudioFormat } from './generation.ts'
 import type { Genre } from './genre.ts'
 import type { MusicalKey } from './key.ts'
-import { isDeclaredBy, unknown, valueOf, type Known } from './known.ts'
+import { declared, inherited, isDeclaredBy, unknown, valueOf, type Known } from './known.ts'
 
 export type FragmentId = string
 
@@ -84,6 +84,18 @@ export type Fragment = {
   /** When it entered the library, ISO 8601. */
   readonly addedAt: string
 }
+
+export type StemMetadataInput = { readonly parent: FragmentMetadata; readonly stemName: string }
+
+/** A stem knows what its parent knows, and plays the instrument the separation names. */
+export const stemMetadataOf = ({ parent, stemName }: StemMetadataInput): FragmentMetadata => ({
+  bpm: inherited(parent.bpm),
+  bars: inherited(parent.bars),
+  meter: inherited(parent.meter),
+  key: inherited(parent.key),
+  instrument: declared({ value: stemName, by: 'separation' }),
+  genre: inherited(parent.genre),
+})
 
 type MetadataAndAudio = Pick<Fragment, 'metadata' | 'audio'>
 

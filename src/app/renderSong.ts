@@ -6,7 +6,7 @@
 
 import type { GridRenderer, LeftOutLoop } from '../adapters/audio/gridRenderer.ts'
 import type { Fact } from '../domain/facts.ts'
-import { unknownMetadata, type SongRenderSource } from '../domain/fragment.ts'
+import type { FragmentMetadata, SongRenderSource } from '../domain/fragment.ts'
 import type { GenerationPort } from '../domain/generation.ts'
 import type { TrackGains } from '../domain/mix.ts'
 import type { GridPlan } from '../domain/renderPlan.ts'
@@ -32,6 +32,8 @@ export type RenderSongInput = {
   readonly plan: SongRenderPlan
   /** The name the result takes in the library. */
   readonly name: string
+  /** What the grid says of the song: its tempo and key, when every section shares them. */
+  readonly metadata: FragmentMetadata
   readonly source: SongRenderSource
   readonly onStage: (stage: RenderStage) => void
 }
@@ -46,6 +48,7 @@ export const renderSong = async ({
   trackGains,
   plan,
   name,
+  metadata,
   source,
   onStage,
 }: RenderSongInput): Promise<Result<RenderedSong, RequestError>> => {
@@ -57,7 +60,7 @@ export const renderSong = async ({
   onStage('composing')
   const rendered = await generation.renderSong({ songId: uploaded.value.songId, plan, seed: source.seed })
   if (rendered.type === 'failed') return rendered
-  const entry = await storeNewAudio({ ports, audio: rendered.value, name, metadata: unknownMetadata })
+  const entry = await storeNewAudio({ ports, audio: rendered.value, name, metadata })
   if (entry.type === 'failed')
     return failed({
       type: 'unusable_audio',

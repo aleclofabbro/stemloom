@@ -39,7 +39,7 @@ describe('generateLoop', () => {
 })
 
 describe('separateStemsOf', () => {
-  it('adds the stems of a section that sound, inheriting its metadata, with the stem as instrument', async () => {
+  it('adds the stems of a section that sound, inheriting its metadata from it, with the stem as instrument', async () => {
     const ports = await testPorts()
     const generation = createFakeGeneration()
     await generateSection({ ports, generation, plan: sectionPlan.value })
@@ -53,7 +53,7 @@ describe('separateStemsOf', () => {
       [
         'Lo-fi · instrumental',
         { type: 'stem_of', parentId: section.id, stemName: 'instrumental' },
-        section.metadata.bpm,
+        { type: 'declared', value: 90, by: 'parent' },
         { type: 'declared', value: 'instrumental', by: 'separation' },
       ],
     ])

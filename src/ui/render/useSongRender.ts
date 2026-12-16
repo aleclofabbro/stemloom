@@ -18,6 +18,7 @@ import type { Result } from '../../domain/result.ts'
 import {
   estimateRenderCredits,
   planSongRender,
+  renderedSongMetadataOf,
   songPartsOf,
   type CreditEstimate,
   type RenderProblem,
@@ -128,6 +129,7 @@ export const useSongRender = ({ session, generator, grid, from, gridPlan, trackG
       trackGains,
       plan,
       name: `${offer.from} · ${renderer === 'elevenmusic' ? 'ElevenMusic render' : 'preview render'}`,
+      metadata: renderedSongMetadataOf(grid),
       source: { from: offer.from, renderer, seed, transitions: plan.transitions },
       onStage: (next) => {
         stage = next

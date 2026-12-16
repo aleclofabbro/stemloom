@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { barsOfFragment, describedWith, tempoPatch, unknownMetadata, type FragmentMetadata } from './fragment.ts'
+import { barsOfFragment, describedWith, stemMetadataOf, tempoPatch, unknownMetadata, type FragmentMetadata } from './fragment.ts'
 import { declared, unknown } from './known.ts'
 
 // 4 bars of 4/4 at 90 BPM: 5 and a third of 3/4.
@@ -42,5 +42,21 @@ describe('describedWith', () => {
   it('changes the fields of the patch, and only those', () => {
     const genre = declared({ value: 'house', by: 'user' })
     expect(describedWith({ metadata: at90, patch: { genre } })).toEqual({ ...at90, genre })
+  })
+})
+
+describe('stemMetadataOf', () => {
+  it('inherits what the parent knows, declared by the parent, and names the instrument after the stem', () => {
+    const parent: FragmentMetadata = {
+      ...at90,
+      bars: { type: 'estimated', value: 4, by: 'duration', confidence: 'high' },
+      instrument: declared({ value: 'keys', by: 'user' }),
+    }
+    expect(stemMetadataOf({ parent, stemName: 'bass' })).toEqual({
+      ...unknownMetadata,
+      bpm: declared({ value: 90, by: 'parent' }),
+      bars: parent.bars,
+      instrument: declared({ value: 'bass', by: 'separation' }),
+    })
   })
 })

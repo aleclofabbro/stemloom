@@ -42,6 +42,12 @@ export const declaredIfAny = <T>({ value, by }: { readonly value: T | undefined;
 /** The value, declared or estimated; undefined when unknown. */
 export const valueOf = <T>(known: Known<T>): T | undefined => (known.type === 'unknown' ? undefined : known.value)
 
+/**
+ * What a fragment separated from another knows from it: the same, declared
+ * by the parent; an estimate stays the estimate it was.
+ */
+export const inherited = <T>(known: Known<T>): Known<T> => (known.type === 'declared' ? { ...known, by: 'parent' } : known)
+
 export type DeclaredByCheck = { readonly known: Known<unknown>; readonly by: DeclaredBy }
 
 /** True when the value was declared by this source. */
