@@ -3,12 +3,18 @@
 // measured, so two of them known fix the third; three known can disagree.
 //
 // Declared bars are the anchor. Declared with a tempo, the length says how far
-// the two are off: within a hair, the loop is exact; a few percent off, it is
-// a cut a little long or short (an MP3 with a tail, a sample a beat short),
-// and it can be stretched, in the same pass that fits it to its section, to
-// last its bars exactly; further off, a declaration is wrong, and nothing is
-// stretched. Bars alone give the tempo; a tempo alone gives the bars, rounded;
-// neither, and the section the loop plays in has to guess.
+// the two are off: within a hair, the loop is exact; a few percent long, it is
+// a cut a little long or a loop a little slower than it says, and it can be
+// stretched, in the same pass that fits it to its section, to last its bars
+// exactly; further off, a declaration is wrong, and nothing is stretched.
+//
+// A few percent short is exact too. The length is measured from the first
+// sound to the last: a loop whose last note dies before its last bar line
+// measures short by the silence after it, and stretching it would rush every
+// note. Played as cut, its end is silent, as it was in the file.
+//
+// Bars alone give the tempo; a tempo alone gives the bars, rounded; neither,
+// and the section the loop plays in has to guess.
 
 import { barsToSeconds, commonTime, tempoOfBars, type Meter, type Tempo } from './bars.ts'
 import { bpmLimits, estimateBpmFromDuration, type LoopBarCount, type LoopTempo } from './bpm.ts'
@@ -17,9 +23,13 @@ import { valueOf } from './known.ts'
 
 /** How far the length may be off its bars: as a share of what they last. */
 export const timingTolerances = {
-  /** Within this, the loop lasts its bars: padding and edges, nothing to correct. */
+  /** Within this longer, the loop lasts its bars: padding and edges, nothing to correct. */
   exact: 0.01,
-  /** Within this, a cut a little long or short: it can be stretched to its bars. Past it, a declaration is wrong. */
+  /**
+   * Within this longer, a cut a little long: it can be stretched to its bars.
+   * Within this shorter, its end was silence, measured out: exact. Past it, a
+   * declaration is wrong.
+   */
   conformable: 0.12,
 } as const
 
@@ -27,8 +37,8 @@ export type Timing =
   /** It lasts its bars at its tempo. */
   | { readonly type: 'exact'; readonly bpm: number; readonly bars: number }
   /**
-   * Its declared bars at its declared tempo last a little more or less than it
-   * does: `ratio` is its length over theirs. Stretched by it, or kept as cut.
+   * Its declared bars at its declared tempo last a little less than it does:
+   * `ratio` is its length over theirs. Stretched by it, or kept as cut.
    */
   | { readonly type: 'conformed'; readonly bpm: number; readonly bars: number; readonly ratio: number; readonly conform: Conform }
   /**
@@ -66,9 +76,9 @@ export type TimingInput = MetadataAndLength & {
 }
 
 /**
- * 10.67 s declared as 4 bars at 90 BPM is exact; declared as 4 bars at 85 BPM
- * it is 5.5 % short of them, conformed; at 120 BPM, 33 % long, loose. As 4
- * bars and nothing else, it is exact at 89.97 BPM.
+ * 10.67 s declared as 4 bars at 90 BPM is exact, and so at 85 BPM, where it
+ * is 5.5 % short of them; at 95 BPM it is 5.6 % long, conformed; at 120 BPM,
+ * 33 % long, loose. As 4 bars and nothing else, it is exact at 89.97 BPM.
  */
 export const timingOf = ({ metadata, audibleSeconds, sectionTempo }: TimingInput): Timing => {
   const own = ownTimingOf({ metadata, audibleSeconds })
@@ -155,9 +165,8 @@ type BothInput = InMeter & { readonly bpm: number; readonly bars: number; readon
 
 const timingOfBoth = ({ bpm, bars, meter, audibleSeconds, conform }: BothInput): AnchoredTiming => {
   const ratio = audibleSeconds / barsToSeconds({ bars, tempo: { bpm }, meter })
-  const off = Math.abs(ratio - 1)
-  if (off <= timingTolerances.exact) return { type: 'exact', bpm, bars }
-  if (off <= timingTolerances.conformable) return { type: 'conformed', bpm, bars, ratio, conform }
+  if (lastsItsBars(ratio)) return { type: 'exact', bpm, bars }
+  if (ratio > 1 && ratio <= 1 + timingTolerances.conformable) return { type: 'conformed', bpm, bars, ratio, conform }
   return { type: 'loose', bpm, bars, barsRead: barsReadAt({ bpm, meter, audibleSeconds }) }
 }
 
@@ -173,8 +182,12 @@ const timingOfBars = ({ bars, meter, audibleSeconds }: InMeter & { readonly bars
 const timingOfTempo = ({ bpm, meter, audibleSeconds }: InMeter & { readonly bpm: number }): AnchoredTiming => {
   const barsRead = barsReadAt({ bpm, meter, audibleSeconds })
   const bars = Math.max(1, Math.round(barsRead))
-  return Math.abs(barsRead / bars - 1) <= timingTolerances.exact ? { type: 'exact', bpm, bars } : { type: 'loose', bpm, bars, barsRead }
+  return lastsItsBars(barsRead / bars) ? { type: 'exact', bpm, bars } : { type: 'loose', bpm, bars, barsRead }
 }
+
+// A hair longer, or short by what may be silence after its last sound.
+const lastsItsBars = (ratio: number): boolean =>
+  ratio >= 1 - timingTolerances.conformable && ratio <= 1 + timingTolerances.exact
 
 const barsReadAt = ({ bpm, meter, audibleSeconds }: InMeter & { readonly bpm: number }): number =>
   audibleSeconds / barsToSeconds({ bars: 1, tempo: { bpm }, meter })

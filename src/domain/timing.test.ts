@@ -23,14 +23,19 @@ describe('timingOf, with tempo and bars declared', () => {
   it('is exact when the bars last the length at the tempo, within 1 %', () => {
     expect(timing({ bpm: 90, bars: 4, seconds: fourBarsAt90 })).toEqual({ type: 'exact', bpm: 90, bars: 4 })
     expect(timing({ bpm: 90, bars: 4, seconds: fourBarsAt90 * 1.009 })).toMatchObject({ type: 'exact' })
-    expect(timing({ bpm: 90, bars: 4, seconds: fourBarsAt90 * 0.991 })).toMatchObject({ type: 'exact' })
   })
 
-  it('is conformed from 1 % to 12 % off, saying by how much and what to do about it', () => {
+  it('is exact up to 12 % short: the silence after its last sound is not measured', () => {
+    expect(timing({ bpm: 90, bars: 4, seconds: fourBarsAt90 * 0.96 })).toEqual({ type: 'exact', bpm: 90, bars: 4 })
+    expect(timing({ bpm: 90, bars: 4, seconds: fourBarsAt90 * 0.89 })).toMatchObject({ type: 'exact' })
+    expect(timing({ bpm: 90, bars: 4, seconds: fourBarsAt90 * 0.87 })).toMatchObject({ type: 'loose' })
+  })
+
+  it('is conformed from 1 % to 12 % long, saying by how much and what to do about it', () => {
     const long = timing({ bpm: 90, bars: 4, seconds: fourBarsAt90 * 1.05 })
     expect(long).toMatchObject({ type: 'conformed', bpm: 90, bars: 4, conform: 'stretch' })
     expect(long.type === 'conformed' && long.ratio).toBeCloseTo(1.05, 10)
-    expect(timing({ bpm: 90, bars: 4, seconds: fourBarsAt90 * 0.89, conform: 'keep' })).toMatchObject({
+    expect(timing({ bpm: 90, bars: 4, seconds: fourBarsAt90 * 1.11, conform: 'keep' })).toMatchObject({
       type: 'conformed',
       conform: 'keep',
     })
@@ -44,9 +49,10 @@ describe('timingOf, with tempo and bars declared', () => {
     expect(doubled.type === 'loose' && doubled.barsRead).toBeCloseTo(8, 10)
   })
 
-  it('reads 10.67 s declared as 4 bars: exact at 90 BPM, conformed at 85, loose at 120', () => {
+  it('reads 10.67 s declared as 4 bars: exact at 90 BPM and at 85, conformed at 95, loose at 120', () => {
     expect(timing({ bpm: 90, bars: 4, seconds: 10.67 })).toMatchObject({ type: 'exact' })
-    expect(timing({ bpm: 85, bars: 4, seconds: 10.67 })).toMatchObject({ type: 'conformed' })
+    expect(timing({ bpm: 85, bars: 4, seconds: 10.67 })).toMatchObject({ type: 'exact', bpm: 85 })
+    expect(timing({ bpm: 95, bars: 4, seconds: 10.67 })).toMatchObject({ type: 'conformed' })
     expect(timing({ bpm: 120, bars: 4, seconds: 10.67 })).toMatchObject({ type: 'loose' })
   })
 
@@ -54,7 +60,7 @@ describe('timingOf, with tempo and bars declared', () => {
     const sixEight: Meter = { beats: 6, unit: 8 }
     expect(timing({ bpm: 90, bars: 2, meter: sixEight, seconds: 4 })).toEqual({ type: 'exact', bpm: 90, bars: 2 })
     expect(timing({ bpm: 90, bars: 2, meter: sixEight, seconds: 4.2 })).toMatchObject({ type: 'conformed' })
-    // The same 4 s in 4/4 are a bar and a half.
+    // The same 4 s in 4/4 are a bar and a half, of two.
     expect(timing({ bpm: 90, bars: 2, seconds: 4 })).toMatchObject({ type: 'loose' })
   })
 })
@@ -86,8 +92,9 @@ describe('timingOf, with bars alone', () => {
 })
 
 describe('timingOf, with a tempo alone', () => {
-  it('reads the bars it lasts, rounded: exact within 1 %', () => {
+  it('reads the bars it lasts, rounded: exact within 1 % long, or short', () => {
     expect(timing({ bpm: 90, seconds: 10.67 })).toEqual({ type: 'exact', bpm: 90, bars: 4 })
+    expect(timing({ bpm: 90, seconds: fourBarsAt90 * 0.95 })).toEqual({ type: 'exact', bpm: 90, bars: 4 })
   })
 
   it('is loose further off, and stretches nothing: no bars were declared to stretch it to', () => {
