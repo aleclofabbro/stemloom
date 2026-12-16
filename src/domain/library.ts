@@ -1,12 +1,25 @@
-// Finding fragments in the library: by text, genre, tempo range, key and instrument.
+// Finding fragments in the library: by text, genre, tempo range, key,
+// instrument, tags, meter and kind. One filter for the library and for
+// Compose: what the library shows is what a song is composed from.
 
-import { meterName } from './bars.ts'
+import { commonTime, meterName, sameMeter, type Meter } from './bars.ts'
 import { barsOfFragment, type Fragment, type FragmentOrigin } from './fragment.ts'
+import { kindOf, type FragmentKind } from './fragmentKind.ts'
 import type { Genre } from './genre.ts'
 import { keyName, shareNotes, type MusicalKey } from './key.ts'
 import { valueOf } from './known.ts'
+import type { TagName } from './tags.ts'
 
 export type BpmRange = { readonly min: number; readonly max: number }
+
+/** Tags a fragment must all have, of which it must have one, and which it must not have; an empty list asks nothing. */
+export type TagFilter = {
+  readonly all: readonly TagName[]
+  readonly any: readonly TagName[]
+  readonly none: readonly TagName[]
+}
+
+export const noTagFilter: TagFilter = { all: [], any: [], none: [] }
 
 /** Every filter given must match; an absent one lets everything through. */
 export type LibraryFilter = {
@@ -23,7 +36,15 @@ export type LibraryFilter = {
   /** Fragments in this key or in its relative: they play in it without changing their notes. */
   readonly key?: MusicalKey
   readonly instrument?: string
+  readonly tags?: TagFilter
+  /** A fragment of unknown meter is read as 4/4. */
+  readonly meter?: Meter
+  /** Loop, one-shot or long: read from its length and timing, see `kindOf`. */
+  readonly kind?: FragmentKind
 }
+
+/** The filter that lets everything through. */
+export const noFilter: LibraryFilter = {}
 
 export type SearchLibraryInput = { readonly fragments: readonly Fragment[]; readonly filter: LibraryFilter }
 
@@ -34,7 +55,10 @@ export const searchLibrary = ({ fragments, filter }: SearchLibraryInput): readon
       matchesGenre({ fragment, genre: filter.genre }) &&
       matchesBpm({ fragment, range: filter.bpmRange }) &&
       matchesKey({ fragment, key: filter.key }) &&
-      matchesInstrument({ fragment, instrument: filter.instrument }),
+      matchesInstrument({ fragment, instrument: filter.instrument }) &&
+      matchesTags({ fragment, tags: filter.tags }) &&
+      matchesMeter({ fragment, meter: filter.meter }) &&
+      matchesKind({ fragment, kind: filter.kind }),
   )
 
 type MatchInput<F> = { readonly fragment: Fragment } & F
@@ -64,6 +88,18 @@ const matchesInstrument = ({
   instrument,
 }: MatchInput<{ readonly instrument: string | undefined }>): boolean =>
   instrument === undefined || valueOf(fragment.metadata.instrument)?.toLowerCase() === instrument.toLowerCase()
+
+const matchesTags = ({ fragment, tags }: MatchInput<{ readonly tags: TagFilter | undefined }>): boolean => {
+  if (tags === undefined) return true
+  const has = (tag: TagName) => fragment.tags.includes(tag)
+  return tags.all.every(has) && (tags.any.length === 0 || tags.any.some(has)) && !tags.none.some(has)
+}
+
+const matchesMeter = ({ fragment, meter }: MatchInput<{ readonly meter: Meter | undefined }>): boolean =>
+  meter === undefined || sameMeter({ a: valueOf(fragment.metadata.meter) ?? commonTime, b: meter })
+
+const matchesKind = ({ fragment, kind }: MatchInput<{ readonly kind: FragmentKind | undefined }>): boolean =>
+  kind === undefined || kindOf(fragment) === kind
 
 const searchableTextOf = (fragment: Fragment): string => {
   const { name, origin, metadata } = fragment
