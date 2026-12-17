@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createGridRenderer } from '../adapters/audio/gridRenderer.ts'
 import { wavDurationSeconds } from '../adapters/audio/wav.ts'
-import type { CellPlan, GridPlan } from '../domain/renderPlan.ts'
+import type { CellPlan, GridPlan, LoopFit } from '../domain/renderPlan.ts'
 import { exportMix } from './exportMix.ts'
 
 const sampleRate = 100
@@ -12,20 +12,22 @@ const renderer = createGridRenderer({
   sampleRate,
 })
 
-const loop: CellPlan = {
+const fit: LoopFit = {
+  tempo: { type: 'declared', bpm: 120 },
+  rate: 1,
+  transposition: { type: 'transpose', semitones: 0 },
+  periodBars: 1,
+  periodSeconds: 2,
+  sourceSeconds: 2,
+  repetitions: [{ startSeconds: 0, seconds: 2 }],
+}
+
+const loop = {
   type: 'loop',
   source: { type: 'fragment', fragmentId: 'f', audioId: 'a', name: 'Loop' },
   timing: { type: 'exact', bpm: 120, bars: 1 },
-  fit: {
-    tempo: { type: 'declared', bpm: 120 },
-    rate: 1,
-    transposition: { type: 'transpose', semitones: 0 },
-    periodBars: 1,
-    periodSeconds: 2,
-    sourceSeconds: 2,
-    repetitions: [{ startSeconds: 0, seconds: 2 }],
-  },
-}
+  fit,
+} satisfies CellPlan
 
 const plan: GridPlan = [
   {
@@ -65,6 +67,13 @@ describe('exportMix', () => {
   it('plays each track at its volume', async () => {
     const { wav } = await exportMix({ renderer, plan, trackGains: { one: 0.5, two: 0 } })
     expect(firstSample(wav)).toBe(Math.round(0.375 * headroom * 0x7fff))
+  })
+
+  it('plays a cell at the gain its tweak and its clip give it, as the player does', async () => {
+    const softer = { ...loop, fit: { ...fit, performance: { semitones: 0, gainDb: -6, formants: false } } }
+    const tweaked: GridPlan = plan.map((section) => ({ ...section, tracks: [{ trackId: 'one', cell: softer }] }))
+    const { wav } = await exportMix({ renderer, plan: tweaked, trackGains: { one: 1 } })
+    expect(firstSample(wav)).toBe(Math.round(0.75 * 10 ** (-6 / 20) * headroom * 0x7fff))
   })
 
   it('writes silence when every track is muted', async () => {

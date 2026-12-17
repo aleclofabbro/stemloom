@@ -11,6 +11,8 @@ declare module 'signalsmith-stretch' {
     readonly input?: number
     readonly rate?: number
     readonly semitones?: number
+    /** Keeps the formants where they were when the pitch moves: a voice stays the same voice. */
+    readonly formantCompensation?: boolean
   }
 
   export type StretchNode = AudioWorkletNode & {
