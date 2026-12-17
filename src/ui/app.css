@@ -1188,6 +1188,9 @@ select.input--inline {
   gap: var(--space-2);
   min-width: 0;
   white-space: nowrap;
+  /* Narrower than its shortest steps, it is cut rather than drawn over what follows; focus rings still show. */
+  overflow: clip;
+  overflow-clip-margin: var(--space-1);
 }
 
 /* One step up: where the whole path has no room, on a phone. */
@@ -1251,6 +1254,16 @@ select.input--inline {
 .grid-toolbar > .button,
 .transport {
   flex: none;
+}
+
+/* The tempo and key of the grid in view, ahead of its clock: what every section follows unless it sets its own. */
+.grid-params {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  margin-right: var(--space-2);
+  white-space: nowrap;
 }
 
 .transport {
@@ -1753,6 +1766,12 @@ select.input--inline {
   display: inline-flex;
   align-items: baseline;
   gap: 2px;
+}
+
+/* Followed, not set here: faint, with where it comes from when pointed at. */
+.param.is-inherited .input {
+  color: var(--color-text-subtle);
+  font-weight: var(--weight-regular);
 }
 
 /* The end of the head's first line: how many times the section plays, once that is more than one, and its menu. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyGridEdit, emptyGrid, gridAt, type Grid, type GridEdit } from '../../domain/grid.ts'
+import { applyGridEdit, emptyGrid, gridAt, inheritedParams, own, type Grid, type GridEdit } from '../../domain/grid.ts'
 import { unknownKey } from '../../domain/key.ts'
 import { editsToNest, lossOf } from './gridEdits.ts'
 
@@ -10,7 +10,7 @@ const build = (edits: readonly GridEdit[]): Grid =>
     return result.value
   }, emptyGrid)
 
-const verse = { name: 'Verse', bars: 8, tempo: { bpm: 90 }, key: unknownKey }
+const verse = { name: 'Verse', bars: 8, tempo: own({ bpm: 90 }), key: own(unknownKey) }
 const full = { sectionId: 'verse', trackId: 'drums' }
 const free = { sectionId: 'verse', trackId: 'bass' }
 
@@ -47,14 +47,15 @@ describe('lossOf', () => {
 })
 
 describe('editsToNest', () => {
-  it('makes the cell a nested section of one track and one section, at the bars, tempo and key around it', () => {
+  it('makes the cell a nested section of one track and one section, at the bars around it, following its tempo and key', () => {
     const [section] = grid.sections
     if (section === undefined) throw new Error('no section')
     const ids = ['t1', 's1']
     const edits = editsToNest({ section, at: free, newId: () => ids.shift() ?? 'more' })
     const nested = gridAt({ grid: buildOn(grid, edits.map(({ below, ...edit }): GridEdit => ({ ...edit, path: below ?? [] }))), path: [free] })
     expect(nested?.tracks).toEqual([{ id: 't1', name: 'Track 1', thread: 0 }])
-    expect(nested?.sections).toEqual([{ id: 's1', name: 'Section 1', bars: 8, tempo: { bpm: 90 }, key: unknownKey, cells: {} }])
+    expect(nested?.sections).toEqual([{ id: 's1', name: 'Section 1', bars: 8, ...inheritedParams, cells: {} }])
+    expect(nested?.params).toEqual(inheritedParams)
   })
 })
 

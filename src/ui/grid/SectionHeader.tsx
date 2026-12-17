@@ -1,14 +1,15 @@
 // The head of a column: the section's name, its bars, tempo and key (each
-// loop below is stretched and transposed to them), its own play, how many
-// times it plays in the song when that is more than once, and a menu for what
-// is done seldom: duplicate, repeat, move, export, remove.
+// loop below is stretched and transposed to them: the song's, faint, or its
+// own), its own play, how many times it plays in the song when that is more
+// than once, and a menu for what is done seldom: follow the song again,
+// duplicate, repeat, move, export, remove.
 
-import { repeatLimits, repeatOf, sectionLimits, type Section, type SectionParams } from '../../domain/grid.ts'
-import { KeyPicker } from '../library/KeyPicker.tsx'
+import { inheritedParams, repeatLimits, repeatOf, sectionLimits, type Section, type SectionParams, type TempoAndKey } from '../../domain/grid.ts'
 import { LoopToggle } from '../shell/LoopToggle.tsx'
 import { Menu, type MenuItem } from '../shell/Menu.tsx'
 import { CommitNumber, CommitText } from './commitInputs.tsx'
 import { sectionColumnAttribute } from './sectionsInView.ts'
+import { setsItsOwn, TempoKeyFields } from './TempoKeyFields.tsx'
 
 /** Whether this section is being played on its own. */
 export type SectionActivity = 'idle' | 'rendering' | 'playing'
@@ -18,6 +19,10 @@ export type SectionPlace = { readonly index: number; readonly count: number }
 
 type SectionHeaderProps = {
   readonly section: Section
+  /** The tempo and key of its grid: what it plays in where it has none of its own. */
+  readonly follows: TempoAndKey
+  /** Its grid, in words: "the song", or a nested grid. */
+  readonly gridName: string
   readonly place: SectionPlace
   readonly activity: SectionActivity
   /** False when no cell of the section has a loop to play. */
@@ -43,6 +48,8 @@ type SectionHeaderProps = {
 
 export const SectionHeader = ({
   section,
+  follows,
+  gridName,
   place,
   activity,
   playable,
@@ -58,7 +65,7 @@ export const SectionHeader = ({
   onStop,
   onExport,
 }: SectionHeaderProps) => {
-  const { name, bars, tempo, key } = section
+  const { name, bars } = section
   const idle = activity === 'idle'
   const repeat = repeatOf(section)
   return (
@@ -100,6 +107,17 @@ export const SectionHeader = ({
         <Menu
           label={`More for ${name}`}
           items={[
+            ...(setsItsOwn(section)
+              ? [
+                  {
+                    label: `Follow ${gridName}`,
+                    title: `Its tempo and key go back to those of ${gridName}, and change with them`,
+                    onSelect: () => {
+                      onParams(inheritedParams)
+                    },
+                  },
+                ]
+              : []),
             { label: 'Duplicate', title: 'A copy of its own, right after this one', onSelect: onDuplicate },
             ...repeatItems({ repeat, onRepeat }),
             ...moveItems({ place, onMove }),
@@ -127,28 +145,7 @@ export const SectionHeader = ({
           />
           <span class="param__unit">bars</span>
         </label>
-        <label class="param">
-          <CommitNumber
-            label="Tempo in BPM"
-            value={tempo.bpm}
-            min={sectionLimits.bpm.min}
-            max={sectionLimits.bpm.max}
-            step={1}
-            onCommit={(bpm) => {
-              onParams({ tempo: { bpm } })
-            }}
-          />
-          <span class="param__unit">BPM</span>
-        </label>
-        <KeyPicker
-          value={key}
-          label={`Key of ${name}`}
-          noneText="No key"
-          size="inline"
-          onChange={(changed) => {
-            onParams({ key: changed })
-          }}
-        />
+        <TempoKeyFields params={section} within={follows} from={gridName} of={name} onParams={onParams} />
       </div>
     </div>
   )

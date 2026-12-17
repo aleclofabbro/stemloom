@@ -12,7 +12,7 @@ import type { BrowserClips } from '../../adapters/audio/browserClips.ts'
 import type { AudioId, FragmentId } from '../../domain/fragment.ts'
 import { cellAt, type Cell, type Grid, type GridStep } from '../../domain/grid.ts'
 import type { Transposition } from '../../domain/key.ts'
-import type { CellPlan, LoopFit, UnplayableReason } from '../../domain/renderPlan.ts'
+import { strainsOf, type CellPlan, type LoopFit, type UnplayableReason } from '../../domain/renderPlan.ts'
 import type { PlayableTiming } from '../../domain/timing.ts'
 import { formatBpm, formatRate, formatSemitones } from '../format.ts'
 import { draggedFragmentId, isDraggingFragment } from '../library/fragmentDrag.ts'
@@ -343,23 +343,26 @@ type FitLineProps = {
   readonly size?: Grid
 }
 
-// How the loop is fitted, in figures; in amber what was guessed or could not be done. Pressed, the figures are put into words.
-const FitLine = ({ fit, timing, size }: FitLineProps) => (
-  <CellNote detail={[size === undefined ? undefined : explainSize(size), explainFit(fit), timing === undefined ? undefined : explainTimingInCell(timing)].filter((sentence) => sentence !== undefined).join(' ')}>
-    {size === undefined ? null : (
+// How the loop is fitted, in figures; in amber what was guessed, could not be done, or pushes the loop too far. Pressed, the figures are put into words.
+const FitLine = ({ fit, timing, size }: FitLineProps) => {
+  const strains = strainsOf(fit)
+  return (
+    <CellNote detail={[size === undefined ? undefined : explainSize(size), explainFit(fit), timing === undefined ? undefined : explainTimingInCell(timing)].filter((sentence) => sentence !== undefined).join(' ')}>
+      {size === undefined ? null : (
+        <span class="meta">
+          {size.tracks.length} × {size.sections.length}
+        </span>
+      )}
       <span class="meta">
-        {size.tracks.length} × {size.sections.length}
+        {fit.periodBars} {fit.periodBars === 1 ? 'bar' : 'bars'}
       </span>
-    )}
-    <span class="meta">
-      {fit.periodBars} {fit.periodBars === 1 ? 'bar' : 'bars'}
-    </span>
-    {isRestretched(fit) ? <span class="meta">{formatRate(fit.rate)}</span> : null}
-    {timing === undefined ? null : <TimingFlag timing={timing} />}
-    <TranspositionFlag transposition={fit.transposition} />
-    {fit.tempo.type === 'declared' ? null : <span class="flag">~{formatBpm(fit.tempo.bpm)} BPM</span>}
-  </CellNote>
-)
+      {isRestretched(fit) ? <span class={strains.includes('stretched_far') ? 'flag' : 'meta'}>{formatRate(fit.rate)}</span> : null}
+      {timing === undefined ? null : <TimingFlag timing={timing} />}
+      <TranspositionFlag transposition={fit.transposition} far={strains.includes('shifted_far')} />
+      {fit.tempo.type === 'declared' ? null : <span class="flag">~{formatBpm(fit.tempo.bpm)} BPM</span>}
+    </CellNote>
+  )
+}
 
 const explainSize = (grid: Grid): string =>
   `${String(grid.tracks.length)} × ${String(grid.sections.length)}: tracks × sections inside.`
@@ -371,9 +374,15 @@ const TimingFlag = ({ timing }: { readonly timing: PlayableTiming }) => {
   return <span class={mark.tone === 'flag' ? 'flag' : 'meta'}>{mark.text}</span>
 }
 
-const TranspositionFlag = ({ transposition }: { readonly transposition: Transposition }) => {
+type TranspositionFlagProps = {
+  readonly transposition: Transposition
+  /** Moved further than it sounds like itself. */
+  readonly far: boolean
+}
+
+const TranspositionFlag = ({ transposition, far }: TranspositionFlagProps) => {
   if (transposition.type === 'transpose')
-    return transposition.semitones === 0 ? null : <span class="meta">{formatSemitones(transposition.semitones)}</span>
+    return transposition.semitones === 0 ? null : <span class={far ? 'flag' : 'meta'}>{formatSemitones(transposition.semitones)}</span>
   // Drums have no notes to move, and in a section without a key nothing is transposed: no need to say it on every cell.
   return transposition.reason === 'loop_key_unknown' ? <span class="flag">key?</span> : null
 }

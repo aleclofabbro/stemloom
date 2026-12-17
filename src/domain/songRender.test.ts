@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { unknownMetadata, type Fragment } from './fragment.ts'
-import type { Grid, Section } from './grid.ts'
+import { inherited, inheritedParams, own, type Grid, type GridWithinInput, type Section } from './grid.ts'
 import { declaredKey, unknownKey } from './key.ts'
 import { declaredIfAny } from './known.ts'
 import {
@@ -163,8 +163,8 @@ describe('songPartsOf', () => {
     id: 's',
     name: 'Verse',
     bars: 4,
-    tempo: { bpm: 120 },
-    key: aMinor,
+    tempo: own({ bpm: 120 }),
+    key: own(aMinor),
     cells: {},
     ...over,
   })
@@ -187,8 +187,9 @@ describe('songPartsOf', () => {
             t3: { type: 'loop', fragmentId: 'b' },
           },
         }),
-        section({ id: 's2', name: 'Outro', bars: 2, tempo: { bpm: 90 }, key: unknownKey, cells: { t1: { type: 'loop', fragmentId: 'd' } } }),
+        section({ id: 's2', name: 'Outro', bars: 2, tempo: own({ bpm: 90 }), key: own(unknownKey), cells: { t1: { type: 'loop', fragmentId: 'd' } } }),
       ],
+      params: inheritedParams,
     }
     expect(songPartsOf({ grid, library })).toEqual([
       { name: 'Verse', seconds: 24, bpm: 120, key: aMinor, genre: 'house' },
@@ -197,8 +198,12 @@ describe('songPartsOf', () => {
   })
 
   it('looks for the genre inside nested sections too', () => {
-    const nested: Grid = { tracks: [tracks[0] ?? { id: 't1', name: 'Drums' }], sections: [section({ cells: { t1: { type: 'loop', fragmentId: 'c' } } })] }
-    const grid: Grid = { tracks, sections: [section({ cells: { t1: { type: 'section', grid: nested } } })] }
+    const nested: Grid = {
+      tracks: [tracks[0] ?? { id: 't1', name: 'Drums' }],
+      sections: [section({ cells: { t1: { type: 'loop', fragmentId: 'c' } } })],
+      params: inheritedParams,
+    }
+    const grid: Grid = { tracks, sections: [section({ cells: { t1: { type: 'section', grid: nested } } })], params: inheritedParams }
     expect(songPartsOf({ grid, library })[0]?.genre).toBe('lo-fi')
   })
 })
@@ -208,12 +213,12 @@ describe('renderedSongMetadataOf', () => {
     id: 's',
     name: 'Verse',
     bars: 4,
-    tempo: { bpm: 120 },
-    key: aMinor,
+    tempo: own({ bpm: 120 }),
+    key: own(aMinor),
     cells: {},
     ...over,
   })
-  const gridOf = (sections: readonly Section[]): Grid => ({ tracks: [], sections })
+  const gridOf = (sections: readonly Section[]): GridWithinInput => ({ grid: { tracks: [], sections, params: inheritedParams } })
 
   it('declares the tempo, the bars of every pass, 4/4 and the key the sections share', () => {
     expect(renderedSongMetadataOf(gridOf([section({ id: 'a' }), section({ id: 'b', bars: 8, repeat: 2 })]))).toEqual({
@@ -227,10 +232,21 @@ describe('renderedSongMetadataOf', () => {
 
   it('leaves unknown a tempo or a key the sections do not share; a relative key is another key', () => {
     const metadata = renderedSongMetadataOf(
-      gridOf([section({ id: 'a' }), section({ id: 'b', tempo: { bpm: 90 }, key: cMajor })]),
+      gridOf([section({ id: 'a' }), section({ id: 'b', tempo: own({ bpm: 90 }), key: own(cMajor) })]),
     )
     expect([metadata.bpm, metadata.bars, metadata.key]).toEqual([{ type: 'unknown' }, { type: 'unknown' }, { type: 'unknown' }])
-    expect(renderedSongMetadataOf(gridOf([section({ key: unknownKey })])).key).toEqual({ type: 'unknown' })
+    expect(renderedSongMetadataOf(gridOf([section({ key: own(unknownKey) })])).key).toEqual({ type: 'unknown' })
+  })
+
+  it('reads the tempo and key the sections play in: the song’s, where they follow it', () => {
+    const following = section({ id: 'a', tempo: inherited, key: inherited })
+    const metadata = renderedSongMetadataOf({
+      grid: { tracks: [], sections: [following], params: { tempo: own({ bpm: 95 }), key: own(cMajor) } },
+    })
+    expect([metadata.bpm, metadata.key]).toEqual([
+      { type: 'declared', value: 95, by: 'grid' },
+      { type: 'declared', value: { tonic: 0, mode: 'major' }, by: 'grid' },
+    ])
   })
 })
 

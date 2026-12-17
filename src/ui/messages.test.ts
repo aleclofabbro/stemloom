@@ -41,6 +41,13 @@ describe('explainFit', () => {
     expect(text).toContain('~100 BPM: its tempo is a guess from its length, as 4 bars')
   })
 
+  it('says when a loop is stretched or moved further than it sounds like itself, and only then', () => {
+    expect(explainFit({ ...fit, rate: 1.5, transposition: { type: 'transpose', semitones: -6 } })).toContain(
+      'In amber: stretched this far its attacks smear, and moved this far its sound changes colour.',
+    )
+    expect(explainFit({ ...fit, rate: 4 / 3, transposition: { type: 'transpose', semitones: 5 } })).not.toContain('In amber')
+  })
+
   it('says why a loop of unknown key is not transposed, but not in a section without a key', () => {
     expect(explainFit({ ...fit, transposition: { type: 'keep_original', reason: 'loop_key_unknown' } })).toContain('key?: not transposed')
     expect(explainFit({ ...fit, transposition: { type: 'keep_original', reason: 'section_key_unknown' } })).not.toContain('key?')

@@ -8,10 +8,16 @@ import {
   emptyGrid,
   enclosingSectionAt,
   gridAt,
+  inherited,
+  inheritedParams,
   newSectionParams,
   newTrackName,
+  own,
+  playedSectionsOf,
   repeatOf,
   sectionSeconds,
+  songSurroundings,
+  surroundingsAt,
   withoutFragment,
   type Grid,
   type GridEdit,
@@ -19,7 +25,7 @@ import {
 } from './grid.ts'
 import { declaredKey, unknownKey } from './key.ts'
 
-const verse: SectionParams = { name: 'Verse', bars: 8, tempo: { bpm: 90 }, key: unknownKey }
+const verse: SectionParams = { name: 'Verse', bars: 8, tempo: own({ bpm: 90 }), key: own(unknownKey) }
 
 // Applies edits in turn; a failed one fails the test.
 const build = (edits: readonly GridEdit[], grid: Grid = emptyGrid): Grid =>
@@ -81,10 +87,10 @@ describe('applyGridEdit', () => {
 
   it('changes the parameters of a section and removes it', () => {
     const faster = build(
-      [{ type: 'set_section_params', path: [], sectionId: 'verse', params: { ...verse, tempo: { bpm: 120 } } }],
+      [{ type: 'set_section_params', path: [], sectionId: 'verse', params: { ...verse, tempo: own({ bpm: 120 }) } }],
       twoByOne,
     )
-    expect(faster.sections[0]?.tempo).toEqual({ bpm: 120 })
+    expect(faster.sections[0]?.tempo).toEqual(own({ bpm: 120 }))
     expect(build([{ type: 'remove_section', path: [], sectionId: 'verse' }], faster).sections).toEqual([])
   })
 
@@ -140,23 +146,18 @@ describe('nested sections', () => {
 })
 
 describe('what new tracks and sections start as', () => {
-  const chorus: SectionParams = { name: 'Chorus', bars: 4, tempo: { bpm: 120 }, key: declaredKey({ tonic: 0, mode: 'minor' }) }
+  const chorus: SectionParams = { name: 'Chorus', bars: 4, tempo: own({ bpm: 120 }), key: own(declaredKey({ tonic: 0, mode: 'minor' })) }
 
   it('numbers new tracks', () => {
     expect(newTrackName(twoByOne)).toBe('Track 3')
   })
 
-  it('starts a song with 8 bars at 120 BPM, in no key', () => {
-    expect(newSectionParams({ grid: emptyGrid, enclosing: undefined })).toEqual({
-      name: 'Section 1',
-      bars: 8,
-      tempo: { bpm: 120 },
-      key: unknownKey,
-    })
+  it('starts a song with 8 bars, following its tempo and key', () => {
+    expect(newSectionParams({ grid: emptyGrid, enclosing: undefined })).toEqual({ name: 'Section 1', bars: 8, ...inheritedParams })
   })
 
-  it('continues with the bars, tempo and key of the last section', () => {
-    expect(newSectionParams({ grid: twoByOne, enclosing: chorus })).toEqual({ ...verse, name: 'Section 2' })
+  it('continues with the bars of the last section, and follows the song', () => {
+    expect(newSectionParams({ grid: twoByOne, enclosing: chorus })).toEqual({ name: 'Section 2', bars: 8, ...inheritedParams })
   })
 
   it('starts a nested grid like the section it sits in', () => {
@@ -170,14 +171,14 @@ describe('what new tracks and sections start as', () => {
     const path = [{ sectionId: 'chorus', trackId: 'drums' }]
     const enclosing = enclosingSectionAt({ grid: song, path })
     expect(enclosing?.name).toBe('Chorus')
-    expect(newSectionParams({ grid: emptyGrid, enclosing })).toEqual({ ...chorus, name: 'Section 1' })
+    expect(newSectionParams({ grid: emptyGrid, enclosing })).toEqual({ name: 'Section 1', bars: 4, ...inheritedParams })
     expect(enclosingSectionAt({ grid: song, path: [] })).toBeUndefined()
   })
 })
 
 describe('sectionSeconds', () => {
   it('gives the length of the section at its tempo', () => {
-    expect(sectionSeconds({ ...verse, bars: 4, tempo: { bpm: 120 } })).toBe(8)
+    expect(sectionSeconds({ bars: 4, tempo: { bpm: 120 } })).toBe(8)
   })
 })
 
@@ -301,6 +302,7 @@ describe('cellsPlaying and withoutFragment', () => {
   const nested: Grid = {
     tracks: [{ id: 'n', name: 'N' }],
     sections: [{ ...verse, id: 'na', cells: { n: { type: 'loop', fragmentId: 'sub' } } }],
+    params: inheritedParams,
   }
   const grid: Grid = {
     tracks: [
@@ -311,6 +313,7 @@ describe('cellsPlaying and withoutFragment', () => {
       { ...verse, id: 'a', cells: { low: { type: 'loop', fragmentId: 'sub' }, keys: { type: 'loop', fragmentId: 'pad' } } },
       { ...verse, id: 'b', cells: { low: { type: 'section', grid: nested } } },
     ],
+    params: inheritedParams,
   }
 
   it('counts the cells that play a fragment, nested ones included', () => {
@@ -325,5 +328,90 @@ describe('cellsPlaying and withoutFragment', () => {
     expect(cellsPlaying({ grid: left, fragmentId: 'pad' })).toBe(1)
     expect(left.sections[1]?.cells['low']?.type).toBe('section')
     expect(withoutFragment({ grid, fragmentId: 'none' })).toBe(grid)
+  })
+})
+
+describe('tempo and key, down the song', () => {
+  const e = declaredKey({ tonic: 4, mode: 'minor' })
+  const d = declaredKey({ tonic: 2, mode: 'major' })
+  const following: SectionParams = { name: 'Follows', bars: 4, ...inheritedParams }
+  const inD: SectionParams = { name: 'In D', bars: 4, tempo: inherited, key: own(d) }
+  const song = build([
+    { type: 'set_grid_params', path: [], params: { tempo: own({ bpm: 100 }), key: own(e) } },
+    { type: 'add_track', path: [], track: { id: 'keys', name: 'Keys' } },
+    { type: 'add_section', path: [], sectionId: 'a', params: following },
+    { type: 'add_section', path: [], sectionId: 'b', params: inD },
+    { type: 'set_cell', path: [], sectionId: 'b', trackId: 'keys', content: { type: 'section' } },
+    { type: 'add_track', path: [{ sectionId: 'b', trackId: 'keys' }], track: { id: 'in', name: 'In' } },
+    { type: 'add_section', path: [{ sectionId: 'b', trackId: 'keys' }], sectionId: 'inner', params: following },
+  ])
+  const nestedPath = [{ sectionId: 'b', trackId: 'keys' }]
+  const played = (grid: Grid, within = songSurroundings) =>
+    playedSectionsOf({ grid, within }).map(({ id, tempo, key }) => ({ id, tempo, key }))
+
+  it('plays a section in the song’s tempo and key, unless it has its own', () => {
+    expect(played(song)).toEqual([
+      { id: 'a', tempo: { bpm: 100 }, key: e },
+      { id: 'b', tempo: { bpm: 100 }, key: d },
+    ])
+  })
+
+  it('plays a nested grid in the section that holds it, and its sections in turn', () => {
+    expect(surroundingsAt({ grid: song, path: nestedPath })).toEqual({ tempo: { bpm: 100 }, key: d })
+    expect(surroundingsAt({ grid: song, path: [] })).toEqual(songSurroundings)
+    const nested = gridAt({ grid: song, path: nestedPath })
+    expect(nested?.params).toEqual(inheritedParams)
+    expect(nested && played(nested, surroundingsAt({ grid: song, path: nestedPath }))).toEqual([
+      { id: 'inner', tempo: { bpm: 100 }, key: d },
+    ])
+  })
+
+  it('keeps an own value when the song changes: a section in D stays in D', () => {
+    const moved = build([{ type: 'set_grid_params', path: [], params: { key: own(declaredKey({ tonic: 7, mode: 'minor' })), tempo: own({ bpm: 80 }) } }], song)
+    expect(played(moved)).toEqual([
+      { id: 'a', tempo: { bpm: 80 }, key: declaredKey({ tonic: 7, mode: 'minor' }) },
+      { id: 'b', tempo: { bpm: 80 }, key: d },
+    ])
+  })
+
+  it('gives a nested grid its own tempo, and back to its section’s', () => {
+    const own90 = build([{ type: 'set_grid_params', path: nestedPath, params: { tempo: own({ bpm: 90 }) } }], song)
+    const nested = gridAt({ grid: own90, path: nestedPath })
+    expect(nested && played(nested, surroundingsAt({ grid: own90, path: nestedPath }))).toEqual([
+      { id: 'inner', tempo: { bpm: 90 }, key: d },
+    ])
+    const back = build([{ type: 'set_grid_params', path: nestedPath, params: { tempo: inherited } }], own90)
+    expect(gridAt({ grid: back, path: nestedPath })?.params).toEqual(inheritedParams)
+  })
+
+  it('sets a section back to following the song', () => {
+    const followed = build([{ type: 'set_section_params', path: [], sectionId: 'b', params: { key: inherited } }], song)
+    expect(played(followed)[1]).toEqual({ id: 'b', tempo: { bpm: 100 }, key: e })
+  })
+
+  it('refuses an own tempo out of range, on the song or on a section', () => {
+    const song500 = applyGridEdit({ grid: song, edit: { type: 'set_grid_params', path: [], params: { tempo: own({ bpm: 500 }) } } })
+    const section500 = applyGridEdit({
+      grid: song,
+      edit: { type: 'set_section_params', path: [], sectionId: 'a', params: { tempo: own({ bpm: 500 }) } },
+    })
+    expect([song500, section500].map((result) => result.type === 'failed' && result.error.type)).toEqual([
+      'invalid_section_params',
+      'invalid_section_params',
+    ])
+  })
+
+  it('gives a song begun before songs had a tempo and key those of its first section that has its own', () => {
+    const old = build([
+      { type: 'add_section', path: [], sectionId: 'a', params: { name: 'A', bars: 4, tempo: own({ bpm: 84 }), key: own(e) } },
+      { type: 'add_section', path: [], sectionId: 'b', params: { name: 'B', bars: 4, tempo: own({ bpm: 90 }), key: own(d) } },
+    ])
+    expect(old.params).toEqual({ tempo: own({ bpm: 84 }), key: own(e) })
+    // Its sections keep their own: nothing that played changes.
+    expect(played(old).map(({ tempo }) => tempo.bpm)).toEqual([84, 90])
+  })
+
+  it('leaves a song that has its own tempo and key as it is when sections come', () => {
+    expect(song.params).toEqual({ tempo: own({ bpm: 100 }), key: own(e) })
   })
 })

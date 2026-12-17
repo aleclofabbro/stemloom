@@ -1,9 +1,22 @@
 // Replacing the song, or a nested grid of it, with another grid as ordinary edits: everything there is
-// removed, then the new grid is built track by track, section by section, cell
-// by cell, nested grids included. Recorded as facts, it can be undone or
+// removed, then the new grid is built: its tempo and key, then track by track,
+// section by section, cell by cell, nested grids included. Recorded as facts, it can be undone or
 // corrected like any change made by hand.
 
-import { cellAt, emptyGrid, gridAt, playedOnce, repeatOf, type Cell, type Grid, type GridEdit, type GridPath, type Section, type Track } from './grid.ts'
+import {
+  cellAt,
+  emptyGrid,
+  gridAt,
+  playedOnce,
+  repeatOf,
+  type Cell,
+  type Grid,
+  type GridEdit,
+  type GridParams,
+  type GridPath,
+  type Section,
+  type Track,
+} from './grid.ts'
 
 export type ReplaceGridInput = {
   /** The song as it is. */
@@ -16,18 +29,24 @@ export type ReplaceGridInput = {
 /** Applied in order to the current song, these edits put the next grid at the path; the rest of the song stays. */
 export const editsToReplace = ({ current, path = [], next }: ReplaceGridInput): readonly GridEdit[] => [
   ...editsToClear({ grid: gridAt({ grid: current, path }) ?? emptyGrid, path }),
-  ...editsToBuild({ grid: next, path }),
+  ...editsToBuild({ grid: next, path, made: false }),
 ]
 
-type BuildInput = { readonly grid: Grid; readonly path: GridPath }
+type ClearInput = { readonly grid: Grid; readonly path: GridPath }
 
-const editsToClear = ({ grid, path }: BuildInput): readonly GridEdit[] => [
+const editsToClear = ({ grid, path }: ClearInput): readonly GridEdit[] => [
   ...grid.tracks.map(({ id }): GridEdit => ({ type: 'remove_track', path, trackId: id })),
   ...grid.sections.map(({ id }): GridEdit => ({ type: 'remove_section', path, sectionId: id })),
 ]
 
+type BuildInput = ClearInput & {
+  /** Just made by opening a cell: it follows its section, and has nothing to clear. */
+  readonly made: boolean
+}
+
 /** The edits that build the grid at the path, from an empty one there. */
-const editsToBuild = ({ grid, path }: BuildInput): readonly GridEdit[] => [
+const editsToBuild = ({ grid, path, made }: BuildInput): readonly GridEdit[] => [
+  ...editsToSet({ params: grid.params, path, made }),
   ...grid.tracks.map((track): GridEdit => ({ type: 'add_track', path, track })),
   ...grid.sections.map(
     ({ id, name, bars, tempo, key }): GridEdit => ({
@@ -44,6 +63,14 @@ const editsToBuild = ({ grid, path }: BuildInput): readonly GridEdit[] => [
     grid.tracks.flatMap((track) => editsToFill({ path, section, track, cell: cellAt({ section, trackId: track.id }) })),
   ),
 ]
+
+type SetInput = { readonly params: GridParams; readonly path: GridPath; readonly made: boolean }
+
+// Before the sections, which may follow them. A grid just made already follows its section.
+const editsToSet = ({ params, path, made }: SetInput): readonly GridEdit[] =>
+  made && params.tempo.type === 'inherited' && params.key.type === 'inherited'
+    ? []
+    : [{ type: 'set_grid_params', path, params }]
 
 type FillInput = {
   readonly path: GridPath
@@ -63,7 +90,7 @@ const editsToFill = ({ path, section, track, cell }: FillInput): readonly GridEd
     case 'section':
       return [
         { type: 'set_cell', ...at, content: { type: 'section' } },
-        ...editsToBuild({ grid: cell.grid, path: [...path, { sectionId: section.id, trackId: track.id }] }),
+        ...editsToBuild({ grid: cell.grid, path: [...path, { sectionId: section.id, trackId: track.id }], made: true }),
       ]
   }
 }

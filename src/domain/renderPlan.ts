@@ -1,6 +1,8 @@
 // How a grid plays: for every section and track, what the cell sounds like for
-// the whole section. A loop is fitted to its section: stretched to the section
-// tempo, shifted to the section key, restarted every whole number of bars; a
+// the whole section. A section plays in its own tempo and key or in those it
+// inherits, from the song or from the cell that holds its grid. A loop is
+// fitted to its section: stretched to the section tempo, shifted to the
+// section key, restarted every whole number of bars; a
 // loop a little off its declared bars stretched to them in the same pass. A
 // nested grid is planned on its own first, then fitted like any other loop.
 // Seconds and ratios only: the audio adapter executes the plan, the cells show it.
@@ -8,7 +10,20 @@
 import { barsToSeconds, tempoOfBars, wholeBarsIn } from './bars.ts'
 import type { LoopTempo } from './bpm.ts'
 import type { AudioId, Fragment, FragmentId } from './fragment.ts'
-import { cellAt, playedOnce, repeatOf, sectionSeconds, type Cell, type Grid, type Section, type SectionId, type SectionParams, type TrackId } from './grid.ts'
+import {
+  cellAt,
+  playedOnce,
+  playedSectionsOf,
+  repeatOf,
+  sectionSeconds,
+  type Cell,
+  type Grid,
+  type GridWithinInput,
+  type PlayedSection,
+  type SectionId,
+  type TempoAndKey,
+  type TrackId,
+} from './grid.ts'
 import { pitchOf, type Pitch } from './instrument.ts'
 import { keyStateOf, shareNotes, transpositionFor, unknownKey, type KeyState, type Transposition } from './key.ts'
 import { valueOf } from './known.ts'
@@ -79,10 +94,10 @@ export type SectionPlan = {
 /** The sections of a grid, in the order they play. */
 export type GridPlan = readonly SectionPlan[]
 
-export type PlanGridInput = { readonly grid: Grid; readonly library: readonly Fragment[] }
+export type PlanGridInput = GridWithinInput & { readonly library: readonly Fragment[] }
 
-export const planGrid = ({ grid, library }: PlanGridInput): GridPlan =>
-  grid.sections.map((section) => ({
+export const planGrid = ({ grid, within, library }: PlanGridInput): GridPlan =>
+  playedSectionsOf({ grid, within }).map((section) => ({
     sectionId: section.id,
     name: section.name,
     bars: section.bars,
@@ -167,7 +182,10 @@ export type LoopToFit = {
   readonly seconds: number
 }
 
-export type FitLoopInput = { readonly loop: LoopToFit; readonly section: SectionParams }
+/** What a loop is fitted to: the bars of its section, and the tempo and key it plays in. */
+export type SectionToFit = TempoAndKey & { readonly bars: number }
+
+export type FitLoopInput = { readonly loop: LoopToFit; readonly section: SectionToFit }
 
 /**
  * A 4-bar loop at 90 BPM in an 8-bar section at 120: played at 4/3 of its
@@ -196,7 +214,7 @@ export const fitLoop = ({ loop, section }: FitLoopInput): LoopFit => {
 
 const wholeBarsOf = ({ tempo, seconds }: LoopToFit): number => wholeBarsIn({ seconds, tempo })
 
-type RepetitionsInput = { readonly periodBars: number; readonly section: SectionParams }
+type RepetitionsInput = { readonly periodBars: number; readonly section: SectionToFit }
 
 // Counted in bars, which are whole numbers: no rounding piles up along the section.
 const repetitionsIn = ({ periodBars, section }: RepetitionsInput): readonly Repetition[] =>
@@ -208,9 +226,32 @@ const repetitionsIn = ({ periodBars, section }: RepetitionsInput): readonly Repe
     }
   })
 
+// --- how far a fit pushes a loop ----------------------------------------------------------------
+
+/**
+ * Within these a loop still sounds like itself: stretched further, its
+ * attacks smear; moved further, voices and instruments change colour. Past
+ * them it still plays: the cell only says so.
+ */
+export const comfortableFit = { minRate: 3 / 4, maxRate: 4 / 3, maxSemitones: 5 } as const
+
+/** What a fit pushes past the comfortable. */
+export type Strain = 'stretched_far' | 'shifted_far'
+
+// Rates read from tempos are ratios: 120 over 90 is 4/3 to the last digit, or a hair off it.
+const rateTolerance = 1e-9
+
+/** What the fit pushes too far, if anything: the stretch from the loop's own speed, the shift from its own key. */
+export const strainsOf = ({ rate, transposition }: LoopFit): readonly Strain[] => {
+  const { minRate, maxRate, maxSemitones } = comfortableFit
+  const stretched = rate < minRate - rateTolerance || rate > maxRate + rateTolerance
+  const shifted = transposition.type === 'transpose' && Math.abs(transposition.semitones) > maxSemitones
+  return [...(stretched ? ['stretched_far' as const] : []), ...(shifted ? ['shifted_far' as const] : [])]
+}
+
 // --- one level down: the cells ---------------------------------------------------------------
 
-type PlanCellInput = { readonly cell: Cell; readonly section: Section; readonly library: readonly Fragment[] }
+type PlanCellInput = { readonly cell: Cell; readonly section: PlayedSection; readonly library: readonly Fragment[] }
 
 const planCell = ({ cell, section, library }: PlanCellInput): CellPlan => {
   switch (cell.type) {
@@ -225,7 +266,7 @@ const planCell = ({ cell, section, library }: PlanCellInput): CellPlan => {
 
 type PlanFragmentLoopInput = {
   readonly fragmentId: FragmentId
-  readonly section: Section
+  readonly section: PlayedSection
   readonly library: readonly Fragment[]
 }
 
@@ -257,13 +298,15 @@ type UntimedReasonInput = { readonly reason: UntimedReason; readonly seconds: nu
 const untimedReason = ({ reason, seconds }: UntimedReasonInput): UnplayableReason =>
   reason === 'no_length' ? { type: 'tempo_unknown' } : { type: 'not_a_loop', seconds }
 
-type PlanNestedLoopInput = { readonly grid: Grid; readonly section: Section; readonly library: readonly Fragment[] }
+type PlanNestedLoopInput = { readonly grid: Grid; readonly section: PlayedSection; readonly library: readonly Fragment[] }
 
 // A nested grid is a loop as long as its sections, in as many bars as they
 // count: its tempo is the one at which those bars last that long, which is the
-// tempo of its sections when they share one.
+// tempo of its sections when they share one. It sits in the section that
+// holds it: what it inherits, it inherits from there, and is fitted to it unchanged.
 const planNestedLoop = ({ grid, section, library }: PlanNestedLoopInput): CellPlan => {
-  const sections = planGrid({ grid, library })
+  const within = { tempo: section.tempo, key: section.key }
+  const sections = planGrid({ grid, within, library })
   if (!playsAnything(sections)) return { type: 'unplayable', reason: { type: 'nested_empty' } }
   const seconds = planSeconds(sections)
   const bars = planBars(sections)
@@ -275,7 +318,7 @@ const planNestedLoop = ({ grid, section, library }: PlanNestedLoopInput): CellPl
     fit: fitLoop({
       loop: {
         tempo: { type: 'declared', bpm },
-        key: sharedKeyOf(grid.sections),
+        key: sharedKeyOf(playedSectionsOf({ grid, within })),
         pitch: 'pitched',
         seconds,
       },
@@ -285,7 +328,7 @@ const planNestedLoop = ({ grid, section, library }: PlanNestedLoopInput): CellPl
 }
 
 // The key every section is in (or its relative); unknown as soon as one differs or has none.
-const sharedKeyOf = (sections: readonly SectionParams[]): KeyState => {
+const sharedKeyOf = (sections: readonly TempoAndKey[]): KeyState => {
   const [first] = sections
   if (first === undefined || first.key.type === 'unknown') return unknownKey
   const { key } = first.key

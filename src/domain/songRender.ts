@@ -5,7 +5,7 @@
 // of the song, the plan, what it should cost, and what the song rendered is
 // known to be. Milliseconds are whole, as the API wants them.
 
-import { cellAt, repeatOf, sectionSeconds, type Grid, type Section } from './grid.ts'
+import { cellAt, playedSectionsOf, repeatOf, sectionSeconds, type Grid, type GridWithinInput, type PlayedSection, type Section } from './grid.ts'
 import { commonTime } from './bars.ts'
 import { unknownMetadata, type Fragment, type FragmentMetadata } from './fragment.ts'
 import type { Genre } from './genre.ts'
@@ -41,11 +41,11 @@ export type SongPart = {
   readonly genre: Genre | undefined
 }
 
-export type SongPartsInput = { readonly grid: Grid; readonly library: readonly Fragment[] }
+export type SongPartsInput = GridWithinInput & { readonly library: readonly Fragment[] }
 
 /** A section repeated ×N is one part: its passes are the same music, there is no joint to bridge. */
-export const songPartsOf = ({ grid, library }: SongPartsInput): readonly SongPart[] =>
-  grid.sections.map((section) => ({
+export const songPartsOf = ({ grid, within, library }: SongPartsInput): readonly SongPart[] =>
+  playedSectionsOf({ grid, within }).map((section) => ({
     name: section.name,
     seconds: sectionSeconds(section) * repeatOf(section),
     bpm: section.tempo.bpm,
@@ -61,15 +61,16 @@ export const songPartsOf = ({ grid, library }: SongPartsInput): readonly SongPar
  * section is in the same one, 4/4 as every section is. The rest is unknown:
  * the genre is the loops', not the grid's.
  */
-export const renderedSongMetadataOf = (grid: Grid): FragmentMetadata => {
+export const renderedSongMetadataOf = ({ grid, within }: GridWithinInput): FragmentMetadata => {
   const by = 'grid'
-  const bpm = theOnly({ values: grid.sections.map(({ tempo }) => tempo.bpm), same: (a, b) => a === b })
-  const key = theOnly({ values: grid.sections.map(({ key }) => key), same: (a, b) => sameKeyName({ a, b }) }) ?? unknownKey
+  const sections = playedSectionsOf({ grid, within })
+  const bpm = theOnly({ values: sections.map(({ tempo }) => tempo.bpm), same: (a, b) => a === b })
+  const key = theOnly({ values: sections.map(({ key }) => key), same: (a, b) => sameKeyName({ a, b }) }) ?? unknownKey
   return {
     ...unknownMetadata,
     bpm: declaredIfAny({ value: bpm, by }),
-    bars: declaredIfAny({ value: bpm === undefined ? undefined : barsOfAllPasses(grid.sections), by }),
-    meter: grid.sections.length === 0 ? unknown : declared({ value: commonTime, by }),
+    bars: declaredIfAny({ value: bpm === undefined ? undefined : barsOfAllPasses(sections), by }),
+    meter: sections.length === 0 ? unknown : declared({ value: commonTime, by }),
     key: declaredIfAny({ value: key.type === 'declared' ? key.key : undefined, by }),
   }
 }
@@ -86,7 +87,7 @@ const theOnly = <T>({ values, same }: TheOnlyInput<T>): T | undefined => {
 const sameKeyName = ({ a, b }: { readonly a: KeyState; readonly b: KeyState }): boolean =>
   a.type === 'declared' && b.type === 'declared' ? keyName(a.key) === keyName(b.key) : a.type === b.type
 
-const barsOfAllPasses = (sections: readonly Section[]): number =>
+const barsOfAllPasses = (sections: readonly PlayedSection[]): number =>
   sections.reduce((total, section) => total + section.bars * repeatOf(section), 0)
 
 // --- the plan ----------------------------------------------------------------------------------------
@@ -284,7 +285,7 @@ const tagWord = (name: string): string => {
 
 // --- one level down: the genre of a section -------------------------------------------------------------
 
-type GenresInInput = { readonly section: Section; readonly grid: Grid; readonly library: readonly Fragment[] }
+type GenresInInput = { readonly section: Pick<Section, 'cells'>; readonly grid: Grid; readonly library: readonly Fragment[] }
 
 /** The declared genre of every loop of the section, nested grids included. */
 const genresIn = ({ section, grid, library }: GenresInInput): readonly Genre[] =>

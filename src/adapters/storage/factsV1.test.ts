@@ -40,6 +40,14 @@ describe('a project saved as version 1', () => {
     expect(JSON.parse(soundOf(planGrid({ grid: song, library })))).toEqual(savedSound)
   })
 
+  // Its sections keep the tempo and key they had as their own; the song takes those of its first.
+  it('gives the song the tempo and key of its first section, and every section its own', () => {
+    const { song } = project()
+    const am = { type: 'declared', key: { tonic: 9, mode: 'minor' } }
+    expect(song.params).toEqual({ tempo: { type: 'own', value: { bpm: 84 } }, key: { type: 'own', value: am } })
+    expect(song.sections.every(({ tempo, key }) => tempo.type === 'own' && key.type === 'own')).toBe(true)
+  })
+
   it('opens as a project file, with its audio', () => {
     const audio = Object.fromEntries(project().library.map(({ audio: { id, format } }) => [`audio/${id}.${format}`, strToU8(id)]))
     const file = zipSync({ 'facts.json': strToU8(JSON.stringify(savedFile)), ...audio })

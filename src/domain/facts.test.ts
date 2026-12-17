@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { audioIdsIn, canRedo, canUndo, foldFacts, type Fact, type FragmentEntry } from './facts.ts'
 import { unknownMetadata } from './fragment.ts'
-import { cellAt } from './grid.ts'
+import { cellAt, own } from './grid.ts'
 import { unknownKey } from './key.ts'
 
 const at = '2026-12-13T10:00:00Z'
@@ -36,7 +36,7 @@ const history: readonly Fact[] = [
   {
     type: 'grid_edited',
     at,
-    edit: { type: 'add_section', path: [], sectionId: 'a', params: { name: 'A', bars: 4, tempo: { bpm: 90 }, key: unknownKey } },
+    edit: { type: 'add_section', path: [], sectionId: 'a', params: { name: 'A', bars: 4, tempo: own({ bpm: 90 }), key: own(unknownKey) } },
   },
   {
     type: 'grid_edited',
@@ -251,10 +251,10 @@ describe('section params, changed in quick succession', () => {
     const tempo: Fact = {
       type: 'grid_edited',
       at: 't2',
-      edit: { type: 'set_section_params', path: [], sectionId: 'a', params: { tempo: { bpm: 100 } } },
+      edit: { type: 'set_section_params', path: [], sectionId: 'a', params: { tempo: own({ bpm: 100 }) } },
     }
     const [section] = foldFacts([...history, bars, tempo]).song.sections
-    expect(section).toMatchObject({ bars: 8, tempo: { bpm: 100 } })
+    expect(section).toMatchObject({ bars: 8, tempo: own({ bpm: 100 }) })
   })
 })
 
