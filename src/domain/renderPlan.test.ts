@@ -12,6 +12,7 @@ import {
   playsAnything,
   sectionsInScope,
   soundOf,
+  strainsOf,
   timelineOf,
   type CellPlan,
   type GridPlan,
@@ -505,5 +506,28 @@ describe('the song’s tempo and key, inherited', () => {
     expect(cell).toMatchObject({ type: 'loop', fit: { rate: 1, transposition: { type: 'transpose', semitones: 0 } } })
     const inner = cell?.type === 'loop' && cell.source.type === 'nested' ? cell.source.sections : []
     expect(shiftOf(inner, 0, 'in')).toEqual({ type: 'transpose', semitones: 3 })
+  })
+})
+
+describe('strainsOf', () => {
+  const fitAt = (rate: number, semitones: number): LoopFit => ({
+    tempo: { type: 'declared', bpm: 90 },
+    rate,
+    transposition: { type: 'transpose', semitones },
+    periodBars: 4,
+    periodSeconds: 8,
+    sourceSeconds: 8,
+    repetitions: [],
+  })
+
+  it('says nothing within ×0.75 to ×1.33 and five semitones either way', () => {
+    expect(strainsOf(fitAt(120 / 90, 5))).toEqual([])
+    expect(strainsOf(fitAt(90 / 120, -5))).toEqual([])
+  })
+
+  it('says when a loop is stretched or moved further', () => {
+    expect(strainsOf(fitAt(1.4, 0))).toEqual(['stretched_far'])
+    expect(strainsOf(fitAt(0.7, -6))).toEqual(['stretched_far', 'shifted_far'])
+    expect(strainsOf({ ...fitAt(1, 0), transposition: { type: 'keep_original', reason: 'unpitched' } })).toEqual([])
   })
 })

@@ -226,6 +226,29 @@ const repetitionsIn = ({ periodBars, section }: RepetitionsInput): readonly Repe
     }
   })
 
+// --- how far a fit pushes a loop ----------------------------------------------------------------
+
+/**
+ * Within these a loop still sounds like itself: stretched further, its
+ * attacks smear; moved further, voices and instruments change colour. Past
+ * them it still plays: the cell only says so.
+ */
+export const comfortableFit = { minRate: 3 / 4, maxRate: 4 / 3, maxSemitones: 5 } as const
+
+/** What a fit pushes past the comfortable. */
+export type Strain = 'stretched_far' | 'shifted_far'
+
+// Rates read from tempos are ratios: 120 over 90 is 4/3 to the last digit, or a hair off it.
+const rateTolerance = 1e-9
+
+/** What the fit pushes too far, if anything: the stretch from the loop's own speed, the shift from its own key. */
+export const strainsOf = ({ rate, transposition }: LoopFit): readonly Strain[] => {
+  const { minRate, maxRate, maxSemitones } = comfortableFit
+  const stretched = rate < minRate - rateTolerance || rate > maxRate + rateTolerance
+  const shifted = transposition.type === 'transpose' && Math.abs(transposition.semitones) > maxSemitones
+  return [...(stretched ? ['stretched_far' as const] : []), ...(shifted ? ['shifted_far' as const] : [])]
+}
+
 // --- one level down: the cells ---------------------------------------------------------------
 
 type PlanCellInput = { readonly cell: Cell; readonly section: PlayedSection; readonly library: readonly Fragment[] }

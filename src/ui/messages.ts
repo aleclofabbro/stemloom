@@ -11,7 +11,7 @@ import type { SongRenderSource } from '../domain/fragment.ts'
 import type { StemVariant } from '../domain/generation.ts'
 import type { Grid, GridEditProblem, PlayedSection } from '../domain/grid.ts'
 import { keyName } from '../domain/key.ts'
-import type { LoopFit, UnplayableReason } from '../domain/renderPlan.ts'
+import { strainsOf, type LoopFit, type UnplayableReason } from '../domain/renderPlan.ts'
 import type { LeftJoint, RenderProblem } from '../domain/songRender.ts'
 import { offsetOf, type OwnTiming, type Timing } from '../domain/timing.ts'
 import type { TimingFix } from '../domain/timingFixes.ts'
@@ -145,6 +145,7 @@ export const explainFit = (fit: LoopFit): string =>
     `One pass lasts ${String(fit.periodBars)} ${fit.periodBars === 1 ? 'bar' : 'bars'} of this section (${formatClock(fit.periodSeconds)}).`,
     isRestretched(fit) ? `${formatRate(fit.rate)}: its speed here, the section tempo over its own.` : undefined,
     explainTransposition(fit),
+    explainStrain(fit),
     explainGuessedTempo(fit),
   ]
     .filter((sentence) => sentence !== undefined)
@@ -228,6 +229,16 @@ const explainGuessedTempo = ({ tempo }: LoopFit): string | undefined => {
     case 'estimated_from_duration':
       return `~${formatBpm(tempo.bpm)} BPM: its tempo is a guess from its length, as ${String(tempo.bars)} ${tempo.bars === 1 ? 'bar' : 'bars'}. Set the BPM in the library to fix it.`
   }
+}
+
+// Past the comfortable it still plays: said, in amber, not refused.
+const explainStrain = (fit: LoopFit): string | undefined => {
+  const strains = strainsOf(fit)
+  if (strains.length === 0) return undefined
+  const parts = strains.map((strain) =>
+    strain === 'stretched_far' ? 'stretched this far its attacks smear' : 'moved this far its sound changes colour',
+  )
+  return `In amber: ${parts.join(', and ')}. A loop nearer the section's tempo and key fits it better.`
 }
 
 const explainTransposition = ({ transposition }: LoopFit): string | undefined => {
