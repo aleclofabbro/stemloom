@@ -62,7 +62,13 @@ export type Fact =
       readonly fragment: FragmentEntry
       readonly prompt: string
     }
-  | { readonly type: 'demo_loop_added'; readonly at: string; readonly fragment: FragmentEntry }
+  | {
+      readonly type: 'demo_loop_added'
+      readonly at: string
+      readonly fragment: FragmentEntry
+      /** Tags the pack gives it. Facts written before tags have none. */
+      readonly tags: readonly TagName[]
+    }
   /** The song of a grid, played again from end to end by a renderer. */
   | { readonly type: 'song_rendered'; readonly at: string; readonly fragment: FragmentEntry; readonly source: SongRenderSource }
   | {
@@ -342,7 +348,7 @@ const fragmentOf = (fact: NewFragmentFact): Fragment => ({
   ...fact.fragment,
   origin: originOf(fact),
   addedAt: fact.at,
-  tags: fact.type === 'fragment_imported' ? fact.tags : [],
+  tags: fact.type === 'fragment_imported' || fact.type === 'demo_loop_added' ? fact.tags : [],
 })
 
 const originOf = (fact: NewFragmentFact): FragmentOrigin => {

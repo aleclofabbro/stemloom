@@ -8,6 +8,7 @@ const demo = (id: string): Fact => ({
   type: 'demo_loop_added',
   at: '2026-12-13T09:00:00.000Z',
   fragment: { id, name: id, audio: { id, format: 'wav', audibleSeconds: 4 }, metadata: unknownMetadata },
+  tags: [],
 })
 
 describe('tags, as the library records them', () => {

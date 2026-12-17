@@ -82,7 +82,7 @@ const entry = (id: string): FragmentEntry => ({
   metadata: unknownMetadata,
 })
 
-const library: readonly Fact[] = ['a', 'b', 'c'].map((id) => ({ type: 'demo_loop_added', at: 't0', fragment: entry(id) }))
+const library: readonly Fact[] = ['a', 'b', 'c'].map((id) => ({ type: 'demo_loop_added', at: 't0', fragment: entry(id), tags: [] }))
 
 const tagsOf = (facts: readonly Fact[]): Record<string, readonly string[]> =>
   Object.fromEntries(foldFacts(facts).library.map(({ id, tags }) => [id, tags]))
@@ -125,6 +125,11 @@ describe('fragment_tags_changed', () => {
   it('brings in an imported fragment with the tags of its fact', () => {
     const imported: Fact = { type: 'fragment_imported', at: 't1', fragment: entry('d'), fileName: 'd.wav', tags: ['pack/vol1'] }
     expect(tagsOf([imported])['d']).toEqual(['pack/vol1'])
+  })
+
+  it('brings in a demo loop with the tags the pack gives it', () => {
+    const demo: Fact = { type: 'demo_loop_added', at: 't1', fragment: entry('d'), tags: ['mood/warm'] }
+    expect(tagsOf([demo])['d']).toEqual(['mood/warm'])
   })
 })
 
