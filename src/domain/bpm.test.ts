@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { failed, ok } from './result.ts'
-import { correctBpm, declareBpm, estimateBpmFromDuration, loopTempoInSection } from './bpm.ts'
+import { correctBpm, declareBpm, estimateBpmFromDuration } from './bpm.ts'
 import { declared, unknown, type Known } from './known.ts'
 
 describe('estimateBpmFromDuration', () => {
@@ -35,23 +35,6 @@ describe('estimateBpmFromDuration', () => {
   it('knows nothing from an empty or broken duration', () => {
     expect(estimateBpmFromDuration({ audibleSeconds: 0, sectionTempo: { bpm: 90 } })).toBeUndefined()
     expect(estimateBpmFromDuration({ audibleSeconds: Number.NaN, sectionTempo: { bpm: 90 } })).toBeUndefined()
-  })
-})
-
-describe('loopTempoInSection', () => {
-  const inSection = (bpm: Known<number>) => loopTempoInSection({ bpm, audibleSeconds: 10.67, sectionTempo: { bpm: 90 } })
-
-  it('keeps a declared tempo and estimates an unknown one from the length', () => {
-    expect(inSection(declared({ value: 120, by: 'file_name' }))).toEqual({ type: 'declared', bpm: 120 })
-    expect(inSection(unknown)).toMatchObject({ type: 'estimated_from_duration', bars: 4 })
-  })
-
-  it('keeps an estimate made before, saying by what', () => {
-    expect(inSection({ type: 'estimated', value: 88, by: 'api', confidence: 'low' })).toEqual({
-      type: 'estimated',
-      bpm: 88,
-      by: 'api',
-    })
   })
 })
 

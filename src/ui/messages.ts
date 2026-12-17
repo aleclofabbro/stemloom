@@ -13,7 +13,9 @@ import type { Grid, GridEditProblem, SectionParams } from '../domain/grid.ts'
 import { keyName } from '../domain/key.ts'
 import type { LoopFit, UnplayableReason } from '../domain/renderPlan.ts'
 import type { LeftJoint, RenderProblem } from '../domain/songRender.ts'
-import { formatBpm, formatClock, formatRate, formatSeconds, formatSemitones } from './format.ts'
+import { offsetOf, type OwnTiming, type Timing } from '../domain/timing.ts'
+import type { TimingFix } from '../domain/timingFixes.ts'
+import { formatBpm, formatClock, formatOffset, formatRate, formatSeconds, formatSemitones } from './format.ts'
 
 export type Explanation = { readonly title: string; readonly detail: string | undefined }
 
@@ -147,6 +149,75 @@ export const explainFit = (fit: LoopFit): string =>
   ]
     .filter((sentence) => sentence !== undefined)
     .join(' ')
+
+/** How a loop's length agrees with its bars, in a word or two: amber when it does not and nothing was done. */
+export type TimingMark = { readonly text: string; readonly tone: 'quiet' | 'flag' }
+
+/** The mark of a loop off its bars, in its cell and its row; none when it lasts them, or has none to be off. */
+export const timingMark = (timing: Timing | OwnTiming): TimingMark | undefined => {
+  switch (timing.type) {
+    case 'conformed':
+      return timing.conform === 'stretch'
+        ? { text: `↔ ${formatOffset(offsetOf(timing))}`, tone: 'quiet' }
+        : { text: `${formatOffset(offsetOf(timing))} kept`, tone: 'flag' }
+    case 'loose':
+      return { text: `${formatOffset(offsetOf(timing))} off`, tone: 'flag' }
+    case 'exact':
+    case 'guessed':
+    case 'untimed':
+    case 'unanchored':
+      return undefined
+  }
+}
+
+/** A loop off its bars, in words: by how much, and what was done about it. */
+export const explainTiming = (timing: Timing | OwnTiming): string | undefined => {
+  const mark = timingMark(timing)
+  switch (timing.type) {
+    case 'conformed': {
+      const off = `${mark?.text ?? ''}: ${lengthAgainstBars(timing)} its ${barsText(timing.bars)} at ${formatBpm(timing.bpm)} BPM,`
+      if (timing.conform === 'stretch') return `${off} stretched to last them exactly.`
+      return `${off} kept as cut: ${timing.ratio > 1 ? 'what overruns them is cut off' : 'its end is left silent'}.`
+    }
+    case 'loose':
+      return `${mark?.text ?? ''}: at ${formatBpm(timing.bpm)} BPM it lasts ${formatBars(timing.barsRead)} bars, not ${String(timing.bars)}. Too far off to stretch: its tempo or its bars may be wrong.`
+    case 'exact':
+    case 'guessed':
+    case 'untimed':
+    case 'unanchored':
+      return undefined
+  }
+}
+
+/** In a cell: a loop off its bars, and where to do something about it. */
+export const explainTimingInCell = (timing: Timing): string | undefined => {
+  const explained = explainTiming(timing)
+  return explained === undefined ? undefined : `${explained} Its row in the library has the choices.`
+}
+
+/** What a fix of a loop's timing does, on its button. */
+export const timingFixLabel = (fix: TimingFix): string => {
+  switch (fix.type) {
+    case 'stretch':
+      return 'Stretch to its bars'
+    case 'keep':
+      return 'Keep as cut'
+    case 'bpm_from_bars':
+      return `${formatBpm(fix.bpm)} BPM, from its bars`
+    case 'correct_bpm':
+      return `${fix.correction === 'halve' ? '÷2' : '×2'}: ${formatBpm(fix.bpm)} BPM`
+    case 'declare_bars':
+      return `It lasts ${barsText(fix.bars)}`
+  }
+}
+
+const lengthAgainstBars = ({ ratio }: { readonly ratio: number }): string =>
+  `${String(Math.abs(Math.round((ratio - 1) * 100)))} % ${ratio > 1 ? 'longer' : 'shorter'} than`
+
+const barsText = (bars: number): string => `${String(bars)} ${bars === 1 ? 'bar' : 'bars'}`
+
+// "4.2": bars read from a length, to a tenth.
+const formatBars = (bars: number): string => String(Math.round(bars * 10) / 10)
 
 const explainGuessedTempo = ({ tempo }: LoopFit): string | undefined => {
   switch (tempo.type) {

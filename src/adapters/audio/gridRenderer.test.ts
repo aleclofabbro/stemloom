@@ -49,6 +49,7 @@ const fit = (changes: Partial<LoopFit> = {}): LoopFit => ({
 const loop = (changes: Partial<LoopFit> = {}, audioId = 'audio-loop'): CellPlan => ({
   type: 'loop',
   source: { type: 'fragment', fragmentId: 'f', audioId, name: audioId },
+  timing: { type: 'exact', bpm: 120, bars: 1 },
   fit: fit(changes),
 })
 
@@ -133,6 +134,7 @@ describe('createGridRenderer', () => {
     const cell: CellPlan = {
       type: 'loop',
       source: { type: 'nested', sections: nested, gains: {} },
+      timing: { type: 'exact', bpm: 120, bars: 2 },
       fit: fit({ periodSeconds: 4, sourceSeconds: 4, repetitions: [{ startSeconds: 0, seconds: 4 }] }),
     }
     const grid = await renderer.render([section({ a: cell })])
@@ -147,6 +149,7 @@ describe('createGridRenderer', () => {
     const cell: CellPlan = {
       type: 'loop',
       source: { type: 'nested', sections: nested, gains: { x: 0.5 } },
+      timing: { type: 'exact', bpm: 120, bars: 2 },
       fit: fit({ periodSeconds: 4, sourceSeconds: 4, repetitions: [{ startSeconds: 0, seconds: 4 }] }),
     }
     const grid = await renderer.render([section({ a: cell })])
@@ -184,6 +187,16 @@ describe('createGridRenderer', () => {
     const looped = await renderer.renderLoop([{ ...section({ a: fill }), seconds: 2 }])
     expect(valuesAt(once.sections[0]?.tracks[0]?.audio, [0, 1999])).toEqual([0, 0])
     expect(valuesAt(looped.sections[0]?.tracks[0]?.audio, [0, 1999])).toEqual([0.5, 0.5])
+  })
+
+  it('keeps apart the same loop kept as cut and stretched to its bars', async () => {
+    const { renderer, asked } = rendererWith()
+    // One second of sound in bars of two: kept, half of each pass is silent; stretched, it fills them.
+    const kept = await renderer.render([section({ a: loop() })])
+    const stretched = await renderer.render([section({ a: loop({ rate: 0.5, tempo: { type: 'declared', bpm: 60 } }) })])
+    expect(asked).toEqual([{ rate: 0.5, semitones: 0, length: 200, input: 100 }])
+    expect(valuesAt(kept.sections[0]?.tracks[0]?.audio, [50, 150])).toEqual([0.5, 0])
+    expect(valuesAt(stretched.sections[0]?.tracks[0]?.audio, [50, 150])).toEqual([0.25, 0.25])
   })
 
   it('forgets the fitted loops on request', async () => {

@@ -3,9 +3,9 @@
 // because a project file can come from anywhere.
 
 import type { Fact } from '../../domain/facts.ts'
-import type { FragmentMetadata } from '../../domain/fragment.ts'
+import type { Conform, FragmentMetadata } from '../../domain/fragment.ts'
 import type { Known } from '../../domain/known.ts'
-import { array, literal, mapped, number, object, oneOf, optional, partial, string, tagged, type Decoded, type Decoder } from './decode.ts'
+import { array, literal, mapped, number, object, oneOf, optional, partial, string, tagged, withDefault, type Decoded, type Decoder } from './decode.ts'
 import { metadataV1 } from './metadataV1.ts'
 
 const pitchClass = literal(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)
@@ -27,6 +27,8 @@ const known = <T>(value: Decoder<T>): Decoder<Known<T>> =>
 
 const meter = object({ beats: number, unit: literal(2, 4, 8, 16) })
 
+const conform = literal('stretch', 'keep')
+
 const metadataFields = {
   bpm: known(number),
   bars: known(number),
@@ -34,10 +36,14 @@ const metadataFields = {
   key: known(musicalKey),
   instrument: known(string),
   genre: known(string),
+  conform,
 }
 
+// Metadata written before the choice to stretch existed keeps its loops as they were cut: they sound as they did.
+const currentMetadata = object({ ...metadataFields, conform: withDefault<Conform>({ decode: conform, fallback: 'keep' }) })
+
 // Facts written by the first version carry metadata in its own shape: read into today's.
-const metadata: Decoder<FragmentMetadata> = oneOf(object(metadataFields), metadataV1)
+const metadata: Decoder<FragmentMetadata> = oneOf(currentMetadata, metadataV1)
 
 const fragmentFields = {
   id: string,

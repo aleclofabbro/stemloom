@@ -17,6 +17,12 @@ export const formatClock = (seconds: number): string => {
 /** "×1.33": how much faster (or slower) a loop plays in its section. */
 export const formatRate = (rate: number): string => `×${rate.toFixed(2)}`
 
+/** "+5%", "−6%": how far a length is off another, with a true minus sign. */
+export const formatOffset = (offset: number): string => {
+  const percent = Math.round(offset * 100)
+  return `${percent < 0 ? '−' : '+'}${String(Math.abs(percent))}%`
+}
+
 /** "+3 st", "−2 st": a shift in semitones, with a true minus sign. */
 export const formatSemitones = (semitones: number): string =>
   `${semitones < 0 ? '−' : '+'}${String(Math.abs(semitones))} st`

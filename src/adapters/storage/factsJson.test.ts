@@ -30,6 +30,8 @@ describe('decodeFacts', () => {
       key: { type: 'unknown' },
       instrument: { type: 'unknown' },
       genre: { type: 'unknown' },
+      // Written before a loop could be stretched to its bars: kept as it was cut.
+      conform: 'keep',
     })
   })
 
@@ -54,6 +56,7 @@ describe('decodeFacts', () => {
             key: { type: 'unknown' },
             instrument: { type: 'declared', value: 'keys', by: 'unrecorded' },
             genre: { type: 'unknown' },
+            conform: 'keep',
           },
         },
       ],
@@ -63,6 +66,33 @@ describe('decodeFacts', () => {
   it('reads a description that carries only what changed', () => {
     const described = { type: 'fragment_described', at: 't', fragmentId: 'a', patch: { genre: { type: 'unknown' } } }
     expect(decodeFacts([described])).toEqual({ type: 'ok', value: [described] })
+    const conformed = { ...described, patch: { conform: 'stretch' } }
+    expect(decodeFacts([conformed])).toEqual({ type: 'ok', value: [conformed] })
+  })
+
+  it('keeps as cut the loops of metadata written before they could be stretched, and reads the choice after', () => {
+    const metadata = {
+      bpm: { type: 'declared', value: 90, by: 'file_name' },
+      bars: { type: 'declared', value: 4, by: 'file_name' },
+      meter: { type: 'unknown' },
+      key: { type: 'unknown' },
+      instrument: { type: 'unknown' },
+      genre: { type: 'unknown' },
+    }
+    const imported = (written: object) => ({
+      type: 'fragment_imported',
+      at: 't',
+      fileName: 'a.wav',
+      fragment: { id: 'a', name: 'a', audio: { id: 'x', format: 'wav', audibleSeconds: 11.2 }, metadata: written },
+    })
+    const conformOf = (written: object) => {
+      const decoded = decodeFacts([imported(written)])
+      const fact = decoded.type === 'ok' ? decoded.value[0] : undefined
+      return fact?.type === 'fragment_imported' ? fact.fragment.metadata.conform : undefined
+    }
+    expect(conformOf(metadata)).toBe('keep')
+    expect(conformOf({ ...metadata, conform: 'stretch' })).toBe('stretch')
+    expect(decodeFacts([imported({ ...metadata, conform: 'squash' })]).type).toBe('failed')
   })
 
   it('says where a fact is wrong and what was expected', () => {

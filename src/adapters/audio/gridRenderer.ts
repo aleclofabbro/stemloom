@@ -224,7 +224,8 @@ const placementsOf = ({ fit, sampleRate }: PlacementsInput): readonly Placement[
 type FitInput = { readonly rendering: Rendering; readonly source: LoopSource; readonly fit: LoopFit }
 
 // Kept by what the pass depends on: the source, the stretch and how much of
-// it. Not the repetitions: a longer section reuses the same pass.
+// it. Not the repetitions: a longer section reuses the same pass. A loop
+// stretched to its bars and the same loop kept as cut differ in both.
 const fittedLoopOf = ({ rendering, source, fit }: FitInput): Promise<FittedLoop> =>
   rendering.fittedLoops.get({
     key: JSON.stringify([source, fit.rate, semitonesOf(fit.transposition), fit.sourceSeconds, fit.periodSeconds]),

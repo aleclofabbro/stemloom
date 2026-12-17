@@ -61,6 +61,7 @@ export const demoMetadataOf = ({ bpm, key, bars, instrument, genre }: DemoLoop):
     key: declared({ value: key, by }),
     instrument: declared({ value: instrument, by }),
     genre: declared({ value: genre, by }),
+    conform: 'stretch',
   }
 }
 

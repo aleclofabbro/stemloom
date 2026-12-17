@@ -69,6 +69,7 @@ describe('planSection', () => {
       key: { type: 'declared', value: am, by: 'brief' },
       instrument: { type: 'unknown' },
       genre: { type: 'declared', value: 'lo-fi', by: 'brief' },
+      conform: 'stretch',
     })
   })
 
@@ -118,6 +119,7 @@ describe('planLoop', () => {
       key: { type: 'unknown' },
       instrument: { type: 'unknown' },
       genre: { type: 'declared', value: 'boom bap', by: 'brief' },
+      conform: 'stretch',
     })
   })
 

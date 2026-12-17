@@ -23,6 +23,7 @@ const renderer = createGridRenderer({
 const loop: CellPlan = {
   type: 'loop',
   source: { type: 'fragment', fragmentId: 'f', audioId: 'a', name: 'Loop' },
+  timing: { type: 'exact', bpm: 120, bars: 2 },
   fit: {
     tempo: { type: 'declared', bpm: 120 },
     rate: 1,

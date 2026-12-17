@@ -18,6 +18,7 @@ const entry = (id: string): FragmentEntry => ({
     key: declared({ value: { tonic: 9, mode: 'minor' }, by: 'file_name' }),
     instrument: unknown,
     genre: declared({ value: 'drill', by: 'file_name' }),
+    conform: 'stretch',
   },
 })
 

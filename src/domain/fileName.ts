@@ -18,6 +18,7 @@ export const metadataFromFileName = (fileName: string): FragmentMetadata => {
     key: declaredIfAny({ value: keyIn(name), by }),
     instrument: declaredIfAny({ value: instrumentIn(name), by }),
     genre: declaredGenreIn({ text: name, by }),
+    conform: 'stretch',
   }
 }
 

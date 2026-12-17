@@ -11,6 +11,8 @@ import type { StemVariant } from '../../domain/generation.ts'
 import { pitchOf } from '../../domain/instrument.ts'
 import { keyStateOf, type KeyState } from '../../domain/key.ts'
 import { declaredIfAny, valueOf, type Known } from '../../domain/known.ts'
+import { ownTimingOf } from '../../domain/timing.ts'
+import { timingFixesOf, timingFixPatch } from '../../domain/timingFixes.ts'
 import { RequestStatus } from '../create/RequestStatus.tsx'
 import type { RequestState } from '../create/requestState.ts'
 import { formatSeconds } from '../format.ts'
@@ -22,6 +24,7 @@ import { GenreControl } from './GenreControl.tsx'
 import { KeyPicker } from './KeyPicker.tsx'
 import { BarsControl, EstimateMark, InstrumentControl, MeterPicker } from './MetadataFields.tsx'
 import { provenanceOf } from './provenance.ts'
+import { TimingChip, TimingChoices } from './TimingChoices.tsx'
 import { LoopToggle } from '../shell/LoopToggle.tsx'
 import { Menu, type MenuItem } from '../shell/Menu.tsx'
 import type { PreviewState } from './usePreview.ts'
@@ -40,6 +43,8 @@ type RowPanel =
   /** The fragment plays in cells: deleting it empties them, so it is said first. */
   | { readonly type: 'confirming_removal' }
   | { readonly type: 'choosing_stems' }
+  /** Its length is off its bars, or its tempo comes from them: what can be done about it. */
+  | { readonly type: 'choosing_timing' }
 
 const noPanel: RowPanel = { type: 'none' }
 
@@ -100,6 +105,8 @@ export const FragmentRow = ({
     onDescribe(tempoPatch({ fragment, bpm }))
   }
   const bars = barsOfFragment(fragment)
+  const timing = ownTimingOf({ metadata, audibleSeconds: fragment.audio.audibleSeconds })
+  const timingFixes = timingFixesOf(fragment)
   const unpitched = pitchOf(valueOf(metadata.instrument)) === 'unpitched'
   const meter = valueOf(metadata.meter)
   const meterInLine = meter !== undefined && !sameMeter({ a: meter, b: commonTime })
@@ -118,7 +125,7 @@ export const FragmentRow = ({
   // What opens in the row comes into view, with the focus on its first control: the row may be the last of the list.
   const row = useRef<HTMLLIElement>(null)
   useEffect(() => {
-    if (panel.type !== 'confirming_removal' && panel.type !== 'choosing_stems') return
+    if (panel.type === 'none' || panel.type === 'renaming') return
     const opened = row.current?.querySelector<HTMLElement>('.fragment__panel')
     opened?.scrollIntoView({ block: 'nearest' })
     opened?.querySelector<HTMLElement>('input, button')?.focus({ preventScroll: true })
@@ -177,6 +184,15 @@ export const FragmentRow = ({
       <div class="fragment__foot">
         <div class="fragment__meta numeric">
           <BpmControl bpm={metadata.bpm} onChange={correct} />
+          {/* Beside the tempo: a loop off its bars is the first thing to see in the line. */}
+          <TimingChip
+            timing={timing}
+            fixes={timingFixes}
+            open={panel.type === 'choosing_timing'}
+            onToggle={() => {
+              setPanel(panel.type === 'choosing_timing' ? noPanel : { type: 'choosing_timing' })
+            }}
+          />
           {/* Drums and percussion have no key to lack: never transposed, never flagged. */}
           <span class="field-inline">
             <EstimateMark known={metadata.key} />
@@ -254,6 +270,18 @@ export const FragmentRow = ({
             stems.run(variant)
           }}
           onCancel={closePanel}
+        />
+      ) : null}
+      {panel.type === 'choosing_timing' ? (
+        <TimingChoices
+          name={fragment.name}
+          timing={timing}
+          fixes={timingFixes}
+          onFix={(fix) => {
+            closePanel()
+            onDescribe(timingFixPatch({ fragment, fix }))
+          }}
+          onClose={closePanel}
         />
       ) : null}
       <RequestStatus state={stemsRequest} runningText="Splitting into stems…" />
