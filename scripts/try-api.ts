@@ -12,6 +12,7 @@ import { createElevenLabsGeneration } from '../src/adapters/api/elevenLabsGenera
 import type { Fetch } from '../src/adapters/api/http.ts'
 import { barsToSeconds } from '../src/domain/bars.ts'
 import type { AudioData, GenerationResult } from '../src/domain/generation.ts'
+import { ok } from '../src/domain/result.ts'
 
 const outputDir = new URL('../tmp/', import.meta.url)
 // The adapter asks for mp3_44100_128: duration from size is close for CBR MP3.
@@ -33,7 +34,9 @@ const main = async (): Promise<number> => {
     durationMs: 10_000,
     instrumental: true,
   })
-  await report({ step: 'section (music_v2_5, 10 s)', result: section, file: 'section' })
+  const sectionAudio = section.type === 'ok' ? ok(section.value.audio) : section
+  await report({ step: 'section (music_v2_5, 10 s, detailed)', result: sectionAudio, file: 'section' })
+  if (section.type === 'ok') console.log('described as', section.value.description)
 
   const loopSeconds = Math.round(barsToSeconds({ bars: 4, tempo: { bpm: 90 } }) * 100) / 100
   const loop = await generation.generateLoop({
@@ -47,7 +50,7 @@ const main = async (): Promise<number> => {
     console.log('\n## stems: skipped, no section to separate')
     return 1
   }
-  const stems = await generation.separateStems({ audio: section.value, variant: 'two_stems_v1' })
+  const stems = await generation.separateStems({ audio: section.value.audio, variant: 'two_stems_v1' })
   console.log('\n## stems (two_stems_v1)')
   if (stems.type === 'failed') {
     console.log('FAILED', stems.error)

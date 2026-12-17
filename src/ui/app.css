@@ -3376,6 +3376,36 @@ a.menu__item:hover {
   white-space: nowrap;
 }
 
+/* Tags and a name the generator proposes: dashed, like a tag not put on yet. */
+.fragment__proposals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.proposal {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0 var(--space-2);
+  border: 1px dashed var(--color-text-muted);
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.proposal:hover,
+.proposal:focus-visible {
+  border-style: solid;
+  color: var(--color-text);
+}
+
 .tag__name {
   overflow: hidden;
   text-overflow: ellipsis;

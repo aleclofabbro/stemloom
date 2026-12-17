@@ -11,6 +11,7 @@ import {
   checkSeparateStems,
   checkUploadSong,
   type AudioData,
+  type ComposedSection,
   type ComposeSectionRequest,
   type GenerateLoopRequest,
   type GenerationError,
@@ -24,6 +25,8 @@ import {
   type UploadedSong,
   type UploadSongRequest,
 } from '../../domain/generation.ts'
+import type { GeneratorDescription } from '../../domain/generatorDescription.ts'
+import { keysIn, keySpokenName } from '../../domain/key.ts'
 import { failed, ok } from '../../domain/result.ts'
 import type { RenderChunk } from '../../domain/songRender.ts'
 import { decodeWav, encodeWav } from '../audio/wav.ts'
@@ -66,9 +69,28 @@ const failureOr = <T>({ failure, outcome }: FailureOrInput<T>): GenerationResult
 
 // --- fake outcomes ------------------------------------------------------------
 
-const fakeSection = (request: ComposeSectionRequest): GenerationResult<AudioData> => {
+const fakeSection = (request: ComposeSectionRequest): GenerationResult<ComposedSection> => {
   const checked = checkComposeSection(request)
-  return checked.type === 'failed' ? checked : ok(sineWave({ seconds: request.durationMs / 1000, frequency: 220 }))
+  if (checked.type === 'failed') return checked
+  return ok({ audio: sineWave({ seconds: request.durationMs / 1000, frequency: 220 }), description: fakeDescription(request) })
+}
+
+// Shaped as the real generator's: a short title, a line of description, broad genres, and a plan whose
+// styles name the tempo and key the prompt asked for.
+const fakeDescription = ({ prompt }: ComposeSectionRequest): GeneratorDescription => {
+  const bpm = bpmIn(prompt)
+  const [key] = keysIn(prompt)
+  return {
+    from: 'detailed',
+    title: 'Fake Groove',
+    description: `A steady instrumental groove, as asked: ${prompt.slice(0, 80)}`,
+    genres: ['electronic', 'hip-hop'],
+    styles: [
+      ...(bpm === undefined ? [] : [`${String(bpm)} BPM`]),
+      ...(key === undefined ? [] : [`${keySpokenName(key)} key`]),
+      'steady loopable arrangement',
+    ],
+  }
 }
 
 const fakeLoop = (request: GenerateLoopRequest): GenerationResult<AudioData> => {

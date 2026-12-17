@@ -3,6 +3,7 @@
 
 import { omit } from 'radashi'
 import { hasCollection, withCollection, withoutCollection, type Collection } from './collections.ts'
+import { estimatedFromDescription, type GeneratorDescription } from './generatorDescription.ts'
 import {
   describedWith,
   type AudioId,
@@ -80,6 +81,11 @@ export type Fact =
       readonly fragmentId: FragmentId
       readonly patch: MetadataPatch
     }
+  /**
+   * What the generator said of a section it made, recorded with it: kept as
+   * said, and read as estimates where nothing is declared. Not a step.
+   */
+  | ({ readonly type: 'fragment_api_described'; readonly at: string; readonly fragmentId: FragmentId } & GeneratorDescription)
   /**
    * Tags put on some fragments and taken off them: a difference, not the
    * whole list, so that two changes in quick succession each keep the other's.
@@ -304,6 +310,8 @@ const changeProject = ({ project, fact }: { readonly project: Project; readonly 
       return separateStems({ project, fact })
     case 'fragment_described':
       return describeFragment({ project, fact })
+    case 'fragment_api_described':
+      return describeFromGenerator({ project, fact })
     case 'fragment_tags_changed':
       return changeTags({ project, fact })
     case 'tag_styled':
@@ -384,6 +392,19 @@ const describeFragment = ({ project, fact }: FactInput<'fragment_described'>): P
     change: (fragment) => ({ ...fragment, metadata: describedWith({ metadata: fragment.metadata, patch: fact.patch }) }),
   })
 
+const describeFromGenerator = ({ project, fact }: FactInput<'fragment_api_described'>): Project => {
+  const description: GeneratorDescription = omit(fact, ['type', 'at', 'fragmentId'])
+  return changeFragment({
+    project,
+    fact,
+    change: (fragment) => ({
+      ...fragment,
+      metadata: estimatedFromDescription({ metadata: fragment.metadata, description }),
+      generatorDescription: description,
+    }),
+  })
+}
+
 const renameFragment = ({ project, fact }: FactInput<'fragment_renamed'>): Project =>
   changeFragment({ project, fact, change: (fragment) => ({ ...fragment, name: fact.name }) })
 
@@ -413,7 +434,7 @@ const changeTags = ({ project, fact }: FactInput<'fragment_tags_changed'>): Proj
 
 type ChangeFragmentInput = {
   readonly project: Project
-  readonly fact: FactOf<'fragment_described' | 'fragment_renamed' | 'clip_tweaked'>
+  readonly fact: FactOf<'fragment_described' | 'fragment_api_described' | 'fragment_renamed' | 'clip_tweaked'>
   readonly change: (fragment: Fragment) => Fragment
 }
 
@@ -483,6 +504,7 @@ const fragmentEntriesOf = (fact: Fact): readonly FragmentEntry[] => {
     case 'stems_separated':
       return fact.stems
     case 'fragment_described':
+    case 'fragment_api_described':
     case 'fragment_tags_changed':
     case 'tag_styled':
     case 'filter_saved':

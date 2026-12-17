@@ -1,6 +1,7 @@
 // One fragment in the library: its name, genre and origin, the strip that
 // plays it (and drags into the grid, by its id), the button that takes it to
-// the grid without dragging, the metadata that can be corrected, and its tags.
+// the grid without dragging, the metadata that can be corrected, its tags, and
+// the tags and name the generator proposes for a section it made.
 // Behind its menu: tags, rename, split into stems, delete; each opens in the
 // row itself.
 
@@ -32,6 +33,7 @@ import { Menu, type MenuItem } from '../shell/Menu.tsx'
 import type { PreviewState } from './usePreview.ts'
 import type { TagChange } from '../../domain/tags.ts'
 import { TagEditor, TagLine, type TagContext } from './TagControls.tsx'
+import { GeneratorProposals } from './GeneratorProposals.tsx'
 import { ClipTweakPanel } from '../tweak/TweakPanels.tsx'
 
 /** Whether this fragment can be split now, and why not. */
@@ -312,6 +314,13 @@ export const FragmentRow = ({
           }}
         />
       ) : null}
+      <GeneratorProposals
+        fragment={fragment}
+        onTag={(tag) => {
+          onChangeTags({ add: [tag], remove: [] })
+        }}
+        onName={onRename}
+      />
       {panel.type === 'tagging' ? (
         <TagEditor name={fragment.name} tags={fragment.tags} context={tagContext} onChange={onChangeTags} onClose={closePanel} />
       ) : null}

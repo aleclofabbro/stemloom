@@ -75,6 +75,16 @@ describe('searchLibrary', () => {
     expect(searchLibrary({ fragments: [...fragments, tagged], filter: { text: 'lofi vol1' } }).map(({ id }) => id)).toEqual(['tagged'])
   })
 
+  it('finds what the generator said of a section: its title and description', () => {
+    const described: Fragment = {
+      ...fragment('described', 'Plain', {}),
+      generatorDescription: { from: 'detailed', title: 'Dusty Keys', description: 'Mellow Rhodes chords.', genres: [], styles: [] },
+    }
+    const found = (text: string) => searchLibrary({ fragments: [...fragments, described], filter: { text } }).map(({ id }) => id)
+    expect(found('dusty')).toEqual(['described'])
+    expect(found('rhodes chords')).toEqual(['described'])
+  })
+
   it('filters by instrument and combines filters', () => {
     expect(ids({ instrument: 'Keys' })).toEqual(['keys'])
     expect(ids({ key: c, bpmRange: { min: 80, max: 100 } })).toEqual(['sub'])

@@ -3,6 +3,7 @@
 
 import { wholeBarsIn, type Meter } from './bars.ts'
 import type { AudioFormat } from './generation.ts'
+import type { GeneratorDescription } from './generatorDescription.ts'
 import type { Genre } from './genre.ts'
 import type { MusicalKey } from './key.ts'
 import { declared, inherited, unknown, valueOf, type Known } from './known.ts'
@@ -100,6 +101,8 @@ export type Fragment = {
   readonly tags: readonly TagName[]
   /** How it plays in every cell that holds it; none is as it is. */
   readonly tweak?: ClipTweak
+  /** What the generator said of it, for a section it made; none for any other fragment. */
+  readonly generatorDescription?: GeneratorDescription
 }
 
 export type StemMetadataInput = { readonly parent: FragmentMetadata; readonly stemName: string }

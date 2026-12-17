@@ -2,6 +2,7 @@
 // One adapter talks to ElevenLabs from the browser, a fake one serves tests and
 // development; the UI sees only this port and its Result values.
 
+import type { GeneratorDescription } from './generatorDescription.ts'
 import { failed, ok, type Result } from './result.ts'
 import type { SongRenderPlan } from './songRender.ts'
 
@@ -14,6 +15,12 @@ export type ComposeSectionRequest = {
   readonly prompt: string
   readonly durationMs: number
   readonly instrumental: boolean
+}
+
+/** A section and what the generator says of it; nothing said when its reply carried no readable description. */
+export type ComposedSection = {
+  readonly audio: AudioData
+  readonly description: GeneratorDescription | undefined
 }
 
 export type GenerateLoopRequest = {
@@ -62,7 +69,7 @@ export type GenerationError =
 export type GenerationResult<T> = Result<T, GenerationError>
 
 export type GenerationPort = {
-  readonly composeSection: (request: ComposeSectionRequest) => Promise<GenerationResult<AudioData>>
+  readonly composeSection: (request: ComposeSectionRequest) => Promise<GenerationResult<ComposedSection>>
   readonly generateLoop: (request: GenerateLoopRequest) => Promise<GenerationResult<AudioData>>
   readonly separateStems: (request: SeparateStemsRequest) => Promise<GenerationResult<readonly Stem[]>>
   /** Hands a finished mix to the generator, billed like generating it. */

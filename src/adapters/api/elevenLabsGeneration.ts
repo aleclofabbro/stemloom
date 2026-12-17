@@ -3,7 +3,8 @@
 // as a parameter: this module reads no global state.
 //
 // Contracts checked on the API reference, 13 Dec 2026:
-//   POST /v1/music                  JSON {prompt, music_length_ms, model_id, force_instrumental}
+//   POST /v1/music/detailed         JSON {prompt, music_length_ms, model_id, force_instrumental}
+//                                   -> multipart/mixed: a JSON part {composition_plan, song_metadata}, an audio/mpeg part
 //   POST /v1/sound-generation       JSON {text, loop, duration_seconds, prompt_influence, model_id}
 //   POST /v1/music/stem-separation  multipart {file, stem_variation_id} -> zip
 //   POST /v1/music/upload           multipart {file} -> JSON {song_id, ...}
@@ -12,6 +13,10 @@
 // or is generated: {text, duration_ms, positive_styles, negative_styles,
 // context_adherence}. The song id is in the upload's JSON body, so a browser
 // reads it (the `song-id` header of a generation is not exposed through CORS).
+// A section's song_metadata has title, description and genres; the chunks of its
+// plan have positive_styles, where tempo and key are named as words ("90 BPM",
+// "A minor key"), when they are. Readable from a browser (CORS open, the
+// Content-Type with its boundary readable): tried 17 Dec 2026, 10 s in 2 s.
 // All but the upload take ?output_format=. It is always explicit: for v2 music models
 // "auto" means mp3_48000_192, and 192 kbps needs the Creator plan or above.
 
@@ -22,6 +27,7 @@ import {
   checkSeparateStems,
   checkUploadSong,
   type AudioData,
+  type ComposedSection,
   type ComposeSectionRequest,
   type GenerateLoopRequest,
   type GenerationError,
@@ -34,10 +40,12 @@ import {
   type UploadedSong,
   type UploadSongRequest,
 } from '../../domain/generation.ts'
+import type { GeneratorDescription } from '../../domain/generatorDescription.ts'
 import { failed, ok } from '../../domain/result.ts'
 import type { RenderChunk } from '../../domain/songRender.ts'
-import { isPlainObject, isString } from 'radashi'
-import { postForBytes, postForJson, type ApiBody, type Fetch } from './http.ts'
+import { isArray, isPlainObject, isString, tryit } from 'radashi'
+import { postForBytes, postForJson, postForParts, type ApiBody, type Fetch } from './http.ts'
+import type { Part } from './multipart.ts'
 import { readStemsZip } from './stemsZip.ts'
 
 export type ElevenLabsGenerationOptions = {
@@ -66,12 +74,12 @@ type OperationInput<R> = { readonly connection: Connection; readonly request: R 
 const composeSection = async ({
   connection,
   request,
-}: OperationInput<ComposeSectionRequest>): Promise<GenerationResult<AudioData>> => {
+}: OperationInput<ComposeSectionRequest>): Promise<GenerationResult<ComposedSection>> => {
   if (connection.type === 'failed') return connection
   const checked = checkComposeSection(request)
   if (checked.type === 'failed') return checked
-  const reply = await postForBytes({ ...connection.value, ...endpoints.music, body: musicBody(checked.value) })
-  return mp3Of(reply)
+  const reply = await postForParts({ ...connection.value, ...endpoints.musicDetailed, body: musicBody(checked.value) })
+  return composedSectionOf(reply)
 }
 
 const generateLoop = async ({
@@ -132,6 +140,7 @@ const soundEffectModel = 'eleven_text_to_sound_v2'
 
 const endpoints = {
   music: { path: '/v1/music', query: { output_format: outputFormat } },
+  musicDetailed: { path: '/v1/music/detailed', query: { output_format: outputFormat } },
   soundEffect: { path: '/v1/sound-generation', query: { output_format: outputFormat } },
   stems: { path: '/v1/music/stem-separation', query: { output_format: outputFormat } },
   upload: { path: '/v1/music/upload', query: {} },
@@ -209,6 +218,42 @@ const uploadedSongOf = (reply: GenerationResult<unknown>): GenerationResult<Uplo
     ? ok({ songId })
     : failed({ type: 'unexpected_response', status: 200, message: 'The upload gave back no song id.' })
 }
+
+// The audio part is the section; the JSON part, what the generator says of it. A
+// JSON part missing or unreadable costs only the description: the audio is paid for.
+const composedSectionOf = (reply: GenerationResult<readonly Part[]>): GenerationResult<ComposedSection> => {
+  if (reply.type === 'failed') return reply
+  const audio = reply.value.find((part) => typeOfPart(part).startsWith('audio/'))
+  if (audio === undefined || audio.body.length === 0)
+    return failed({ type: 'unexpected_response', status: 200, message: 'The reply carries no audio.' })
+  const json = reply.value.find((part) => typeOfPart(part).includes('json'))
+  return ok({ audio: { format: 'mp3', bytes: audio.body }, description: json === undefined ? undefined : descriptionOf(json.body) })
+}
+
+const typeOfPart = ({ headers }: Part): string => (headers['content-type'] ?? '').toLowerCase()
+
+/** What the JSON part of a detailed reply says of the section; undefined if it says nothing readable. */
+export const descriptionOf = (body: Uint8Array): GeneratorDescription | undefined => {
+  const [, json] = tryit(JSON.parse)(new TextDecoder().decode(body)) as [unknown, unknown]
+  const metadata = fieldOf(json, 'song_metadata')
+  if (!isPlainObject(metadata)) return undefined
+  const chunks = fieldOf(fieldOf(json, 'composition_plan'), 'chunks')
+  return {
+    from: 'detailed',
+    title: stringOf(fieldOf(metadata, 'title')),
+    description: stringOf(fieldOf(metadata, 'description')),
+    genres: stringsOf(fieldOf(metadata, 'genres')),
+    styles: isArray(chunks) ? chunks.flatMap((chunk) => stringsOf(fieldOf(chunk, 'positive_styles'))) : [],
+  }
+}
+
+const fieldOf = (value: unknown, name: string): unknown =>
+  isPlainObject(value) ? (value as Readonly<Record<string, unknown>>)[name] : undefined
+
+const stringOf = (value: unknown): string => (isString(value) ? value.trim() : '')
+
+const stringsOf = (value: unknown): readonly string[] =>
+  isArray(value) ? value.flatMap((each) => (isString(each) && each.trim() !== '' ? [each.trim()] : [])) : []
 
 const stemsOf = (reply: GenerationResult<Uint8Array>): GenerationResult<readonly Stem[]> => {
   if (reply.type === 'failed') return reply
