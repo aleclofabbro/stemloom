@@ -2,7 +2,7 @@
 // whole section, on sample boundaries, so that the tracks of a section and the
 // sections of a song line up exactly. One pass of each loop is fitted once
 // (stretched and transposed, the slow part) and kept; laying it along a
-// section is a copy. Where passes and sections meet, the step in the waveform
+// section is a copy, at the gain its cell and clip play it at. Where passes and sections meet, the step in the waveform
 // is eased, so that nothing clicks. The player schedules the result, the
 // export mixes it.
 //
@@ -11,11 +11,30 @@
 
 import type { AudioId } from '../../domain/fragment.ts'
 import type { SectionId, TrackId } from '../../domain/grid.ts'
-import { semitonesOf } from '../../domain/key.ts'
-import { passesOf, type CellPlan, type GridPlan, type LoopFit, type LoopSource, type SectionPlan } from '../../domain/renderPlan.ts'
+import {
+  gainDbOf,
+  keepsFormants,
+  passesOf,
+  shiftOf,
+  type CellPlan,
+  type GridPlan,
+  type LoopFit,
+  type LoopSource,
+  type SectionPlan,
+} from '../../domain/renderPlan.ts'
 import type { Channels } from './clip.ts'
 import { createLruCache, type LruCache } from './lruCache.ts'
-import { concatChannels, easeSeam, mixChannels, samplesOf, stereoOf, tileLoop, type Placement } from './samples.ts'
+import {
+  concatChannels,
+  easeSeam,
+  gainOfDecibels,
+  mixChannels,
+  samplesOf,
+  scaled,
+  stereoOf,
+  tileLoop,
+  type Placement,
+} from './samples.ts'
 
 // --- ports -----------------------------------------------------------------------------------
 
@@ -40,6 +59,8 @@ export type StretchInput = {
   /** Seconds of input played per second of output. */
   readonly rate: number
   readonly semitones: number
+  /** Whether the shift keeps the formants: a voice stays the same voice. */
+  readonly formants: boolean
   /** How many samples of output to give. */
   readonly length: number
 }
@@ -190,11 +211,14 @@ const renderCell = async ({ rendering, cell, length }: RenderCellInput): Promise
   return {
     audio: {
       type: 'audible',
-      channels: tileLoop({
-        loop: audio.channels,
-        placements: placementsOf({ fit: cell.fit, sampleRate }),
-        length,
-        seamSamples: seamSamplesOf(rendering),
+      channels: scaled({
+        channels: tileLoop({
+          loop: audio.channels,
+          placements: placementsOf({ fit: cell.fit, sampleRate }),
+          length,
+          seamSamples: seamSamplesOf(rendering),
+        }),
+        gain: gainOfDecibels(gainDbOf(cell.fit)),
       }),
     },
     leftOut,
@@ -224,11 +248,12 @@ const placementsOf = ({ fit, sampleRate }: PlacementsInput): readonly Placement[
 type FitInput = { readonly rendering: Rendering; readonly source: LoopSource; readonly fit: LoopFit }
 
 // Kept by what the pass depends on: the source, the stretch and how much of
-// it. Not the repetitions: a longer section reuses the same pass. A loop
-// stretched to its bars and the same loop kept as cut differ in both.
+// it. Not the repetitions: a longer section reuses the same pass; nor the
+// gain, laid on as the pass is tiled. A loop stretched to its bars and the same
+// loop kept as cut differ in both.
 const fittedLoopOf = ({ rendering, source, fit }: FitInput): Promise<FittedLoop> =>
   rendering.fittedLoops.get({
-    key: JSON.stringify([source, fit.rate, semitonesOf(fit.transposition), fit.sourceSeconds, fit.periodSeconds]),
+    key: JSON.stringify([source, fit.rate, shiftOf(fit), keepsFormants(fit), fit.sourceSeconds, fit.periodSeconds]),
     cost: fit.periodSeconds,
     load: () => fitLoopAudio({ rendering, source, fit }),
   })
@@ -239,12 +264,13 @@ const fitLoopAudio = async ({ rendering, source, fit }: FitInput): Promise<Fitte
   const { sampleRate } = rendering
   const played = samplesOf({ seconds: fit.sourceSeconds, sampleRate })
   const channels = audio.channels.map((samples) => samples.subarray(0, played))
-  const semitones = semitonesOf(fit.transposition)
+  const semitones = shiftOf(fit)
   // A loop already at the tempo and key of its section is copied, not processed.
   if (isUnchanged({ rate: fit.rate, semitones })) return { audio: { type: 'audible', channels }, leftOut }
   const length = Math.min(samplesOf({ seconds: fit.periodSeconds, sampleRate }), Math.round(played / fit.rate))
   const surroundings = surroundingsOf(fit)
-  const stretched = await rendering.stretch({ channels, surroundings, sampleRate, rate: fit.rate, semitones, length })
+  const formants = keepsFormants(fit)
+  const stretched = await rendering.stretch({ channels, surroundings, sampleRate, rate: fit.rate, semitones, formants, length })
   return { audio: { type: 'audible', channels: stretched }, leftOut }
 }
 

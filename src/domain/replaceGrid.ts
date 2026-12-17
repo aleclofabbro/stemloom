@@ -79,18 +79,27 @@ type FillInput = {
   readonly cell: Cell
 }
 
-/** A loop is set; a nested grid is opened, then built inside; an empty cell needs nothing. */
+/** A loop is set; a nested grid is opened, then built inside; an empty cell needs nothing. Then its tweak, if it has one. */
 const editsToFill = ({ path, section, track, cell }: FillInput): readonly GridEdit[] => {
   const at = { path, sectionId: section.id, trackId: track.id }
   switch (cell.type) {
     case 'empty':
       return []
     case 'loop':
-      return [{ type: 'set_cell', ...at, content: { type: 'loop', fragmentId: cell.fragmentId } }]
+      return [{ type: 'set_cell', ...at, content: { type: 'loop', fragmentId: cell.fragmentId } }, ...editsToTweak({ at, cell })]
     case 'section':
       return [
         { type: 'set_cell', ...at, content: { type: 'section' } },
         ...editsToBuild({ grid: cell.grid, path: [...path, { sectionId: section.id, trackId: track.id }], made: true }),
+        ...editsToTweak({ at, cell }),
       ]
   }
 }
+
+type TweakInput = {
+  readonly at: Pick<Extract<GridEdit, { readonly type: 'set_cell_tweak' }>, 'path' | 'sectionId' | 'trackId'>
+  readonly cell: Cell
+}
+
+const editsToTweak = ({ at, cell }: TweakInput): readonly GridEdit[] =>
+  cell.type !== 'empty' && cell.tweak !== undefined ? [{ type: 'set_cell_tweak', ...at, tweak: cell.tweak }] : []

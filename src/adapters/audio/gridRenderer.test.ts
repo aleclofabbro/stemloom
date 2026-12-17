@@ -20,8 +20,10 @@ const clips: Readonly<Record<string, LoopAudio>> = {
 // A stand-in for the stretcher: the right length, and a value that tells what it was asked.
 const rendererWith = () => {
   const asked: { readonly rate: number; readonly semitones: number; readonly length: number; readonly input: number }[] = []
-  const stretch: Stretch = ({ channels, rate, semitones, length }) => {
+  const formants: boolean[] = []
+  const stretch: Stretch = ({ channels, rate, semitones, length, formants: kept }) => {
     asked.push({ rate, semitones, length, input: channels[0]?.length ?? 0 })
+    formants.push(kept)
     return Promise.resolve(channels.map(() => new Float32Array(length).fill(0.25)))
   }
   const renderer = createGridRenderer({
@@ -29,7 +31,7 @@ const rendererWith = () => {
     stretch,
     sampleRate,
   })
-  return { renderer, asked }
+  return { renderer, asked, formants }
 }
 
 const fit = (changes: Partial<LoopFit> = {}): LoopFit => ({
@@ -83,6 +85,24 @@ describe('createGridRenderer', () => {
     const grid = await renderer.render([section({ a: faster }, 'one'), section({ a: faster }, 'two')])
     expect(asked).toEqual([{ rate: 4 / 3, semitones: 3, length: 75, input: 100 }])
     expect(valuesAt(grid.sections[1]?.tracks[0]?.audio, [0, 70, 80, 200, 270, 280])).toEqual([0.25, 0.25, 0, 0.25, 0.25, 0])
+  })
+
+  it('shifts a tweaked cell by its semitones on top of the key, keeping the formants if its clip does', async () => {
+    const { renderer, asked, formants } = rendererWith()
+    const shifted = loop({ transposition: { type: 'transpose', semitones: 3 }, performance: { semitones: 2, gainDb: 0, formants: true } })
+    await renderer.render([section({ a: shifted, b: loop({ transposition: { type: 'transpose', semitones: 3 } }) })])
+    expect(asked.map(({ semitones }) => semitones)).toEqual([5, 3])
+    expect(formants).toEqual([true, false])
+  })
+
+  it('plays a cell at its gain, fitted once whatever the gain', async () => {
+    const { renderer, asked } = rendererWith()
+    const louder = loop({ rate: 2, performance: { semitones: 0, gainDb: 20 * Math.log10(2), formants: false } })
+    const grid = await renderer.render([section({ a: louder, b: loop({ rate: 2 }) })])
+    expect(asked).toHaveLength(1)
+    const [a, b] = grid.sections[0]?.tracks ?? []
+    expect(valuesAt(a?.audio, [20])[0]).toBeCloseTo(0.5, 6)
+    expect(valuesAt(b?.audio, [20])).toEqual([0.25])
   })
 
   it('renders a section that repeats once per pass, each with audio of its own', async () => {

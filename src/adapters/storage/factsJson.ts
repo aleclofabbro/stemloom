@@ -6,7 +6,7 @@ import type { Fact } from '../../domain/facts.ts'
 import type { Conform, FragmentMetadata } from '../../domain/fragment.ts'
 import { own, type Inherited } from '../../domain/grid.ts'
 import type { Known } from '../../domain/known.ts'
-import { array, literal, mapped, number, object, oneOf, optional, partial, string, tagged, withDefault, type Decoded, type Decoder } from './decode.ts'
+import { array, boolean, literal, mapped, number, object, oneOf, optional, partial, string, tagged, withDefault, type Decoded, type Decoder } from './decode.ts'
 import { metadataV1 } from './metadataV1.ts'
 
 const pitchClass = literal(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)
@@ -85,6 +85,16 @@ const cellPlace = object({ sectionId: string, trackId: string })
 
 const path = array(cellPlace)
 
+// Only what changes.
+const loopTweak = partial({
+  semitones: number,
+  pitch: literal('follow', 'keep'),
+  time: literal('normal', 'half', 'double'),
+  gainDb: number,
+})
+
+const clipTweak = partial({ gainDb: number, formants: boolean })
+
 const gridEdit = tagged({
   add_track: object({
     path,
@@ -102,6 +112,7 @@ const gridEdit = tagged({
   }),
   // Older facts carry every field; newer ones only what changed.
   set_section_params: object({ path, sectionId: string, params: partial(sectionFields) }),
+  set_cell_tweak: object({ path, sectionId: string, trackId: string, tweak: loopTweak }),
   set_grid_params: object({ path, params: partial(gridParamsFields) }),
   set_track_volume: object({ path, trackId: string, volume: number }),
   set_section_repeat: object({ path, sectionId: string, repeat: number }),
@@ -134,6 +145,7 @@ const factShapes = tagged({
   tag_styled: object({ at: string, tag: string, color: literal(1, 2, 3, 4, 5, 6, 7, 8) }),
   filter_saved: object({ at: string, name: string, filter: libraryFilter }),
   filter_removed: object({ at: string, name: string }),
+  clip_tweaked: object({ at: string, fragmentId: string, tweak: clipTweak }),
   fragment_renamed: object({ at: string, fragmentId: string, name: string }),
   fragment_removed: object({ at: string, fragmentId: string }),
   grid_edited: object({ at: string, edit: gridEdit }),

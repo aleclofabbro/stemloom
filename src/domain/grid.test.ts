@@ -24,6 +24,7 @@ import {
   type SectionParams,
 } from './grid.ts'
 import { declaredKey, unknownKey } from './key.ts'
+import type { LoopTweak } from './tweak.ts'
 
 const verse: SectionParams = { name: 'Verse', bars: 8, tempo: own({ bpm: 90 }), key: own(unknownKey) }
 
@@ -40,6 +41,51 @@ const twoByOne = build([
   { type: 'add_track', path: [], track: { id: 'bass', name: 'Bass' } },
   { type: 'add_section', path: [], sectionId: 'verse', params: verse },
 ])
+
+describe('set_cell_tweak', () => {
+  const at = { path: [], sectionId: 'verse', trackId: 'bass' } as const
+  const withLoop = build([{ type: 'set_cell', ...at, content: { type: 'loop', fragmentId: 'f1' } }], twoByOne)
+  const tweak: LoopTweak = { semitones: -12, pitch: 'keep', time: 'double', gainDb: 6 }
+  const tweakIt = (grid: Grid, edit: Partial<LoopTweak> = {}) =>
+    applyGridEdit({ grid, edit: { type: 'set_cell_tweak', ...at, tweak: { ...tweak, ...edit } } })
+
+  it('sets how a cell plays its loop, and keeps the loop', () => {
+    const grid = build([{ type: 'set_cell_tweak', ...at, tweak }], withLoop)
+    expect(grid.sections[0]?.cells['bass']).toEqual({ type: 'loop', fragmentId: 'f1', tweak })
+  })
+
+  it('leaves no tweak at all when nothing is changed', () => {
+    const grid = build(
+      [
+        { type: 'set_cell_tweak', ...at, tweak },
+        { type: 'set_cell_tweak', ...at, tweak: { semitones: 0, pitch: 'follow', time: 'normal', gainDb: 0 } },
+      ],
+      withLoop,
+    )
+    expect(grid).toEqual(withLoop)
+  })
+
+  it('loses the tweak when another loop is set in the cell', () => {
+    const grid = build(
+      [
+        { type: 'set_cell_tweak', ...at, tweak },
+        { type: 'set_cell', ...at, content: { type: 'loop', fragmentId: 'f2' } },
+      ],
+      withLoop,
+    )
+    expect(grid.sections[0]?.cells['bass']).toEqual({ type: 'loop', fragmentId: 'f2' })
+  })
+
+  it('refuses an empty cell, and a tweak out of its limits', () => {
+    const problems = [tweakIt(twoByOne), tweakIt(withLoop, { semitones: 13 }), tweakIt(withLoop, { semitones: 1.5 }), tweakIt(withLoop, { gainDb: 13 })]
+    expect(problems.map((result) => result.type === 'failed' && result.error.type)).toEqual([
+      'cell_empty',
+      'invalid_tweak',
+      'invalid_tweak',
+      'invalid_tweak',
+    ])
+  })
+})
 
 describe('applyGridEdit', () => {
   it('adds tracks and sections, with empty cells', () => {
@@ -284,6 +330,17 @@ describe('moving and copying cells', () => {
     expect(cells(grid)).toEqual(['loop', 'empty', 'loop', 'loop'])
   })
 
+  it('takes the tweak of a cell along, moved or copied', () => {
+    const tweak = { semitones: 2, pitch: 'follow', time: 'half', gainDb: -3 } as const
+    const tweaked = build([{ type: 'set_cell_tweak', path: [], ...from, tweak }], song)
+    const copy = build([{ type: 'copy_cell', path: [], from, to }], tweaked)
+    const moved = build([{ type: 'move_cell', path: [], from, to }], tweaked)
+    const loop = { type: 'loop', fragmentId: 'f1', tweak }
+    expect(copy.sections[0] && cellAt({ section: copy.sections[0], trackId: 'drums' })).toEqual(loop)
+    expect(copy.sections[1] && cellAt({ section: copy.sections[1], trackId: 'bass' })).toEqual(loop)
+    expect(moved.sections[1] && cellAt({ section: moved.sections[1], trackId: 'bass' })).toEqual(loop)
+  })
+
   it('leaves a cell moved onto itself as it is', () => {
     expect(build([{ type: 'move_cell', path: [], from, to: from }], song)).toEqual(song)
   })
@@ -413,5 +470,24 @@ describe('tempo and key, down the song', () => {
 
   it('leaves a song that has its own tempo and key as it is when sections come', () => {
     expect(song.params).toEqual({ tempo: own({ bpm: 100 }), key: own(e) })
+  })
+})
+
+describe('set_cell_tweak, twice in quick succession', () => {
+  it('keeps both changes: each carries only what it changes', () => {
+    const at = { path: [], sectionId: 'verse', trackId: 'bass' } as const
+    const grid = build(
+      [
+        { type: 'set_cell', ...at, content: { type: 'loop', fragmentId: 'f1' } },
+        { type: 'set_cell_tweak', ...at, tweak: { gainDb: 3 } },
+        { type: 'set_cell_tweak', ...at, tweak: { time: 'half' } },
+      ],
+      twoByOne,
+    )
+    expect(grid.sections[0]?.cells['bass']).toEqual({
+      type: 'loop',
+      fragmentId: 'f1',
+      tweak: { semitones: 0, pitch: 'follow', time: 'half', gainDb: 3 },
+    })
   })
 })

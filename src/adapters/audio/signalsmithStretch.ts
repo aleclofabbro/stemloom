@@ -23,7 +23,7 @@ const runUpSeconds = 0.25
 // edges are processed like its middle, not faded in from silence. Thrown away too.
 const surroundSeconds = 0.15
 
-const stretchOnce = async ({ channels, surroundings, sampleRate, rate, semitones, length }: StretchInput) => {
+const stretchOnce = async ({ channels, surroundings, sampleRate, rate, semitones, formants, length }: StretchInput) => {
   // Output samples before the pass, and the input they take.
   const before = samplesOf({ seconds: surroundSeconds, sampleRate })
   const inputBefore = before * rate
@@ -41,7 +41,14 @@ const stretchOnce = async ({ channels, surroundings, sampleRate, rate, semitones
   })
   await node.addBuffers(input)
   // Read from a little into the padding, so that the pass's first sample comes out exactly `before` samples after the run-up.
-  await node.schedule({ active: true, input: (padding - inputBefore) / sampleRate, output: runUp / sampleRate, rate, semitones })
+  await node.schedule({
+    active: true,
+    input: (padding - inputBefore) / sampleRate,
+    output: runUp / sampleRate,
+    rate,
+    semitones,
+    formantCompensation: formants,
+  })
   node.connect(context.destination)
   const rendered = await context.startRendering()
   return channelsOf(rendered).map((samples) => samples.subarray(runUp + before))

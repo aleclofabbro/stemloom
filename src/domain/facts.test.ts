@@ -288,3 +288,29 @@ describe('collections', () => {
     expect(rejected.map(({ reason }) => reason)).toEqual([{ type: 'unknown_collection', name: 'Ghost' }])
   })
 })
+
+describe('a clip tweaked', () => {
+  const tweak = { gainDb: -6, formants: true }
+  const tweaked: Fact = { type: 'clip_tweaked', at: 't2', fragmentId: 'sub', tweak }
+
+  it('plays its fragment its way in every cell, and is undone as a step', () => {
+    const project = foldFacts([...history, tweaked])
+    expect(project.library[0]?.tweak).toEqual(tweak)
+    expect(canUndo(project)).toBe(true)
+    expect(foldFacts([...history, tweaked, { type: 'step_undone', at: 't3' }]).library[0]).not.toHaveProperty('tweak')
+  })
+
+  it('leaves no tweak at all when nothing is changed', () => {
+    const project = foldFacts([...history, tweaked, { ...tweaked, at: 't3', tweak: { gainDb: 0, formants: false } }])
+    expect(project.library[0]).toEqual(foldFacts(history).library[0])
+  })
+
+  it('keeps both of two changes in quick succession: each carries only what it changes', () => {
+    const project = foldFacts([...history, { ...tweaked, tweak: { gainDb: 3 } }, { ...tweaked, at: 't3', tweak: { formants: true } }])
+    expect(project.library[0]?.tweak).toEqual({ gainDb: 3, formants: true })
+  })
+
+  it('is rejected for a fragment not in the library', () => {
+    expect(foldFacts([...history, { ...tweaked, fragmentId: 'ghost' }]).rejected).toHaveLength(1)
+  })
+})

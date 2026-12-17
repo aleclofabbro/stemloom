@@ -7,6 +7,7 @@ import type { ProjectContents } from '../adapters/storage/projectContents.ts'
 import type { Fact } from '../domain/facts.ts'
 import type { FragmentId, MetadataPatch } from '../domain/fragment.ts'
 import type { Result } from '../domain/result.ts'
+import type { ClipTweak } from '../domain/tweak.ts'
 import type { AppPorts } from './ports.ts'
 
 export type DescribeFragmentInput = {
@@ -26,6 +27,20 @@ export type RenameFragmentInput = { readonly ports: AppPorts; readonly fragmentI
 
 export const renameFragment = async ({ ports, fragmentId, name }: RenameFragmentInput): Promise<Fact> => {
   const fact: Fact = { type: 'fragment_renamed', at: ports.now(), fragmentId, name }
+  await ports.store.appendFact(fact)
+  return fact
+}
+
+export type TweakClipInput = {
+  readonly ports: AppPorts
+  readonly fragmentId: FragmentId
+  /** Only what changes. */
+  readonly tweak: Partial<ClipTweak>
+}
+
+/** How the fragment plays in every cell that holds it: one step, which Undo takes back. */
+export const tweakClip = async ({ ports, fragmentId, tweak }: TweakClipInput): Promise<Fact> => {
+  const fact: Fact = { type: 'clip_tweaked', at: ports.now(), fragmentId, tweak }
   await ports.store.appendFact(fact)
   return fact
 }

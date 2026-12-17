@@ -14,9 +14,10 @@ import { keyStateOf, type KeyState } from '../../domain/key.ts'
 import { declaredIfAny, valueOf, type Known } from '../../domain/known.ts'
 import { ownTimingOf } from '../../domain/timing.ts'
 import { timingFixesOf, timingFixPatch } from '../../domain/timingFixes.ts'
+import { noClipTweak, type ClipTweak } from '../../domain/tweak.ts'
 import { RequestStatus } from '../create/RequestStatus.tsx'
 import type { RequestState } from '../create/requestState.ts'
-import { formatSeconds } from '../format.ts'
+import { formatGain, formatSeconds } from '../format.ts'
 import { explainRenderSource } from '../messages.ts'
 import { SeekableWaveform } from '../waveform/SeekableWaveform.tsx'
 import { BpmControl, BpmCorrections } from './BpmControl.tsx'
@@ -31,6 +32,7 @@ import { Menu, type MenuItem } from '../shell/Menu.tsx'
 import type { PreviewState } from './usePreview.ts'
 import type { TagChange } from '../../domain/tags.ts'
 import { TagEditor, TagLine, type TagContext } from './TagControls.tsx'
+import { ClipTweakPanel } from '../tweak/TweakPanels.tsx'
 
 /** Whether this fragment can be split now, and why not. */
 export type StemsAction =
@@ -49,6 +51,8 @@ type RowPanel =
   /** Its length is off its bars, or its tempo comes from them: what can be done about it. */
   | { readonly type: 'choosing_timing' }
   | { readonly type: 'tagging' }
+  /** How it plays in every cell: its level, its formants. */
+  | { readonly type: 'tweaking' }
 
 const noPanel: RowPanel = { type: 'none' }
 
@@ -81,6 +85,8 @@ type FragmentRowProps = {
   /** Only the fields that change. */
   readonly onDescribe: (patch: MetadataPatch) => void
   readonly onRename: (name: string) => void
+  /** How it plays in every cell that holds it, changed: only what changes. */
+  readonly onTweak: (patch: Partial<ClipTweak>) => void
   /** How many cells of the song play it, nested ones included. */
   readonly cellsPlaying: number
   readonly onRemove: () => void
@@ -103,6 +109,7 @@ export const FragmentRow = ({
   onToggleLoop,
   onDescribe,
   onRename,
+  onTweak,
   cellsPlaying,
   onRemove,
   toGrid,
@@ -252,6 +259,18 @@ export const FragmentRow = ({
           {/* A meter other than 4/4 is worth its room in the line; 4/4, said or read, is picked among the actions. */}
           {meterInLine ? meterPicker : null}
           <span class="meta">{formatSeconds(fragment.audio.audibleSeconds)}</span>
+          {fragment.tweak === undefined ? null : (
+            <button
+              type="button"
+              class="chip numeric"
+              title="How it plays in every cell. Press to change it."
+              onClick={() => {
+                setPanel(panel.type === 'tweaking' ? noPanel : { type: 'tweaking' })
+              }}
+            >
+              {clipTweakText(fragment.tweak)}
+            </button>
+          )}
         </div>
         {/* Secondary: shown when the row is pointed at or holds the focus. */}
         <div class="fragment__actions">
@@ -267,6 +286,9 @@ export const FragmentRow = ({
               },
               onTags: () => {
                 setPanel({ type: 'tagging' })
+              },
+              onTweak: () => {
+                setPanel({ type: 'tweaking' })
               },
               onStems: () => {
                 setPanel({ type: 'choosing_stems' })
@@ -292,6 +314,9 @@ export const FragmentRow = ({
       ) : null}
       {panel.type === 'tagging' ? (
         <TagEditor name={fragment.name} tags={fragment.tags} context={tagContext} onChange={onChangeTags} onClose={closePanel} />
+      ) : null}
+      {panel.type === 'tweaking' ? (
+        <ClipTweakPanel name={fragment.name} tweak={fragment.tweak ?? noClipTweak} onChange={onTweak} onClose={closePanel} />
       ) : null}
       {panel.type === 'confirming_removal' ? (
         <RemovalQuestion
@@ -337,12 +362,14 @@ type RowMenuInput = {
   readonly running: boolean
   readonly onRename: () => void
   readonly onTags: () => void
+  readonly onTweak: () => void
   readonly onStems: () => void
   readonly onRemove: () => void
 }
 
-const rowMenuItems = ({ stems, running, onRename, onTags, onStems, onRemove }: RowMenuInput): readonly MenuItem[] => [
+const rowMenuItems = ({ stems, running, onRename, onTags, onTweak, onStems, onRemove }: RowMenuInput): readonly MenuItem[] => [
   { label: 'Tags…', title: 'Put tags on it, take them off, pick their colours', onSelect: onTags },
+  { label: 'Tweak…', title: 'Its level and formants, in every cell that holds it', onSelect: onTweak },
   { label: 'Rename', onSelect: onRename },
   ...(stems.type === 'hidden'
     ? []
@@ -553,3 +580,9 @@ const originTitle = ({ origin, addedAt }: OriginBadgeProps): string => {
       return explainRenderSource({ source: origin, at: addedAt })
   }
 }
+
+// "−3 dB · formants": what the clip changes, in the row's figures.
+const clipTweakText = (tweak: ClipTweak): string =>
+  [tweak.gainDb === 0 ? undefined : formatGain(tweak.gainDb), tweak.formants ? 'formants' : undefined]
+    .filter((part) => part !== undefined)
+    .join(' · ')

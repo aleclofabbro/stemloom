@@ -27,6 +27,9 @@ export const formatOffset = (offset: number): string => {
 export const formatSemitones = (semitones: number): string =>
   `${semitones < 0 ? '−' : '+'}${String(Math.abs(semitones))} st`
 
+/** "+3 dB", "−1.5 dB". */
+export const formatGain = (gainDb: number): string => `${gainDb < 0 ? '−' : '+'}${String(Math.abs(Math.round(gainDb * 10) / 10))} dB`
+
 /** The key a picker value names: the short name, "Am" or "F#". */
 export const keyOfName = ({ name, keys }: { readonly name: string; readonly keys: readonly MusicalKey[] }) =>
   keys.find((key) => keyName(key) === name)
