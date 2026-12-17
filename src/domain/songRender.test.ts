@@ -156,6 +156,7 @@ describe('songPartsOf', () => {
     audio: { id, format: 'wav', audibleSeconds: 2 },
     metadata: { ...unknownMetadata, genre: declaredIfAny({ value: genre, by: 'demo' }) },
     addedAt: '2026-12-13T10:00:00.000Z',
+    tags: [],
   })
   const library = [fragment('a', 'house'), fragment('b', 'house'), fragment('c', 'lo-fi'), fragment('d', undefined)]
   const section = (over: Partial<Section>): Section => ({

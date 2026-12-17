@@ -8,6 +8,7 @@ import { fragmentNameOfFile, metadataFromFileName } from '../domain/fileName.ts'
 import type { Fragment } from '../domain/fragment.ts'
 import type { AudioFormat } from '../domain/generation.ts'
 import { importedTwin } from '../domain/library.ts'
+import { packTagOf, type TagName } from '../domain/tags.ts'
 import { keepNewAudio, measureNewAudio, type AudioRefusal } from './newAudio.ts'
 import type { AppPorts } from './ports.ts'
 
@@ -17,6 +18,8 @@ export type FileToImport = {
   /** MIME type, possibly empty. */
   readonly type: string
   readonly arrayBuffer: () => Promise<ArrayBuffer>
+  /** The folder it was dropped in, if it came in one: its fragment is tagged with it as a pack. */
+  readonly folder?: string
 }
 
 export type SkipReason =
@@ -70,9 +73,15 @@ const importAudioFile = async ({ ports, library, file }: ImportAudioFileInput): 
     metadata: metadataFromFileName(file.name),
   })
   const at = ports.now()
-  const fact: Fact = { type: 'fragment_imported', at, fragment: entry, fileName: file.name }
+  const tags = packTagsOf(file)
+  const fact: Fact = { type: 'fragment_imported', at, fragment: entry, fileName: file.name, tags }
   await ports.store.appendFact(fact)
-  return { type: 'imported', fact, fragment: { ...entry, origin: { type: 'imported', fileName: file.name }, addedAt: at } }
+  return { type: 'imported', fact, fragment: { ...entry, origin: { type: 'imported', fileName: file.name }, addedAt: at, tags } }
+}
+
+const packTagsOf = ({ folder }: FileToImport): readonly TagName[] => {
+  const tag = folder === undefined ? undefined : packTagOf(folder)
+  return tag === undefined ? [] : [tag]
 }
 
 const mimeFormats: Readonly<Record<string, AudioFormat>> = {

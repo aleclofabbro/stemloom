@@ -47,6 +47,7 @@ const fragment = ({ id, seconds, bpm = unknown, key = unknownKey, instrument, ba
     conform,
   },
   addedAt: '2026-12-13T10:00:00.000Z',
+  tags: [],
 })
 
 const declared = (bpm: number): Known<number> => ({ type: 'declared', value: bpm, by })

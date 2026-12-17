@@ -19,6 +19,7 @@ const library: readonly Fragment[] = ['a', 'b', 'c'].map((id) => ({
   audio: { id, format: 'wav', audibleSeconds: 4 },
   metadata: unknownMetadata,
   addedAt: '2026-12-13T10:00:00Z',
+  tags: [],
 }))
 
 const composedGrid = (): Grid => {

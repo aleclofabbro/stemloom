@@ -23,7 +23,7 @@ const entry = (id: string): FragmentEntry => ({
 })
 
 export const sampleFacts: readonly Fact[] = [
-  { type: 'fragment_imported', at, fragment: entry('sub'), fileName: 'Drill 90BPM 4Bars Sub Loop Am.mp3' },
+  { type: 'fragment_imported', at, fragment: entry('sub'), fileName: 'Drill 90BPM 4Bars Sub Loop Am.mp3', tags: [] },
   { type: 'section_generated', at, fragment: { ...entry('song'), metadata: unknownMetadata }, prompt: 'Lo-fi, 90 BPM' },
   { type: 'stems_separated', at, parentId: 'song', stems: [{ ...entry('song-bass'), stemName: 'bass' }] },
   {

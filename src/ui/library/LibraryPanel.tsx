@@ -2,6 +2,8 @@
 // do generated loops, sections and stems. Search and filters narrow the list.
 // Beside the grid where there is room; on a narrow screen, a sheet that waits
 // at the foot of the page, its title in view, and comes up over the grid.
+// Rows can be selected, to tag several at once; a folder dropped tags its
+// files with its name, as a pack.
 // A fragment goes to the grid by dragging, or by its "To grid" button; a cell
 // that asked for a loop gets the one chosen here. What the library lacks is a
 // link away: ElevenMusic Sounds, whose loops are downloaded and dropped here.
@@ -9,8 +11,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { editGrid } from '../../app/editGrid.ts'
 import { separateStemsOf } from '../../app/generate.ts'
-import { importAudioFiles, type ImportOutcome } from '../../app/importFiles.ts'
+import { importAudioFiles, type FileToImport, type ImportOutcome } from '../../app/importFiles.ts'
 import { describeFragment, removeFragment, renameFragment } from '../../app/project.ts'
+import { changeTags, renameTag, styleTag } from '../../app/tags.ts'
 import { foldFacts } from '../../domain/facts.ts'
 import { isSeparable, type Fragment, type FragmentId } from '../../domain/fragment.ts'
 import type { StemVariant } from '../../domain/generation.ts'
@@ -19,6 +22,7 @@ import { cellsPlaying } from '../../domain/grid.ts'
 import { commonInstruments, pitchOf } from '../../domain/instrument.ts'
 import { valueOf } from '../../domain/known.ts'
 import { searchLibrary } from '../../domain/library.ts'
+import { tagsInLibrary, type TagChange } from '../../domain/tags.ts'
 import { CreatePanel } from '../create/CreatePanel.tsx'
 import { idleRequest, type RequestState } from '../create/requestState.ts'
 import { needsKeyReason, type Generator } from '../generator.ts'
@@ -35,8 +39,11 @@ import type { Notice } from '../shell/notice.ts'
 import { focusRegion, songRegionId } from '../shell/regions.ts'
 import { narrowScreen, useMediaQuery } from '../shell/useMediaQuery.ts'
 import { emptyFilterForm, genresIn, instrumentsIn, isFiltering, libraryFilterOf } from './filterForm.ts'
+import { entriesDropped, filesOfEntries } from './droppedFiles.ts'
 import { isDraggingFiles } from './fragmentDrag.ts'
-import { FragmentRow, type StemsAction, type ToGridAction } from './FragmentRow.tsx'
+import { FragmentRow, type RowSelection, type StemsAction, type ToGridAction } from './FragmentRow.tsx'
+import { SelectionBar } from './SelectionBar.tsx'
+import { TagSuggestions, type TagContext } from './TagControls.tsx'
 import { GenreSuggestions } from './GenreControl.tsx'
 import { InstrumentSuggestions } from './MetadataFields.tsx'
 import { LibraryFilters } from './LibraryFilters.tsx'
@@ -78,8 +85,46 @@ export const LibraryPanel = ({ session, generator, placing, onPlacing, onNotice,
   const preview = usePreview({ clips: session.clips, library })
   const shown = searchLibrary({ fragments: library, filter: libraryFilterOf(filterForm) })
   const genres = genresIn(library)
+  // Selecting is a mode: off, the rows show no boxes. What is selected and out of sight is left alone.
+  const [selecting, setSelecting] = useState(false)
+  const [selected, setSelected] = useState<ReadonlySet<FragmentId>>(new Set())
+  const selectedShown = shown.filter(({ id }) => selected.has(id)).map(({ id }) => id)
+  const tags = tagsInLibrary(library)
+  const { tagColors } = session.project
 
-  const importFiles = async (files: readonly File[]) => {
+  const retag = async ({ fragmentIds, change }: { readonly fragmentIds: readonly FragmentId[]; readonly change: TagChange }) => {
+    if (fragmentIds.length === 0) return
+    session.record([await changeTags({ ports: session.ports, fragmentIds, ...change })])
+  }
+
+  const tagContext: TagContext = {
+    all: tags,
+    colors: tagColors,
+    uses: (tag) => library.filter((fragment) => fragment.tags.includes(tag)).length,
+    style: ({ tag, color }) => {
+      void styleTag({ ports: session.ports, tag, color }).then((fact) => {
+        session.record([fact])
+      })
+    },
+    rename: ({ from, to }) => {
+      void renameTag({ ports: session.ports, library, colors: tagColors, from, to }).then(session.record)
+    },
+  }
+
+  const selectionOf = (fragment: Fragment): RowSelection =>
+    selecting
+      ? {
+          type: 'on',
+          selected: selected.has(fragment.id),
+          toggle: () => {
+            const next = new Set(selected)
+            if (!next.delete(fragment.id)) next.add(fragment.id)
+            setSelected(next)
+          },
+        }
+      : { type: 'off' }
+
+  const importFiles = async (files: readonly FileToImport[]) => {
     if (files.length === 0) return
     setImporting(true)
     const outcome = await importAudioFiles({ ports: session.ports, library, files })
@@ -224,7 +269,10 @@ export const LibraryPanel = ({ session, generator, placing, onPlacing, onNotice,
           if (!isDraggingFiles(event.dataTransfer)) return
           event.preventDefault()
           setDropping(false)
-          void importFiles([...(event.dataTransfer?.files ?? [])])
+          // Read now: once the drop is handled, the browser forgets what it brought.
+          const entries = entriesDropped(event.dataTransfer)
+          const files = [...(event.dataTransfer?.files ?? [])]
+          void (entries.length === 0 ? Promise.resolve(files) : filesOfEntries(entries)).then(importFiles)
         }}
       >
         <button
@@ -259,6 +307,20 @@ export const LibraryPanel = ({ session, generator, placing, onPlacing, onNotice,
             Generate
             <span class={`caret${creating ? ' is-open' : ''}`} aria-hidden="true" />
           </button>
+          {library.length === 0 ? null : (
+            <button
+              type="button"
+              class={`button ${selecting ? 'button--soft' : 'button--tonal'}`}
+              aria-pressed={selecting}
+              title="Select rows, to tag several at once"
+              onClick={() => {
+                setSelecting(!selecting)
+                setSelected(new Set())
+              }}
+            >
+              Select
+            </button>
+          )}
           <input
             ref={picker}
             type="file"
@@ -302,7 +364,27 @@ export const LibraryPanel = ({ session, generator, placing, onPlacing, onNotice,
               onChange={setFilterForm}
             />
           )}
+          {selecting ? (
+            <SelectionBar
+              selected={selectedShown.length}
+              shown={shown.length}
+              onAll={() => {
+                setSelected(new Set(shown.map(({ id }) => id)))
+              }}
+              onNone={() => {
+                setSelected(new Set())
+              }}
+              onChange={(change) => {
+                void retag({ fragmentIds: selectedShown, change })
+              }}
+              onDone={() => {
+                setSelecting(false)
+                setSelected(new Set())
+              }}
+            />
+          ) : null}
           <GenreSuggestions genres={[...new Set([...genres, ...knownGenres])].sort()} />
+          <TagSuggestions tags={tags} />
           <InstrumentSuggestions instruments={[...new Set([...instrumentsIn(library), ...commonInstruments])].sort()} />
           <ul class="fragment-list">
             {shown.map((fragment) => (
@@ -337,6 +419,11 @@ export const LibraryPanel = ({ session, generator, placing, onPlacing, onNotice,
                 toGrid={toGridActionOf(fragment)}
                 stems={stemsActionOf(fragment)}
                 stemsRequest={stems.fragmentId === fragment.id ? stems.state : idleRequest}
+                tagContext={tagContext}
+                onChangeTags={(change) => {
+                  void retag({ fragmentIds: [fragment.id], change })
+                }}
+                selection={selectionOf(fragment)}
               />
             ))}
           </ul>

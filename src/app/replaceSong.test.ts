@@ -10,6 +10,7 @@ const imported: Fact = {
   type: 'fragment_imported',
   at: '2026-12-13T09:00:00.000Z',
   fileName: 'a.wav',
+  tags: [],
   fragment: { id: 'a', name: 'a', audio: { id: 'a', format: 'wav', audibleSeconds: 4 }, metadata: unknownMetadata },
 }
 

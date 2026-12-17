@@ -6,7 +6,8 @@
   controls stay few and small. Surfaces are told apart by their fill, not by
   outlines. Colour has three jobs and no other: the accent ("loom mint") marks
   what you act on and what is playing, amber marks what was guessed, and each
-  track of the grid has its own thread colour, kept quieter than the other two. Numbers (BPM, bars, semitones)
+  track of the grid has its own thread colour, kept quieter than the other two; tags have a quiet
+  palette of their own, shown only as a dot beside their name. Numbers (BPM, bars, semitones)
   use tabular figures so they line up and do not jitter.
 */
 
@@ -67,6 +68,21 @@
   --color-thread-3: oklch(0.8 0.08 350);
   --color-thread-4: oklch(0.82 0.07 128);
   --color-thread-5: oklch(0.82 0.06 208);
+
+  /* --- colour: tags, a palette of eight ------------------------------------------------ */
+  /*
+    The lightness and chroma of the threads, on hues of their own, between and away from theirs:
+    the colour of a tag is not mistaken for the colour of a track. Only ever a dot beside the
+    tag's name, never the name's colour: the name says what it is, the colour helps to spot it.
+  */
+  --color-tag-1: oklch(0.8 0.08 25);
+  --color-tag-2: oklch(0.8 0.08 60);
+  --color-tag-3: oklch(0.8 0.08 95);
+  --color-tag-4: oklch(0.8 0.08 150);
+  --color-tag-5: oklch(0.8 0.08 185);
+  --color-tag-6: oklch(0.8 0.08 230);
+  --color-tag-7: oklch(0.8 0.08 277);
+  --color-tag-8: oklch(0.8 0.08 326);
 
   /* --- colour: the waveform, the mixer, the playhead ---------------------------------- */
   --color-wave: #8a919c;

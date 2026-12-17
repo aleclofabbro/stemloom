@@ -20,6 +20,7 @@ const fragment = (id: string, metadata: Partial<FragmentMetadata>): Fragment => 
   audio: { id: `audio-${id}`, format: 'wav', audibleSeconds: 8 },
   metadata: { ...unknownMetadata, ...metadata },
   addedAt: '2026-12-13T10:00:00Z',
+  tags: [],
 })
 
 const am = readKey('Am')
