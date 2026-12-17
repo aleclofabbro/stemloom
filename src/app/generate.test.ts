@@ -38,6 +38,22 @@ describe('generateLoop', () => {
   })
 })
 
+describe('generateSection', () => {
+  it('stores the section with what the generator says of it, recorded at the same moment, under the brief', async () => {
+    const ports = await testPorts()
+    const result = await generateSection({ ports, generation: createFakeGeneration(), plan: sectionPlan.value })
+    expect(result.type === 'ok' ? result.value.map(({ type }) => type) : result).toEqual(['section_generated', 'fragment_api_described'])
+    const project = foldFacts(await ports.store.readFacts())
+    const [section] = project.library
+    expect(section?.generatorDescription).toMatchObject({ title: 'Fake Groove', genres: ['electronic', 'hip-hop'] })
+    // The brief declared the tempo and genre: the generator's estimates stay out of their way.
+    expect(section?.metadata.bpm).toEqual({ type: 'declared', value: 90, by: 'brief' })
+    expect(section?.metadata.genre).toEqual(sectionPlan.value.metadata.genre)
+    // Not a step: Undo does not take what was said away.
+    expect(project.history.past).toEqual([])
+  })
+})
+
 describe('separateStemsOf', () => {
   it('adds the stems of a section that sound, inheriting its metadata from it, with the stem as instrument', async () => {
     const ports = await testPorts()

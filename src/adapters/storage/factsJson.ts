@@ -141,6 +141,15 @@ const factShapes = tagged({
   fragment_described: object({ at: string, fragmentId: string, patch: partial(metadataFields) }),
   // Written before descriptions carried only what changed: the whole metadata, read as a patch of every field.
   fragment_metadata_corrected: object({ at: string, fragmentId: string, metadata }),
+  fragment_api_described: object({
+    at: string,
+    fragmentId: string,
+    from: literal('detailed'),
+    title: string,
+    description: string,
+    genres: array(string),
+    styles: array(string),
+  }),
   fragment_tags_changed: object({ at: string, fragmentIds: array(string), add: array(string), remove: array(string) }),
   tag_styled: object({ at: string, tag: string, color: literal(1, 2, 3, 4, 5, 6, 7, 8) }),
   filter_saved: object({ at: string, name: string, filter: libraryFilter }),

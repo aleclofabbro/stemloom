@@ -26,7 +26,7 @@ export type LibraryFilter = {
   /**
    * Words that must all appear among those a fragment's row shows: name, origin
    * badge, genre, instrument, key, tempo, bars, meter and tags; and in where it came from
-   * (file name, brief, stem).
+   * (file name, brief, stem) and what the generator said of it (title, description).
    */
   readonly text?: string
   /** A fragment of unknown genre is left out. */
@@ -118,6 +118,8 @@ const searchableTextOf = (fragment: Fragment): string => {
     bars === undefined ? '' : `${String(bars)} ${bars === 1 ? 'bar' : 'bars'}`,
     meter === undefined ? '' : meterName(meter),
     ...fragment.tags,
+    fragment.generatorDescription?.title ?? '',
+    fragment.generatorDescription?.description ?? '',
   ]
     .join(' ')
     .toLowerCase()

@@ -1,10 +1,13 @@
 // Importing audio files into the library, as dropped or picked: each file is
 // kept or left out with its reason, and one does not stop the others. A file
 // already in the library (same name, same length) is left out: it would be a
-// second copy to tell apart.
+// second copy to tell apart. What a file declares comes from the tags inside
+// it (ACID, ID3) and from its name.
 
+import { readFileTags } from '../adapters/audio/fileTags.ts'
 import type { Fact } from '../domain/facts.ts'
-import { fragmentNameOfFile, metadataFromFileName } from '../domain/fileName.ts'
+import { fragmentNameOfFile } from '../domain/fileName.ts'
+import { metadataOfImportedFile } from '../domain/fileTags.ts'
 import type { Fragment } from '../domain/fragment.ts'
 import type { AudioFormat } from '../domain/generation.ts'
 import { importedTwin } from '../domain/library.ts'
@@ -70,7 +73,7 @@ const importAudioFile = async ({ ports, library, file }: ImportAudioFileInput): 
     ports,
     audio: measured.value,
     name: fragmentNameOfFile(file.name),
-    metadata: metadataFromFileName(file.name),
+    metadata: metadataOfImportedFile({ fileName: file.name, tags: readFileTags(measured.value.data) }),
   })
   const at = ports.now()
   const tags = packTagsOf(file)

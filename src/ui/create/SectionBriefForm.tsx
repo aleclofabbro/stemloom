@@ -35,7 +35,7 @@ export const SectionBriefForm = ({ session, generator }: SectionBriefFormProps) 
       setRequest(result)
       return
     }
-    session.record([result.value])
+    session.record(result.value)
     setRequest({ type: 'done', message: `Added “${plan.value.name}” to the library.` })
   }
   return (

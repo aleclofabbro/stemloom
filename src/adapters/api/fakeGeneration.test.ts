@@ -9,8 +9,18 @@ describe('createFakeGeneration', () => {
     const result = await fake.composeSection({ prompt: 'calm piano', durationMs: 10_000, instrumental: true })
     expect(result.type).toBe('ok')
     if (result.type !== 'ok') return
-    expect(result.value.format).toBe('wav')
-    expect(wavDurationSeconds(result.value.bytes)).toBeCloseTo(10, 3)
+    expect(result.value.audio.format).toBe('wav')
+    expect(wavDurationSeconds(result.value.audio.bytes)).toBeCloseTo(10, 3)
+  })
+
+  it('says of a section what the real generator says: a title, genres, and the tempo and key asked as styles', async () => {
+    const result = await fake.composeSection({ prompt: 'Lo-fi groove at 90 BPM in A minor', durationMs: 5_000, instrumental: true })
+    expect(result.type === 'ok' ? result.value.description : result).toMatchObject({
+      from: 'detailed',
+      title: 'Fake Groove',
+      genres: ['electronic', 'hip-hop'],
+      styles: ['90 BPM', 'A minor key', 'steady loopable arrangement'],
+    })
   })
 
   it('generates a click loop of the asked length', async () => {
@@ -21,8 +31,8 @@ describe('createFakeGeneration', () => {
   it('separates into the stems of the variant', async () => {
     const section = await fake.composeSection({ prompt: 'song', durationMs: 3_000, instrumental: false })
     if (section.type !== 'ok') throw new Error('the fake section failed')
-    const two = await fake.separateStems({ audio: section.value, variant: 'two_stems_v1' })
-    const six = await fake.separateStems({ audio: section.value, variant: 'six_stems_v1' })
+    const two = await fake.separateStems({ audio: section.value.audio, variant: 'two_stems_v1' })
+    const six = await fake.separateStems({ audio: section.value.audio, variant: 'six_stems_v1' })
     expect(two.type === 'ok' ? two.value.map(({ name }) => name) : two).toEqual(['vocals', 'instrumental'])
     expect(six.type === 'ok' ? six.value.length : six).toBe(6)
   })

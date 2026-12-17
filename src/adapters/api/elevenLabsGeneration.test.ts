@@ -32,14 +32,65 @@ const jsonReply = (status: number, body: unknown) =>
 
 const section = { prompt: 'calm piano', durationMs: 10_000, instrumental: true }
 
+// The JSON part of a real reply of /v1/music/detailed (17 Dec 2026), for a 10 s lo-fi prompt.
+const detailedJson = {
+  composition_plan: {
+    chunks: [
+      {
+        text: '[Main Groove]',
+        duration_ms: 10000,
+        positive_styles: ['90 BPM', 'dusty swung drums', 'A minor key', 'chill lo-fi hip hop beat'],
+        negative_styles: [],
+        context_adherence: 'high',
+        conditioning_ref: null,
+        condition_strength: null,
+      },
+    ],
+  },
+  song_metadata: {
+    title: 'Dusty Keys',
+    description: 'A warm and steady lo-fi hip hop groove in A minor.',
+    genres: ['electronic', 'hip-hop'],
+    languages: [],
+    is_explicit: false,
+  },
+  words_timestamps: null,
+  waveform_visual: null,
+}
+
+const boundary = '----boundary51f2e57d'
+
+// A multipart/mixed reply as the API sends it: the JSON part, then the audio part.
+const detailedReply = (json: string = JSON.stringify(detailedJson)) =>
+  new Response(
+    [
+      `--${boundary}\r\nContent-Type: application/json\r\n\r\n${json}\r\n`,
+      `--${boundary}\r\nContent-Type: audio/mpeg\r\nContent-Disposition: attachment; filename="music.mp3"\r\n\r\nID3 fake mp3\r\n`,
+      `--${boundary}--\r\n`,
+    ].join(''),
+    { headers: { 'content-type': `multipart/mixed; boundary=${boundary}` } },
+  )
+
 const headerOf = (request: SentRequest | undefined, name: string) => new Headers(request?.init?.headers).get(name)
 
 describe('composeSection', () => {
-  it('posts the prompt to /v1/music with the key, model and format, and gives back MP3', async () => {
-    const { fetch, sent } = fetchReplying(audioReply)
+  it('posts the prompt to /v1/music/detailed with the key, model and format, and gives back the MP3 and what is said of it', async () => {
+    const { fetch, sent } = fetchReplying(() => detailedReply())
     const result = await createElevenLabsGeneration({ apiKey: ' key-123 ', fetch }).composeSection(section)
-    expect(result).toEqual({ type: 'ok', value: { format: 'mp3', bytes: strToU8('ID3 fake mp3') } })
-    expect(sent[0]?.url).toBe('https://api.elevenlabs.io/v1/music?output_format=mp3_44100_128')
+    expect(result).toEqual({
+      type: 'ok',
+      value: {
+        audio: { format: 'mp3', bytes: strToU8('ID3 fake mp3') },
+        description: {
+          from: 'detailed',
+          title: 'Dusty Keys',
+          description: 'A warm and steady lo-fi hip hop groove in A minor.',
+          genres: ['electronic', 'hip-hop'],
+          styles: ['90 BPM', 'dusty swung drums', 'A minor key', 'chill lo-fi hip hop beat'],
+        },
+      },
+    })
+    expect(sent[0]?.url).toBe('https://api.elevenlabs.io/v1/music/detailed?output_format=mp3_44100_128')
     expect(headerOf(sent[0], 'xi-api-key')).toBe('key-123')
     expect(jsonSentIn(sent[0])).toEqual({
       prompt: 'calm piano',
@@ -47,6 +98,12 @@ describe('composeSection', () => {
       model_id: 'music_v2_5',
       force_instrumental: true,
     })
+  })
+
+  it('keeps the audio of a reply whose JSON part cannot be read, with nothing said of it', async () => {
+    const { fetch } = fetchReplying(() => detailedReply('{not json'))
+    const result = await createElevenLabsGeneration({ apiKey: 'k', fetch }).composeSection(section)
+    expect(result).toEqual({ type: 'ok', value: { audio: { format: 'mp3', bytes: strToU8('ID3 fake mp3') }, description: undefined } })
   })
 
   it('fails without a key, and calls nothing', async () => {
@@ -85,15 +142,25 @@ describe('composeSection', () => {
     })
   })
 
-  it('names a successful reply without a file as unexpected', async () => {
-    const empty = fetchReplying(() => new Response(null, { status: 200 }))
-    const json = fetchReplying(() => jsonReply(200, { ok: true }))
-    const [emptyResult, jsonResult] = await Promise.all([
-      createElevenLabsGeneration({ apiKey: 'k', fetch: empty.fetch }).composeSection(section),
-      createElevenLabsGeneration({ apiKey: 'k', fetch: json.fetch }).composeSection(section),
+  it('names a successful reply without its audio as unexpected', async () => {
+    const replies = [
+      () => new Response(null, { status: 200 }),
+      () => jsonReply(200, { ok: true }),
+      audioReply,
+      () =>
+        new Response(`--${boundary}\r\nContent-Type: application/json\r\n\r\n{}\r\n--${boundary}--`, {
+          headers: { 'content-type': `multipart/mixed; boundary=${boundary}` },
+        }),
+    ]
+    const results = await Promise.all(
+      replies.map((reply) => createElevenLabsGeneration({ apiKey: 'k', fetch: fetchReplying(reply).fetch }).composeSection(section)),
+    )
+    expect(results.map((result) => (result.type === 'failed' ? result.error.type : result))).toEqual([
+      'unexpected_response',
+      'unexpected_response',
+      'unexpected_response',
+      'unexpected_response',
     ])
-    expect(emptyResult.type === 'failed' ? emptyResult.error.type : emptyResult).toBe('unexpected_response')
-    expect(jsonResult.type === 'failed' ? jsonResult.error.type : jsonResult).toBe('unexpected_response')
   })
 
   it('names a non-JSON error body by its status', async () => {

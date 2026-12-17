@@ -6,6 +6,7 @@ import { tryit } from 'radashi'
 import type { GenerationError, GenerationResult } from '../../domain/generation.ts'
 import { failed, ok } from '../../domain/result.ts'
 import { nameFailure, readErrorDetail } from './errorBody.ts'
+import { boundaryOf, readParts, type Part } from './multipart.ts'
 
 export const apiBaseUrl = 'https://api.elevenlabs.io'
 
@@ -37,6 +38,16 @@ export const postForJson = async (call: ApiCall): Promise<GenerationResult<unkno
   return json === undefined
     ? failed({ type: 'unexpected_response', status: reply.value.status, message: 'A reply that is not JSON.' })
     : ok(json)
+}
+
+/** Posts to the API and gives back the parts of a successful multipart reply. */
+export const postForParts = async (call: ApiCall): Promise<GenerationResult<readonly Part[]>> => {
+  const reply = await post(call)
+  if (reply.type === 'failed') return reply
+  const { status, contentType, body } = reply.value
+  const boundary = boundaryOf(contentType)
+  const parts = boundary === undefined ? [] : readParts({ body, boundary })
+  return parts.length === 0 ? failed({ type: 'unexpected_response', status, message: 'A reply that is not multipart.' }) : ok(parts)
 }
 
 const post = async (call: ApiCall): Promise<GenerationResult<SuccessReply>> => {

@@ -59,10 +59,18 @@ export const declaredGenreIn = ({ text, by }: GenreInInput): Known<Genre> => dec
  * of the vocabulary becomes its genre, so "LoFi" and "lo-fi" filter together.
  */
 export const typedGenre = (typed: string): Known<Genre> => {
-  const tag = typed.trim().replace(/\s+/g, ' ').toLowerCase()
-  if (tag === '') return unknown
-  const known = Object.entries(vocabulary).find(([, spellings]) => spellings.includes(wordsOf(tag)))?.[0]
-  return declared({ value: known ?? tag, by: 'user' })
+  const genre = namedGenre(typed)
+  return genre === undefined ? unknown : declared({ value: genre, by: 'user' })
+}
+
+/**
+ * A genre named on its own, as a tag of a file or a generator names it:
+ * "Hip-Hop" is hip hop, any other word is itself in lower case; blank is none.
+ */
+export const namedGenre = (named: string): Genre | undefined => {
+  const tag = named.trim().replace(/\s+/g, ' ').toLowerCase()
+  if (tag === '') return undefined
+  return Object.entries(vocabulary).find(([, spellings]) => spellings.includes(wordsOf(tag)))?.[0] ?? tag
 }
 
 /** The text as lower case words, one space apart; "&" and "-" split words like any sign. */

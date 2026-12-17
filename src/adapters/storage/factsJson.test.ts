@@ -200,6 +200,23 @@ describe('decodeFacts', () => {
     expect(decodeFacts(wrong).type).toBe('failed')
   })
 
+  it('reads what the generator said of a section', () => {
+    const facts = [
+      {
+        type: 'fragment_api_described',
+        at: '2026-12-17T01:00:00Z',
+        fragmentId: 'f',
+        from: 'detailed',
+        title: 'Dusty Keys',
+        description: 'A warm groove.',
+        genres: ['electronic', 'hip-hop'],
+        styles: ['90 BPM', 'A minor key'],
+      },
+    ]
+    expect(decodeFacts(roundTrip(facts))).toEqual({ type: 'ok', value: facts })
+    expect(decodeFacts([{ ...facts[0], genres: 'hip-hop' }]).type).toBe('failed')
+  })
+
   it('refuses unknown kinds of fact', () => {
     const decoded = decodeFacts([{ type: 'song_deleted', at: 'now' }])
     expect(decoded.type === 'failed' && describePath(decoded.error.path)).toBe('[0].type')

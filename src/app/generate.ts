@@ -1,5 +1,6 @@
 // Generating into the library through the generation port: a section or a loop
-// from a planned brief, or the stems of a fragment. One request, one variant:
+// from a planned brief, or the stems of a fragment. A section comes with what
+// the generator says of it. One request, one variant:
 // every call is paid by the minute.
 
 import type { GenerationPlan } from '../domain/brief.ts'
@@ -33,15 +34,20 @@ export const generateSection = async ({
   ports,
   generation,
   plan,
-}: GenerateInput<ComposeSectionRequest>): Promise<Result<Fact, RequestError>> => {
+}: GenerateInput<ComposeSectionRequest>): Promise<Result<readonly Fact[], RequestError>> => {
   const reply = await generation.composeSection(plan.request)
   if (reply.type === 'failed') return reply
-  return recordGenerated({
-    ports,
-    plan,
-    audio: reply.value,
-    factOf: (fragment) => ({ type: 'section_generated', at: ports.now(), fragment, prompt: plan.request.prompt }),
-  })
+  const { audio, description } = reply.value
+  const entry = await storeNewAudio({ ports, audio, name: plan.name, metadata: plan.metadata })
+  if (entry.type === 'failed') return failed(unusableAudio(entry.error))
+  const at = ports.now()
+  // What the generator said is recorded with the section, at the same moment.
+  const facts: readonly Fact[] = [
+    { type: 'section_generated', at, fragment: entry.value, prompt: plan.request.prompt },
+    ...(description === undefined ? [] : [{ type: 'fragment_api_described', at, fragmentId: entry.value.id, ...description } as const]),
+  ]
+  await ports.store.appendFacts(facts)
+  return ok(facts)
 }
 
 export const generateLoop = async ({
