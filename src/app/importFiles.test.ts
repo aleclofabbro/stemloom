@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { acidChunk, withChunks } from '../adapters/audio/fileTagsBytes.ts'
 import { encodeWav } from '../adapters/audio/wav.ts'
 import { foldFacts } from '../domain/facts.ts'
 import { audioFormatOfFile, importAudioFiles, type FileToImport } from './importFiles.ts'
@@ -37,6 +38,21 @@ describe('importAudioFiles', () => {
     expect(sub === undefined ? undefined : await ports.store.readAudio(sub.audio.id)).toEqual({
       format: 'wav',
       bytes: wav(2),
+    })
+  })
+})
+
+describe('importAudioFiles, the tags inside a file', () => {
+  it('declares the tempo, bars and meter of its ACID chunk, before those of its name', async () => {
+    const ports = await testPorts()
+    const tagged = withChunks({ wav: wav(2), chunks: [acidChunk({ bpm: 96, beats: 8, numerator: 4, denominator: 4 })] })
+    const outcome = await importAudioFiles({ ports, library: [], files: [fileOf({ name: 'Groove 90 bpm.wav', bytes: tagged })] })
+    const [fact] = outcome.facts
+    // The fact of the import carries what was read.
+    expect(fact?.type === 'fragment_imported' ? fact.fragment.metadata : undefined).toMatchObject({
+      bpm: { type: 'declared', value: 96, by: 'file_tags' },
+      bars: { type: 'declared', value: 2, by: 'file_tags' },
+      meter: { type: 'declared', value: { beats: 4, unit: 4 }, by: 'file_tags' },
     })
   })
 })
