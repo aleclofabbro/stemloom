@@ -8,6 +8,7 @@ import type { MusicalKey } from './key.ts'
 import { declared, inherited, unknown, valueOf, type Known } from './known.ts'
 import { failed, ok, type Result } from './result.ts'
 import type { TagName } from './tags.ts'
+import type { ClipTweak } from './tweak.ts'
 
 export type FragmentId = string
 
@@ -97,6 +98,8 @@ export type Fragment = {
   /** When it entered the library, ISO 8601. */
   readonly addedAt: string
   readonly tags: readonly TagName[]
+  /** How it plays in every cell that holds it; none is as it is. */
+  readonly tweak?: ClipTweak
 }
 
 export type StemMetadataInput = { readonly parent: FragmentMetadata; readonly stemName: string }

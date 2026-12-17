@@ -10,6 +10,7 @@ import { bpmLimits } from './bpm.ts'
 import type { FragmentId } from './fragment.ts'
 import { unknownKey, type KeyState } from './key.ts'
 import { failed, ok, type Result } from './result.ts'
+import { checkLoopTweak, isNoLoopTweak, noLoopTweak, type LoopTweak } from './tweak.ts'
 
 export type TrackId = string
 export type SectionId = string
@@ -27,10 +28,14 @@ export type Track = {
   readonly volume?: number | undefined
 }
 
+/**
+ * A cell that plays something can play it its own way: its tweak. None is the
+ * loop as its section fits it; cells made before tweaks have none.
+ */
 export type Cell =
   | { readonly type: 'empty' }
-  | { readonly type: 'loop'; readonly fragmentId: FragmentId }
-  | { readonly type: 'section'; readonly grid: Grid }
+  | { readonly type: 'loop'; readonly fragmentId: FragmentId; readonly tweak?: LoopTweak }
+  | { readonly type: 'section'; readonly grid: Grid; readonly tweak?: LoopTweak }
 
 /** A value set here, or the one of what it sits in, whatever that becomes. */
 export type Inherited<T> = { readonly type: 'inherited' } | { readonly type: 'own'; readonly value: T }
@@ -196,7 +201,7 @@ const cellWithout = ({ cell, fragmentId }: CellFragmentInput): Cell => {
     case 'loop':
       return cell.fragmentId === fragmentId ? emptyCell : cell
     case 'section':
-      return { type: 'section', grid: withoutFragment({ grid: cell.grid, fragmentId }) }
+      return { ...cell, grid: withoutFragment({ grid: cell.grid, fragmentId }) }
   }
 }
 
@@ -306,6 +311,18 @@ export type GridEdit =
       readonly params: Partial<SectionParams>
     }
   /**
+   * How the cell plays what it holds: only what changes, so that two changes
+   * in quick succession each keep the other's. The cell keeps what it holds;
+   * a tweak back to no change at all leaves it with none.
+   */
+  | {
+      readonly type: 'set_cell_tweak'
+      readonly path: GridPath
+      readonly sectionId: SectionId
+      readonly trackId: TrackId
+      readonly tweak: Partial<LoopTweak>
+    }
+  /**
    * The tempo and key of the grid at the path, what its sections follow: only
    * what changes. Inherited, a nested grid follows the section that holds it again.
    */
@@ -336,6 +353,9 @@ export type GridEditProblem =
   | { readonly type: 'invalid_track_volume'; readonly message: string }
   | { readonly type: 'invalid_section_repeat'; readonly message: string }
   | { readonly type: 'invalid_section_index'; readonly message: string }
+  /** An empty cell plays nothing to tweak. */
+  | { readonly type: 'cell_empty' }
+  | { readonly type: 'invalid_tweak'; readonly message: string }
 
 export type GridEditResult = Result<Grid, GridEditProblem>
 
@@ -360,6 +380,8 @@ const editOf = ({ grid, edit }: ApplyGridEditInput): GridEditResult => {
       return setCell({ grid, sectionId: edit.sectionId, trackId: edit.trackId, content: edit.content })
     case 'set_section_params':
       return setSectionParams({ grid, sectionId: edit.sectionId, params: edit.params })
+    case 'set_cell_tweak':
+      return setCellTweak({ grid, sectionId: edit.sectionId, trackId: edit.trackId, tweak: edit.tweak })
     case 'set_grid_params':
       return setGridParams({ grid, params: edit.params })
     case 'set_track_volume':
@@ -464,6 +486,36 @@ const setCell = ({ grid, sectionId, trackId, content }: SetCellInput): GridEditR
     sectionId,
     change: (section) => ok({ ...section, cells: { ...section.cells, [trackId]: cellOf(content) } }),
   })
+}
+
+type SetCellTweakInput = {
+  readonly grid: Grid
+  readonly sectionId: SectionId
+  readonly trackId: TrackId
+  readonly tweak: Partial<LoopTweak>
+}
+
+const setCellTweak = ({ grid, sectionId, trackId, tweak }: SetCellTweakInput): GridEditResult => {
+  if (!hasTrack({ grid, trackId })) return failed({ type: 'track_not_found', trackId })
+  return changeSection({
+    grid,
+    sectionId,
+    change: (section) => {
+      const cell = cellAt({ section, trackId })
+      if (cell.type === 'empty') return failed({ type: 'cell_empty' })
+      const checked = checkLoopTweak({ ...(cell.tweak ?? noLoopTweak), ...tweak })
+      if (checked.type === 'failed') return checked
+      return ok({ ...section, cells: { ...section.cells, [trackId]: tweakedCell({ cell, tweak: checked.value }) } })
+    },
+  })
+}
+
+type TweakedCellInput = { readonly cell: Exclude<Cell, { readonly type: 'empty' }>; readonly tweak: LoopTweak }
+
+// No tweak at all is no tweak: the cell is as one never tweaked, field and all.
+const tweakedCell = ({ cell, tweak }: TweakedCellInput): Cell => {
+  const untweaked: Cell = cell.type === 'loop' ? { type: 'loop', fragmentId: cell.fragmentId } : { type: 'section', grid: cell.grid }
+  return isNoLoopTweak(tweak) ? untweaked : { ...untweaked, tweak }
 }
 
 type SetSectionParamsInput = { readonly grid: Grid; readonly sectionId: SectionId; readonly params: Partial<SectionParams> }
@@ -655,8 +707,13 @@ const changeGridAt = ({ grid, path, change }: ChangeGridAtInput): GridEditResult
   return changeSection({
     grid,
     sectionId: step.sectionId,
-    change: (section) =>
-      ok({ ...section, cells: { ...section.cells, [step.trackId]: { type: 'section', grid: changed.value } } }),
+    // The cell keeps how it plays its grid.
+    change: (section) => {
+      const cell = cellAt({ section, trackId: step.trackId })
+      const tweak = cell.type === 'section' ? cell.tweak : undefined
+      const nestedCell: Cell = tweak === undefined ? { type: 'section', grid: changed.value } : { type: 'section', grid: changed.value, tweak }
+      return ok({ ...section, cells: { ...section.cells, [step.trackId]: nestedCell } })
+    },
   })
 }
 

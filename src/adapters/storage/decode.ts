@@ -17,6 +17,8 @@ export const string: Decoder<string> = (value) => (typeof value === 'string' ? o
 export const number: Decoder<number> = (value) =>
   typeof value === 'number' && Number.isFinite(value) ? ok(value) : expected('a finite number')
 
+export const boolean: Decoder<boolean> = (value) => (typeof value === 'boolean' ? ok(value) : expected('true or false'))
+
 export const literal =
   <const L extends string | number>(...values: readonly L[]): Decoder<L> =>
   (value) => {

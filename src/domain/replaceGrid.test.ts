@@ -49,6 +49,22 @@ describe('editsToReplace', () => {
     expect(applyAll({ grid: next, edits: editsToReplace({ current: next, next: emptyGrid }) })).toEqual(emptyGrid)
   })
 
+  it('carries how each cell plays its loop or its nested grid', () => {
+    const tweak = { semitones: 1, pitch: 'keep', time: 'double', gainDb: -2 } as const
+    const grid = composedGrid()
+    const withTweaks = {
+      ...grid,
+      sections: grid.sections.map((section) => ({
+        ...section,
+        cells: Object.fromEntries(
+          Object.entries(section.cells).map(([trackId, cell]) => [trackId, cell.type === 'empty' ? cell : { ...cell, tweak }]),
+        ),
+      })),
+    }
+    expect(JSON.stringify(withTweaks)).toContain('"tweak"')
+    expect(applyAll({ grid: handMade, edits: editsToReplace({ current: handMade, next: withTweaks }) })).toEqual(withTweaks)
+  })
+
   it('carries how many times a section repeats', () => {
     const [first, ...rest] = composedGrid().sections
     if (first === undefined) throw new Error('no section')

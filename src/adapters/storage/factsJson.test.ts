@@ -186,6 +186,20 @@ describe('decodeFacts', () => {
     expect(decodeFacts(roundTrip(facts))).toEqual({ type: 'ok', value: facts })
   })
 
+  it('reads tweaks of cells and of clips', () => {
+    const facts = [
+      {
+        type: 'grid_edited',
+        at: '2026-12-17T01:00:00Z',
+        edit: { type: 'set_cell_tweak', path: [], sectionId: 's', trackId: 't', tweak: { semitones: 2, pitch: 'keep', time: 'half', gainDb: -3 } },
+      },
+      { type: 'clip_tweaked', at: '2026-12-17T01:00:01Z', fragmentId: 'f', tweak: { gainDb: 1.5, formants: true } },
+    ]
+    expect(decodeFacts(roundTrip(facts))).toEqual({ type: 'ok', value: facts })
+    const wrong = [{ ...facts[1], tweak: { gainDb: 0, formants: 'yes' } }]
+    expect(decodeFacts(wrong).type).toBe('failed')
+  })
+
   it('refuses unknown kinds of fact', () => {
     const decoded = decodeFacts([{ type: 'song_deleted', at: 'now' }])
     expect(decoded.type === 'failed' && describePath(decoded.error.path)).toBe('[0].type')

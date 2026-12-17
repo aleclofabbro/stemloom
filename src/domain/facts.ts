@@ -1,6 +1,7 @@
 // The history of a project: an append-only log of facts. The library and the
 // song are not stored, they are what the facts add up to.
 
+import { omit } from 'radashi'
 import { hasCollection, withCollection, withoutCollection, type Collection } from './collections.ts'
 import {
   describedWith,
@@ -24,6 +25,7 @@ import {
   type GridPath,
 } from './grid.ts'
 import type { LibraryFilter } from './library.ts'
+import { isNoClipTweak, noClipTweak, type ClipTweak } from './tweak.ts'
 import { retagged, type TagColor, type TagColors, type TagName, noTagColors } from './tags.ts'
 
 /** A fragment as a fact brings it in; its origin is the kind of fact. */
@@ -94,6 +96,11 @@ export type Fact =
   /** A filter of the library kept under a name, in place of one of that name. Facts written before collections have none. */
   | { readonly type: 'filter_saved'; readonly at: string; readonly name: string; readonly filter: LibraryFilter }
   | { readonly type: 'filter_removed'; readonly at: string; readonly name: string }
+  /**
+   * How a fragment plays in every cell that holds it: only what changes, so
+   * that two changes in quick succession each keep the other's.
+   */
+  | { readonly type: 'clip_tweaked'; readonly at: string; readonly fragmentId: FragmentId; readonly tweak: Partial<ClipTweak> }
   /** A new name for a fragment: what the library and the cells show. */
   | { readonly type: 'fragment_renamed'; readonly at: string; readonly fragmentId: FragmentId; readonly name: string }
   /**
@@ -234,6 +241,7 @@ const undoableFacts: ReadonlySet<Fact['type']> = new Set([
   'filter_removed',
   'fragment_renamed',
   'fragment_removed',
+  'clip_tweaked',
 ])
 
 const isUndoable = (fact: ChangingFact): boolean => undoableFacts.has(fact.type)
@@ -309,6 +317,8 @@ const changeProject = ({ project, fact }: { readonly project: Project; readonly 
       return removeCollection({ project, fact })
     case 'fragment_renamed':
       return renameFragment({ project, fact })
+    case 'clip_tweaked':
+      return tweakClip({ project, fact })
     case 'fragment_removed':
       return removeFragment({ project, fact })
     case 'grid_edited':
@@ -377,6 +387,18 @@ const describeFragment = ({ project, fact }: FactInput<'fragment_described'>): P
 const renameFragment = ({ project, fact }: FactInput<'fragment_renamed'>): Project =>
   changeFragment({ project, fact, change: (fragment) => ({ ...fragment, name: fact.name }) })
 
+// No tweak at all is no tweak: the fragment is as one never tweaked, field and all.
+const tweakClip = ({ project, fact }: FactInput<'clip_tweaked'>): Project =>
+  changeFragment({
+    project,
+    fact,
+    change: (fragment) => {
+      const tweak = { ...(fragment.tweak ?? noClipTweak), ...fact.tweak }
+      const untweaked = omit(fragment, ['tweak'])
+      return isNoClipTweak(tweak) ? untweaked : { ...untweaked, tweak }
+    },
+  })
+
 // Every fragment named must be in the library: a change to some of them only is not the change recorded.
 const changeTags = ({ project, fact }: FactInput<'fragment_tags_changed'>): Project => {
   const missing = fact.fragmentIds.find((fragmentId) => !isInLibrary({ project, fragmentId }))
@@ -391,7 +413,7 @@ const changeTags = ({ project, fact }: FactInput<'fragment_tags_changed'>): Proj
 
 type ChangeFragmentInput = {
   readonly project: Project
-  readonly fact: FactOf<'fragment_described' | 'fragment_renamed'>
+  readonly fact: FactOf<'fragment_described' | 'fragment_renamed' | 'clip_tweaked'>
   readonly change: (fragment: Fragment) => Fragment
 }
 
@@ -466,6 +488,7 @@ const fragmentEntriesOf = (fact: Fact): readonly FragmentEntry[] => {
     case 'filter_saved':
     case 'filter_removed':
     case 'fragment_renamed':
+    case 'clip_tweaked':
     case 'fragment_removed':
     case 'grid_edited':
     case 'song_composed':

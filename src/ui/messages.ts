@@ -11,11 +11,12 @@ import type { SongRenderSource } from '../domain/fragment.ts'
 import type { StemVariant } from '../domain/generation.ts'
 import type { Grid, GridEditProblem, PlayedSection } from '../domain/grid.ts'
 import { keyName } from '../domain/key.ts'
-import { strainsOf, type LoopFit, type UnplayableReason } from '../domain/renderPlan.ts'
+import { gainDbOf, keepsFormants, shiftOf, strainsOf, type LoopFit, type UnplayableReason } from '../domain/renderPlan.ts'
 import type { LeftJoint, RenderProblem } from '../domain/songRender.ts'
 import { offsetOf, type OwnTiming, type Timing } from '../domain/timing.ts'
 import type { TimingFix } from '../domain/timingFixes.ts'
-import { formatBpm, formatClock, formatOffset, formatRate, formatSeconds, formatSemitones } from './format.ts'
+import type { TimeFeel } from '../domain/tweak.ts'
+import { formatBpm, formatClock, formatGain, formatOffset, formatRate, formatSeconds, formatSemitones } from './format.ts'
 
 export type Explanation = { readonly title: string; readonly detail: string | undefined }
 
@@ -106,7 +107,10 @@ export const explainGridEditProblem = (problem: GridEditProblem): string => {
     case 'invalid_track_volume':
     case 'invalid_section_repeat':
     case 'invalid_section_index':
+    case 'invalid_tweak':
       return problem.message
+    case 'cell_empty':
+      return 'That cell is empty: nothing to tweak.'
     case 'path_not_found':
     case 'track_not_found':
     case 'section_not_found':
@@ -139,12 +143,16 @@ const rateTolerance = 0.005
 /** True when the loop plays at a speed that is not its own. */
 export const isRestretched = (fit: LoopFit): boolean => Math.abs(fit.rate - 1) >= rateTolerance
 
-/** The figures under a loop, in words: how long a pass is, how fast it plays, how far it is transposed, what was guessed. */
+/**
+ * The figures under a loop, in words: how long a pass is, how fast it plays,
+ * how far it is transposed, what its cell and clip change, what was guessed.
+ */
 export const explainFit = (fit: LoopFit): string =>
   [
     `One pass lasts ${String(fit.periodBars)} ${fit.periodBars === 1 ? 'bar' : 'bars'} of this section (${formatClock(fit.periodSeconds)}).`,
     isRestretched(fit) ? `${formatRate(fit.rate)}: its speed here, the section tempo over its own.` : undefined,
     explainTransposition(fit),
+    explainGain(fit),
     explainStrain(fit),
     explainGuessedTempo(fit),
   ]
@@ -241,15 +249,53 @@ const explainStrain = (fit: LoopFit): string | undefined => {
   return `In amber: ${parts.join(', and ')}. A loop nearer the section's tempo and key fits it better.`
 }
 
-const explainTransposition = ({ transposition }: LoopFit): string | undefined => {
-  if (transposition.type === 'transpose')
-    return transposition.semitones === 0
-      ? undefined
-      : `${formatSemitones(transposition.semitones)}: semitones it is moved by, to the section key.`
-  // Drums have no notes to move, and in a section without a key nothing is transposed: no need to say it on every cell.
-  return transposition.reason === 'loop_key_unknown'
-    ? 'key?: not transposed, because its key is unknown. Set it in the library.'
-    : undefined
+const explainTransposition = (fit: LoopFit): string | undefined => {
+  const { transposition } = fit
+  const byCell = fit.performance?.semitones ?? 0
+  const more = byCell === 0 ? '' : ` ${formatSemitones(byCell)} of them by this cell.`
+  const formants = keepsFormants(fit) && shiftOf(fit) !== 0 ? ' Its formants are kept: a voice stays the same voice.' : ''
+  switch (transposition.type) {
+    case 'transpose':
+      return shiftOf(fit) === 0 ? undefined : `${formatSemitones(shiftOf(fit))}: semitones it is moved by, to the section key.${more}${formants}`
+    case 'keep_original':
+      // Drums have no notes to move, and in a section without a key nothing is transposed: no need to say it on every cell.
+      return [
+        transposition.reason === 'loop_key_unknown' ? 'key?: not transposed, because its key is unknown. Set it in the library.' : undefined,
+        transposition.reason === 'kept_by_cell' ? 'Kept in its own key by this cell.' : undefined,
+        byCell === 0 ? undefined : `${formatSemitones(byCell)}: semitones this cell moves it by.${formants}`,
+      ]
+        .filter((sentence) => sentence !== undefined)
+        .join(' ') || undefined
+  }
+}
+
+const explainGain = (fit: LoopFit): string | undefined => {
+  const gainDb = gainDbOf(fit)
+  return gainDb === 0 ? undefined : `${formatGain(gainDb)}: louder or softer here, by its clip and this cell.`
+}
+
+/** What a cell's time does to its loop, in a sentence; nothing at normal time. */
+export const explainTimeFeel = (time: TimeFeel): string | undefined => {
+  switch (time) {
+    case 'normal':
+      return undefined
+    case 'half':
+      return '½ time: this cell plays it half as fast, over twice the bars.'
+    case 'double':
+      return '2× time: this cell plays it twice as fast, over half the bars.'
+  }
+}
+
+/** The mark of a cell's time in its line; none at normal time. */
+export const timeFeelMark = (time: TimeFeel): string | undefined => {
+  switch (time) {
+    case 'normal':
+      return undefined
+    case 'half':
+      return '½ time'
+    case 'double':
+      return '2× time'
+  }
 }
 
 export const explainLeftOut = (loops: readonly LeftOutLoop[]): string => {

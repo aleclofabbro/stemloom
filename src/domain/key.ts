@@ -73,8 +73,8 @@ export const allKeys: readonly MusicalKey[] = (['major', 'minor'] as const).flat
 
 // --- transposition ------------------------------------------------------------------
 
-/** Why a loop keeps its notes: drums have none to move, or a key is missing. */
-export type KeepOriginalReason = 'unpitched' | 'loop_key_unknown' | 'section_key_unknown'
+/** Why a loop keeps its notes: drums have none to move, a key is missing, or its cell keeps them. */
+export type KeepOriginalReason = 'unpitched' | 'loop_key_unknown' | 'section_key_unknown' | 'kept_by_cell'
 
 /** How a loop is pitched in a section. A zero shift means it is already in key. */
 export type Transposition =

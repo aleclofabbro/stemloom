@@ -5,6 +5,8 @@
 // section key, restarted every whole number of bars; a
 // loop a little off its declared bars stretched to them in the same pass. A
 // nested grid is planned on its own first, then fitted like any other loop.
+// A cell can play its loop its own way (its tweak: more semitones, its own key,
+// half or double time, a gain), and a clip in every cell (a gain, its formants kept).
 // Seconds and ratios only: the audio adapter executes the plan, the cells show it.
 
 import { barsToSeconds, tempoOfBars, wholeBarsIn } from './bars.ts'
@@ -25,10 +27,11 @@ import {
   type TrackId,
 } from './grid.ts'
 import { pitchOf, type Pitch } from './instrument.ts'
-import { keyStateOf, shareNotes, transpositionFor, unknownKey, type KeyState, type Transposition } from './key.ts'
+import { keyStateOf, semitonesOf, shareNotes, transpositionFor, unknownKey, type KeyState, type Transposition } from './key.ts'
 import { valueOf } from './known.ts'
 import { volumeGainsOf, type TrackGains } from './mix.ts'
 import { loopTempoOf, timingOf, type PlayableTiming, type UntimedReason } from './timing.ts'
+import { performanceOf, speedOf, type ClipTweak, type LoopTweak, type Performance } from './tweak.ts'
 
 // --- the plan ---------------------------------------------------------------------------------
 
@@ -50,6 +53,11 @@ export type LoopFit = {
   readonly sourceSeconds: number
   /** In order; the last one stops with the section. */
   readonly repetitions: readonly Repetition[]
+  /**
+   * What the cell and its clip change on top of the fit: semitones more, a
+   * gain, the formants kept. None when they change nothing: the loop as fitted.
+   */
+  readonly performance?: Performance
 }
 
 export type LoopSource =
@@ -185,7 +193,14 @@ export type LoopToFit = {
 /** What a loop is fitted to: the bars of its section, and the tempo and key it plays in. */
 export type SectionToFit = TempoAndKey & { readonly bars: number }
 
-export type FitLoopInput = { readonly loop: LoopToFit; readonly section: SectionToFit }
+export type FitLoopInput = {
+  readonly loop: LoopToFit
+  readonly section: SectionToFit
+  /** How the cell plays it; none is as the section fits it. */
+  readonly tweak?: LoopTweak | undefined
+  /** How its clip plays in every cell; none for a nested grid, or a clip as it is. */
+  readonly clip?: ClipTweak | undefined
+}
 
 /**
  * A 4-bar loop at 90 BPM in an 8-bar section at 120: played at 4/3 of its
@@ -196,23 +211,47 @@ export type FitLoopInput = { readonly loop: LoopToFit; readonly section: Section
  * short still lands on the grid. Played from its own tempo, what overruns the
  * bars is cut off, what falls short is silence; played from the tempo at which
  * its declared bars last its length (conformed and stretched), it fills them.
+ *
+ * At half time the loop plays at half that speed and lasts twice as many
+ * bars; at double time the opposite. Kept in its own key, it is not moved to
+ * the section's; the cell's semitones come on top, either way.
  */
-export const fitLoop = ({ loop, section }: FitLoopInput): LoopFit => {
-  const rate = section.tempo.bpm / loop.tempo.bpm
-  const periodBars = wholeBarsOf(loop)
+export const fitLoop = ({ loop, section, tweak, clip }: FitLoopInput): LoopFit => {
+  const speed = speedOf(tweak?.time ?? 'normal')
+  const rate = (section.tempo.bpm / loop.tempo.bpm) * speed
+  const periodBars = wholeBarsOf({ loop, speed })
   const periodSeconds = barsToSeconds({ bars: periodBars, tempo: section.tempo })
+  const performance = performanceOf({ cell: tweak, clip })
   return {
     tempo: loop.tempo,
     rate,
-    transposition: transpositionFor({ loopKey: loop.key, loopPitch: loop.pitch, sectionKey: section.key }),
+    transposition:
+      tweak?.pitch === 'keep'
+        ? { type: 'keep_original', reason: 'kept_by_cell' }
+        : transpositionFor({ loopKey: loop.key, loopPitch: loop.pitch, sectionKey: section.key }),
     periodBars,
     periodSeconds,
     sourceSeconds: Math.min(loop.seconds, periodSeconds * rate),
     repetitions: repetitionsIn({ periodBars, section }),
+    ...(performance === undefined ? {} : { performance }),
   }
 }
 
-const wholeBarsOf = ({ tempo, seconds }: LoopToFit): number => wholeBarsIn({ seconds, tempo })
+type WholeBarsOfInput = { readonly loop: LoopToFit; readonly speed: number }
+
+// Played slower, the loop lasts longer, and more of the section's bars.
+const wholeBarsOf = ({ loop: { tempo, seconds }, speed }: WholeBarsOfInput): number =>
+  wholeBarsIn({ seconds: seconds / speed, tempo })
+
+/** The whole shift a fit plays its loop at, in semitones: to the key, and the cell's on top. */
+export const shiftOf = ({ transposition, performance }: Pick<LoopFit, 'transposition' | 'performance'>): number =>
+  semitonesOf(transposition) + (performance?.semitones ?? 0)
+
+/** The gain a fit plays its loop at, in decibels: its clip's and its cell's. */
+export const gainDbOf = ({ performance }: Pick<LoopFit, 'performance'>): number => performance?.gainDb ?? 0
+
+/** Whether a shift keeps the loop's formants. */
+export const keepsFormants = ({ performance }: Pick<LoopFit, 'performance'>): boolean => performance?.formants ?? false
 
 type RepetitionsInput = { readonly periodBars: number; readonly section: SectionToFit }
 
@@ -241,11 +280,16 @@ export type Strain = 'stretched_far' | 'shifted_far'
 // Rates read from tempos are ratios: 120 over 90 is 4/3 to the last digit, or a hair off it.
 const rateTolerance = 1e-9
 
-/** What the fit pushes too far, if anything: the stretch from the loop's own speed, the shift from its own key. */
-export const strainsOf = ({ rate, transposition }: LoopFit): readonly Strain[] => {
+/**
+ * What the fit pushes too far, if anything: the stretch from the loop's own
+ * speed, half or double time included; the shift from its own key, the cell's
+ * semitones included.
+ */
+export const strainsOf = (fit: LoopFit): readonly Strain[] => {
   const { minRate, maxRate, maxSemitones } = comfortableFit
+  const { rate } = fit
   const stretched = rate < minRate - rateTolerance || rate > maxRate + rateTolerance
-  const shifted = transposition.type === 'transpose' && Math.abs(transposition.semitones) > maxSemitones
+  const shifted = Math.abs(shiftOf(fit)) > maxSemitones
   return [...(stretched ? ['stretched_far' as const] : []), ...(shifted ? ['shifted_far' as const] : [])]
 }
 
@@ -258,19 +302,20 @@ const planCell = ({ cell, section, library }: PlanCellInput): CellPlan => {
     case 'empty':
       return { type: 'silent' }
     case 'loop':
-      return planFragmentLoop({ fragmentId: cell.fragmentId, section, library })
+      return planFragmentLoop({ fragmentId: cell.fragmentId, tweak: cell.tweak, section, library })
     case 'section':
-      return planNestedLoop({ grid: cell.grid, section, library })
+      return planNestedLoop({ grid: cell.grid, tweak: cell.tweak, section, library })
   }
 }
 
 type PlanFragmentLoopInput = {
   readonly fragmentId: FragmentId
+  readonly tweak: LoopTweak | undefined
   readonly section: PlayedSection
   readonly library: readonly Fragment[]
 }
 
-const planFragmentLoop = ({ fragmentId, section, library }: PlanFragmentLoopInput): CellPlan => {
+const planFragmentLoop = ({ fragmentId, tweak, section, library }: PlanFragmentLoopInput): CellPlan => {
   const fragment = library.find(({ id }) => id === fragmentId)
   if (fragment === undefined) return { type: 'unplayable', reason: { type: 'fragment_missing', fragmentId } }
   const { audio, metadata, name } = fragment
@@ -288,6 +333,8 @@ const planFragmentLoop = ({ fragmentId, section, library }: PlanFragmentLoopInpu
         seconds: audio.audibleSeconds,
       },
       section,
+      tweak,
+      clip: fragment.tweak,
     }),
   }
 }
@@ -298,13 +345,18 @@ type UntimedReasonInput = { readonly reason: UntimedReason; readonly seconds: nu
 const untimedReason = ({ reason, seconds }: UntimedReasonInput): UnplayableReason =>
   reason === 'no_length' ? { type: 'tempo_unknown' } : { type: 'not_a_loop', seconds }
 
-type PlanNestedLoopInput = { readonly grid: Grid; readonly section: PlayedSection; readonly library: readonly Fragment[] }
+type PlanNestedLoopInput = {
+  readonly grid: Grid
+  readonly tweak: LoopTweak | undefined
+  readonly section: PlayedSection
+  readonly library: readonly Fragment[]
+}
 
 // A nested grid is a loop as long as its sections, in as many bars as they
 // count: its tempo is the one at which those bars last that long, which is the
 // tempo of its sections when they share one. It sits in the section that
 // holds it: what it inherits, it inherits from there, and is fitted to it unchanged.
-const planNestedLoop = ({ grid, section, library }: PlanNestedLoopInput): CellPlan => {
+const planNestedLoop = ({ grid, tweak, section, library }: PlanNestedLoopInput): CellPlan => {
   const within = { tempo: section.tempo, key: section.key }
   const sections = planGrid({ grid, within, library })
   if (!playsAnything(sections)) return { type: 'unplayable', reason: { type: 'nested_empty' } }
@@ -323,6 +375,7 @@ const planNestedLoop = ({ grid, section, library }: PlanNestedLoopInput): CellPl
         seconds,
       },
       section,
+      tweak,
     }),
   }
 }

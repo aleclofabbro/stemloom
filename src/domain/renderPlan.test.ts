@@ -3,14 +3,18 @@ import { unknownMetadata, type Conform, type Fragment } from './fragment.ts'
 import { applyGridEdit, emptyGrid, inheritedParams, own, type Grid, type GridEdit, type SectionParams } from './grid.ts'
 import { declaredKey, unknownKey, type KeyState } from './key.ts'
 import { declaredIfAny, unknown, type Known } from './known.ts'
+import { noLoopTweak, type LoopTweak } from './tweak.ts'
 import {
   fitLoop,
+  gainDbOf,
+  keepsFormants,
   passesOf,
   planBars,
   planGrid,
   planSeconds,
   playsAnything,
   sectionsInScope,
+  shiftOf as shiftOfFit,
   soundOf,
   strainsOf,
   timelineOf,
@@ -531,3 +535,98 @@ describe('strainsOf', () => {
     expect(strainsOf({ ...fitAt(1, 0), transposition: { type: 'keep_original', reason: 'unpitched' } })).toEqual([])
   })
 })
+
+describe('a cell played its own way', () => {
+  const tweakOf = (tweak: Partial<LoopTweak>): LoopTweak => ({ ...noLoopTweak, ...tweak })
+  const tweaked = (tweak: Partial<LoopTweak>, trackId = 'a'): GridEdit => ({
+    type: 'set_cell_tweak',
+    path: [],
+    sectionId: 'chorus',
+    trackId,
+    tweak: tweakOf(tweak),
+  })
+  const twoDrums = build([...editsOf(song), loopIn('drums', 'b')])
+
+  it('moves only its own cell by the semitones it adds, on top of the move to the key', () => {
+    const plan = planGrid({ grid: build([...editsOf(twoDrums), tweaked({ semitones: 2 })]), library })
+    expect(fitOf(plan, 'a')).toMatchObject({ transposition: { type: 'transpose', semitones: 3 }, performance: { semitones: 2 } })
+    expect(totalShift(fitOf(plan, 'a'))).toBe(5)
+    expect(fitOf(plan, 'b')).toEqual(fitOf(planGrid({ grid: twoDrums, library }), 'b'))
+  })
+
+  it('keeps a loop in its own key, and still adds the semitones', () => {
+    const fit = fitOf(planGrid({ grid: build([...editsOf(song), tweaked({ pitch: 'keep', semitones: -1 })]), library }), 'a')
+    expect(fit?.transposition).toEqual({ type: 'keep_original', reason: 'kept_by_cell' })
+    expect(totalShift(fit)).toBe(-1)
+  })
+
+  it('plays at half time: half as fast, over twice the bars', () => {
+    const fit = fitOf(planGrid({ grid: build([...editsOf(song), tweaked({ time: 'half' })]), library }), 'a')
+    expect(fit?.rate).toBeCloseTo(2 / 3, 12)
+    expect(fit?.periodBars).toBe(8)
+    expect(fit?.periodSeconds).toBe(16)
+    expect(fit?.sourceSeconds).toBeCloseTo(fourBarsAt90, 12)
+    expect(fit?.repetitions).toEqual([{ startSeconds: 0, seconds: 16 }])
+  })
+
+  it('plays at double time: twice as fast, over half the bars', () => {
+    const fit = fitOf(planGrid({ grid: build([...editsOf(song), tweaked({ time: 'double' })]), library }), 'a')
+    expect(fit?.rate).toBeCloseTo(8 / 3, 12)
+    expect(fit?.periodBars).toBe(2)
+    expect(fit?.repetitions).toHaveLength(4)
+  })
+
+  it('adds the gain of its clip to its own, and keeps the clip’s formants', () => {
+    const clipped = library.map((each) => (each.id === 'drums' ? { ...each, tweak: { gainDb: -3, formants: true } } : each))
+    const fit = fitOf(planGrid({ grid: build([...editsOf(song), tweaked({ gainDb: 2 })]), library: clipped }), 'a')
+    expect(fit?.performance).toEqual({ semitones: 0, gainDb: -1, formants: true })
+    expect(gainDbOf(fit ?? fitAt1)).toBe(-1)
+    expect(keepsFormants(fit ?? fitAt1)).toBe(true)
+  })
+
+  it('tweaks a nested section as one loop', () => {
+    const into = [{ sectionId: 'chorus', trackId: 'b' }] as const
+    const grid = build([
+      ...editsOf(song),
+      { type: 'set_cell', path: [], sectionId: 'chorus', trackId: 'b', content: { type: 'section' } },
+      { type: 'add_track', path: into, track: { id: 'inner', name: 'Inner' } },
+      { type: 'add_section', path: into, sectionId: 'in', params: { ...chorus, bars: 2 } },
+      { type: 'set_cell', path: into, sectionId: 'in', trackId: 'inner', content: { type: 'loop', fragmentId: 'keys' } },
+      tweaked({ time: 'half', semitones: 12 }, 'b'),
+      // Edited inside, the cell keeps how it plays its grid.
+      { type: 'rename_track', path: into, trackId: 'inner', name: 'Keys' },
+    ])
+    const fit = fitOf(planGrid({ grid, library }), 'b')
+    expect(fit).toMatchObject({ rate: 0.5, periodBars: 4, performance: { semitones: 12 } })
+  })
+
+  it('says a cell is moved too far when its semitones take it past five', () => {
+    const fit = fitOf(planGrid({ grid: build([...editsOf(song), tweaked({ semitones: 3 })]), library }), 'a')
+    expect(strainsOf(fit ?? fitAt1)).toEqual(['shifted_far'])
+    const back = fitOf(planGrid({ grid: build([...editsOf(song), tweaked({ semitones: -3 })]), library }), 'a')
+    expect(strainsOf(back ?? fitAt1)).toEqual([])
+  })
+
+  it('says half time stretches a loop further than it sounds like itself', () => {
+    const fit = fitOf(planGrid({ grid: build([...editsOf(song), tweaked({ time: 'half' })]), library }), 'a')
+    expect(strainsOf(fit ?? fitAt1)).toEqual(['stretched_far'])
+  })
+
+  it('sounds as before with no tweak at all', () => {
+    const plain = planGrid({ grid: song, library })
+    expect(soundOf(planGrid({ grid: build([...editsOf(song), tweaked({})]), library }))).toBe(soundOf(plain))
+    expect(fitOf(plain, 'a')).not.toHaveProperty('performance')
+  })
+})
+
+const fitAt1: LoopFit = {
+  tempo: { type: 'declared', bpm: 90 },
+  rate: 1,
+  transposition: { type: 'transpose', semitones: 0 },
+  periodBars: 4,
+  periodSeconds: 8,
+  sourceSeconds: 8,
+  repetitions: [],
+}
+
+const totalShift = (fit: LoopFit | undefined): number | undefined => (fit === undefined ? undefined : shiftOfFit(fit))
