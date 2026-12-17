@@ -11,6 +11,7 @@ import type { FragmentMetadata } from './fragment.ts'
 import type { Genre } from './genre.ts'
 import type { MusicalKey } from './key.ts'
 import { declared } from './known.ts'
+import type { TagName } from './tags.ts'
 
 // --- a loop as a score ---------------------------------------------------------------------------
 
@@ -36,6 +37,8 @@ export type DemoLoop = {
   /** Stable from visit to visit: the pack is added once, however often it is asked for. */
   readonly id: string
   readonly name: string
+  /** What it plays in a song and how it feels: the library groups them as `role/…` and `mood/…`. */
+  readonly tags: readonly TagName[]
   readonly instrument: string
   readonly genre: Genre
   readonly bpm: number
@@ -121,6 +124,7 @@ const lofiLoops: readonly DemoLoop[] = [
     ...lofi,
     id: 'demo-lofi-drums-dusty',
     name: 'Dusty drums',
+    tags: ['role/groove', 'mood/dusty'],
     instrument: 'drums',
     peak: 0.8,
     bars: 2,
@@ -134,6 +138,7 @@ const lofiLoops: readonly DemoLoop[] = [
     ...lofi,
     id: 'demo-lofi-drums-lazy',
     name: 'Lazy drums',
+    tags: ['role/groove', 'mood/mellow'],
     instrument: 'drums',
     peak: 0.8,
     bars: 2,
@@ -147,6 +152,7 @@ const lofiLoops: readonly DemoLoop[] = [
     ...lofi,
     id: 'demo-lofi-bass-round',
     name: 'Round bass',
+    tags: ['role/groove', 'mood/mellow'],
     instrument: 'bass',
     peak: 0.7,
     bars: 4,
@@ -168,6 +174,7 @@ const lofiLoops: readonly DemoLoop[] = [
     ...lofi,
     id: 'demo-lofi-bass-long',
     name: 'Long bass',
+    tags: ['role/groove', 'mood/mellow'],
     instrument: 'bass',
     peak: 0.7,
     bars: 4,
@@ -187,6 +194,7 @@ const lofiLoops: readonly DemoLoop[] = [
     ...lofi,
     id: 'demo-lofi-keys-chords',
     name: 'Electric piano chords',
+    tags: ['role/harmony', 'mood/mellow'],
     instrument: 'keys',
     peak: 0.5,
     bars: 4,
@@ -206,6 +214,7 @@ const lofiLoops: readonly DemoLoop[] = [
     ...lofi,
     id: 'demo-lofi-keys-broken',
     name: 'Broken chords',
+    tags: ['role/harmony', 'mood/dusty'],
     instrument: 'keys',
     peak: 0.5,
     bars: 4,
@@ -225,6 +234,7 @@ const lofiLoops: readonly DemoLoop[] = [
     ...lofi,
     id: 'demo-lofi-lead-night',
     name: 'Night pluck',
+    tags: ['role/melody', 'mood/dark'],
     instrument: 'lead',
     peak: 0.42,
     bars: 4,
@@ -253,6 +263,7 @@ const lofiLoops: readonly DemoLoop[] = [
     ...lofi,
     id: 'demo-lofi-pad-warm',
     name: 'Warm pad',
+    tags: ['role/harmony', 'mood/warm'],
     instrument: 'pad',
     peak: 0.3,
     bars: 4,
@@ -283,6 +294,7 @@ const houseLoops: readonly DemoLoop[] = [
     ...house,
     id: 'demo-house-drums-floor',
     name: 'Four on the floor',
+    tags: ['role/groove', 'mood/driving'],
     instrument: 'drums',
     peak: 0.8,
     bars: 2,
@@ -296,6 +308,7 @@ const houseLoops: readonly DemoLoop[] = [
     ...house,
     id: 'demo-house-bass-offbeat',
     name: 'Offbeat bass',
+    tags: ['role/groove', 'mood/driving'],
     instrument: 'bass',
     peak: 0.7,
     bars: 4,
@@ -322,6 +335,7 @@ const houseLoops: readonly DemoLoop[] = [
     ...house,
     id: 'demo-house-keys-stabs',
     name: 'Chord stabs',
+    tags: ['role/harmony', 'mood/bright'],
     instrument: 'keys',
     peak: 0.5,
     bars: 4,
@@ -343,6 +357,7 @@ const houseLoops: readonly DemoLoop[] = [
     ...house,
     id: 'demo-house-lead-arp',
     name: 'Minor arpeggio',
+    tags: ['role/melody', 'mood/dark'],
     instrument: 'lead',
     peak: 0.42,
     bars: 4,

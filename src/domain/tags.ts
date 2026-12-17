@@ -5,8 +5,10 @@
 // fragment having to be in only one. Each tag has a colour of a small
 // palette, picked from its name until someone picks another.
 
+import type { Collection } from './collections.ts'
 import type { Fact } from './facts.ts'
 import type { Fragment, FragmentId } from './fragment.ts'
+import { tagRenamedInFilter } from './library.ts'
 
 /** A tag as written by `tagNamed`: lower case, single spaces, no blank parts around its slashes. */
 export type TagName = string
@@ -80,25 +82,33 @@ export const retagged = ({ tags, add, remove }: RetaggedInput): readonly TagName
 export type TagRenamingInput = {
   readonly library: readonly Fragment[]
   readonly colors: TagColors
+  /** The collections whose filters name the tag ask for the new name instead. */
+  readonly collections: readonly Collection[]
   readonly from: TagName
   readonly to: TagName
   readonly at: string
 }
 
 /**
- * Renaming a tag is changing it on every fragment that has it, in one step:
- * the facts share their moment, so one Undo takes them all back. A colour
- * picked for the old name goes with it, unless the new name has its own.
- * No facts when nothing changes.
+ * Renaming a tag is changing it on every fragment that has it, and in every
+ * collection that asks for it, in one step: the facts share their moment, so
+ * one Undo takes them all back. A colour picked for the old name goes with it,
+ * unless the new name has its own. No facts when nothing changes.
  */
-export const tagRenaming = ({ library, colors, from, to, at }: TagRenamingInput): readonly Fact[] => {
+export const tagRenaming = ({ library, colors, collections, from, to, at }: TagRenamingInput): readonly Fact[] => {
+  if (from === to) return []
   const fragmentIds: readonly FragmentId[] = library.filter(({ tags }) => tags.includes(from)).map(({ id }) => id)
-  if (from === to || fragmentIds.length === 0) return []
+  const refiled = collections.flatMap(({ name, filter }): readonly Fact[] => {
+    const renamed = tagRenamedInFilter({ filter, from, to })
+    return renamed === filter ? [] : [{ type: 'filter_saved', at, name, filter: renamed }]
+  })
+  if (fragmentIds.length === 0 && refiled.length === 0) return []
   const picked = colors[from]
   const keepColor = picked !== undefined && colors[to] === undefined
   return [
-    { type: 'fragment_tags_changed', at, fragmentIds, add: [to], remove: [from] },
+    ...(fragmentIds.length > 0 ? [{ type: 'fragment_tags_changed', at, fragmentIds, add: [to], remove: [from] } as const] : []),
     ...(keepColor ? [{ type: 'tag_styled', at, tag: to, color: picked } as const] : []),
+    ...refiled,
   ]
 }
 

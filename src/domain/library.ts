@@ -46,6 +46,19 @@ export type LibraryFilter = {
 /** The filter that lets everything through. */
 export const noFilter: LibraryFilter = {}
 
+export type TagRenamedInFilterInput = { readonly filter: LibraryFilter; readonly from: TagName; readonly to: TagName }
+
+/**
+ * The filter asking for the new name where it asked for the old one, each tag
+ * once under each rule. The same filter, unchanged, when it does not name the old tag.
+ */
+export const tagRenamedInFilter = ({ filter, from, to }: TagRenamedInFilterInput): LibraryFilter => {
+  const { tags } = filter
+  if (tags === undefined || ![tags.all, tags.any, tags.none].some((rule) => rule.includes(from))) return filter
+  const renamed = (rule: readonly TagName[]) => [...new Set(rule.map((tag) => (tag === from ? to : tag)))]
+  return { ...filter, tags: { all: renamed(tags.all), any: renamed(tags.any), none: renamed(tags.none) } }
+}
+
 export type SearchLibraryInput = { readonly fragments: readonly Fragment[]; readonly filter: LibraryFilter }
 
 export const searchLibrary = ({ fragments, filter }: SearchLibraryInput): readonly Fragment[] =>

@@ -35,6 +35,23 @@ describe('decodeFacts', () => {
     })
   })
 
+  it('reads a demo loop written before tags with none', () => {
+    const decoded = decodeFacts([
+      {
+        type: 'demo_loop_added',
+        at: 't',
+        fragment: {
+          id: 'a',
+          name: 'A',
+          audio: { id: 'a', format: 'wav', audibleSeconds: 4 },
+          metadata: { bpm: { type: 'declared', bpm: 120, source: 'demo' }, key: { type: 'unknown' }, bars: 2 },
+        },
+      },
+    ])
+    const fact = decoded.type === 'ok' ? decoded.value[0] : undefined
+    expect(fact?.type === 'demo_loop_added' && fact.tags).toEqual([])
+  })
+
   it('reads a correction of the first version as a description of every field', () => {
     const corrected = {
       type: 'fragment_metadata_corrected',

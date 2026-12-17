@@ -23,7 +23,7 @@ import { knownGenres } from '../../domain/genre.ts'
 import { cellsPlaying } from '../../domain/grid.ts'
 import { commonInstruments, pitchOf } from '../../domain/instrument.ts'
 import { valueOf } from '../../domain/known.ts'
-import { searchLibrary } from '../../domain/library.ts'
+import { searchLibrary, tagRenamedInFilter } from '../../domain/library.ts'
 import { tagsInLibrary, type TagChange } from '../../domain/tags.ts'
 import { CreatePanel } from '../create/CreatePanel.tsx'
 import { idleRequest, type RequestState } from '../create/requestState.ts'
@@ -122,7 +122,11 @@ export const LibraryPanel = ({
       })
     },
     rename: ({ from, to }) => {
-      void renameTag({ ports: session.ports, library, colors: tagColors, from, to }).then(session.record)
+      const { collections } = session.project
+      void renameTag({ ports: session.ports, library, colors: tagColors, collections, from, to }).then(session.record)
+      // The filters in use ask for the new name too: the rows they showed stay in sight.
+      const { tags: renamed = filterForm.tags } = tagRenamedInFilter({ filter: { tags: filterForm.tags }, from, to })
+      setFilterForm({ ...filterForm, tags: renamed })
     },
   }
 

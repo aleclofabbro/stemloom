@@ -89,5 +89,6 @@ const factOfStoredDemoLoop = async ({ ports, loop, at }: StoreDemoLoopInput): Pr
       audio: { id: loop.id, format: stored.audio.format, audibleSeconds: measure.seconds },
       metadata: demoMetadataOf(loop),
     },
+    tags: loop.tags,
   }
 }

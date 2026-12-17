@@ -123,11 +123,11 @@ const gridEdit = tagged({
 })
 
 const factShapes = tagged({
-  // Facts written before tags have none.
+  // Facts written before tags have none (here and for the demo loops).
   fragment_imported: object({ at: string, fragment: fragmentEntry, fileName: string, tags: withDefault({ decode: array(string), fallback: [] }) }),
   loop_generated: object({ at: string, fragment: fragmentEntry, brief: string }),
   section_generated: object({ at: string, fragment: fragmentEntry, prompt: string }),
-  demo_loop_added: object({ at: string, fragment: fragmentEntry }),
+  demo_loop_added: object({ at: string, fragment: fragmentEntry, tags: withDefault({ decode: array(string), fallback: [] }) }),
   song_rendered: object({
     at: string,
     fragment: fragmentEntry,

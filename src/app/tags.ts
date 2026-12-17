@@ -1,6 +1,7 @@
 // Tagging fragments: tags put on and taken off, a colour picked for a tag, a
 // tag renamed across the library. Each is appended to the log, then folded.
 
+import type { Collection } from '../domain/collections.ts'
 import type { Fact } from '../domain/facts.ts'
 import type { Fragment, FragmentId } from '../domain/fragment.ts'
 import { tagRenaming, type TagChange, type TagColor, type TagColors, type TagName } from '../domain/tags.ts'
@@ -27,13 +28,14 @@ export type RenameTagInput = {
   readonly ports: AppPorts
   readonly library: readonly Fragment[]
   readonly colors: TagColors
+  readonly collections: readonly Collection[]
   readonly from: TagName
   readonly to: TagName
 }
 
-/** The tag changed on every fragment that has it, its colour along: one step. */
-export const renameTag = async ({ ports, library, colors, from, to }: RenameTagInput): Promise<readonly Fact[]> => {
-  const facts = tagRenaming({ library, colors, from, to, at: ports.now() })
+/** The tag changed on every fragment that has it and in every collection, its colour along: one step. */
+export const renameTag = async ({ ports, library, colors, collections, from, to }: RenameTagInput): Promise<readonly Fact[]> => {
+  const facts = tagRenaming({ library, colors, collections, from, to, at: ports.now() })
   if (facts.length > 0) await ports.store.appendFacts(facts)
   return facts
 }

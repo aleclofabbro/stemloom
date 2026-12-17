@@ -82,7 +82,7 @@ const entry = (id: string): FragmentEntry => ({
   metadata: unknownMetadata,
 })
 
-const library: readonly Fact[] = ['a', 'b', 'c'].map((id) => ({ type: 'demo_loop_added', at: 't0', fragment: entry(id) }))
+const library: readonly Fact[] = ['a', 'b', 'c'].map((id) => ({ type: 'demo_loop_added', at: 't0', fragment: entry(id), tags: [] }))
 
 const tagsOf = (facts: readonly Fact[]): Record<string, readonly string[]> =>
   Object.fromEntries(foldFacts(facts).library.map(({ id, tags }) => [id, tags]))
@@ -126,6 +126,11 @@ describe('fragment_tags_changed', () => {
     const imported: Fact = { type: 'fragment_imported', at: 't1', fragment: entry('d'), fileName: 'd.wav', tags: ['pack/vol1'] }
     expect(tagsOf([imported])['d']).toEqual(['pack/vol1'])
   })
+
+  it('brings in a demo loop with the tags the pack gives it', () => {
+    const demo: Fact = { type: 'demo_loop_added', at: 't1', fragment: entry('d'), tags: ['mood/warm'] }
+    expect(tagsOf([demo])['d']).toEqual(['mood/warm'])
+  })
 })
 
 describe('tag_styled', () => {
@@ -140,30 +145,44 @@ describe('tagRenaming', () => {
   const tagged = foldFacts([...library, changed('t1', ['a', 'b'], ['drums']), changed('t1', ['c'], ['bass'])])
 
   it('changes the tag on every fragment that has it, in one step', () => {
-    const renaming = tagRenaming({ library: tagged.library, colors: {}, from: 'drums', to: 'beats', at: 't5' })
+    const renaming = tagRenaming({ library: tagged.library, colors: {}, collections: [], from: 'drums', to: 'beats', at: 't5' })
     const facts = [...library, changed('t1', ['a', 'b'], ['drums']), changed('t1', ['c'], ['bass']), ...renaming]
     expect(tagsOf(facts)).toEqual({ a: ['beats'], b: ['beats'], c: ['bass'] })
     expect(tagsOf([...facts, { type: 'step_undone', at: 't6' }])).toEqual({ a: ['drums'], b: ['drums'], c: ['bass'] })
   })
 
   it('takes the colour picked for the old name along, unless the new name has its own', () => {
-    expect(tagRenaming({ library: tagged.library, colors: { drums: 2 }, from: 'drums', to: 'beats', at: 't5' })).toContainEqual({
+    expect(tagRenaming({ library: tagged.library, colors: { drums: 2 }, collections: [], from: 'drums', to: 'beats', at: 't5' })).toContainEqual({
       type: 'tag_styled',
       at: 't5',
       tag: 'beats',
       color: 2,
     })
-    const both = tagRenaming({ library: tagged.library, colors: { drums: 2, bass: 6 }, from: 'drums', to: 'bass', at: 't5' })
+    const both = tagRenaming({ library: tagged.library, colors: { drums: 2, bass: 6 }, collections: [], from: 'drums', to: 'bass', at: 't5' })
     expect(both.map(({ type }) => type)).toEqual(['fragment_tags_changed'])
   })
 
   it('merges into a tag that exists', () => {
-    const renaming = tagRenaming({ library: tagged.library, colors: {}, from: 'bass', to: 'drums', at: 't5' })
+    const renaming = tagRenaming({ library: tagged.library, colors: {}, collections: [], from: 'bass', to: 'drums', at: 't5' })
     expect(tagsOf([...library, changed('t1', ['a', 'b'], ['drums']), changed('t1', ['c'], ['bass']), ...renaming])['c']).toEqual(['drums'])
   })
 
   it('records nothing for the same name, or a tag nobody has', () => {
-    expect(tagRenaming({ library: tagged.library, colors: {}, from: 'drums', to: 'drums', at: 't5' })).toEqual([])
-    expect(tagRenaming({ library: tagged.library, colors: {}, from: 'ghost', to: 'x', at: 't5' })).toEqual([])
+    expect(tagRenaming({ library: tagged.library, colors: {}, collections: [], from: 'drums', to: 'drums', at: 't5' })).toEqual([])
+    expect(tagRenaming({ library: tagged.library, colors: {}, collections: [], from: 'ghost', to: 'x', at: 't5' })).toEqual([])
+  })
+
+  it('asks for the new name in the collections that asked for the old one, in the same step', () => {
+    const saved: Fact = { type: 'filter_saved', at: 't2', name: 'Beats', filter: { tags: { all: ['drums'], any: [], none: ['bass'] } } }
+    const other: Fact = { type: 'filter_saved', at: 't3', name: 'Low', filter: { tags: { all: ['bass'], any: [], none: [] } } }
+    const before = [...library, changed('t1', ['a', 'b'], ['drums']), saved, other]
+    const project = foldFacts(before)
+    const renaming = tagRenaming({ ...project, colors: {}, from: 'drums', to: 'beats', at: 't5' })
+    expect(renaming.filter(({ type }) => type === 'filter_saved')).toEqual([
+      { type: 'filter_saved', at: 't5', name: 'Beats', filter: { tags: { all: ['beats'], any: [], none: ['bass'] } } },
+    ])
+    const renamed = foldFacts([...before, ...renaming])
+    expect(renamed.collections.map(({ filter }) => filter.tags?.all)).toEqual([['beats'], ['bass']])
+    expect(foldFacts([...before, ...renaming, { type: 'step_undone', at: 't6' }]).collections).toEqual(project.collections)
   })
 })
