@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { editGrid } from '../../app/editGrid.ts'
 import { separateStemsOf } from '../../app/generate.ts'
 import { importAudioFiles, type FileToImport, type ImportOutcome } from '../../app/importFiles.ts'
-import { describeFragment, removeFragment, renameFragment } from '../../app/project.ts'
+import { describeFragment, removeFragment, renameFragment, tweakClip } from '../../app/project.ts'
 import { removeCollection, saveCollection } from '../../app/collections.ts'
 import { changeTags, renameTag, styleTag } from '../../app/tags.ts'
 import type { Collection } from '../../domain/collections.ts'
@@ -454,6 +454,11 @@ export const LibraryPanel = ({
                 }}
                 onRename={(name) => {
                   void rename({ fragment, name })
+                }}
+                onTweak={(tweak) => {
+                  void tweakClip({ ports: session.ports, fragmentId: fragment.id, tweak }).then((fact) => {
+                    session.record([fact])
+                  })
                 }}
                 cellsPlaying={cellsPlaying({ grid: session.project.song, fragmentId: fragment.id })}
                 onRemove={() => {

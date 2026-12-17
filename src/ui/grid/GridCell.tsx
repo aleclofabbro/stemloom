@@ -2,7 +2,8 @@
 // it is fitted), or a nested section (a small map of its own grid). A fragment
 // dragged from the library drops into any cell, and so does another cell,
 // dragged with Alt held, moved or copied; the same is done without dragging,
-// by picking one and pressing the other. The figures at its foot open into
+// by picking one and pressing the other. Its menu opens a small panel that
+// tweaks how this cell plays what it holds. The figures at its foot open into
 // words when pressed. Across the cell runs the section's time: shift+click
 // moves the cursor there, on any cell, the nested section's map included.
 
@@ -11,15 +12,24 @@ import { useState } from 'preact/hooks'
 import type { BrowserClips } from '../../adapters/audio/browserClips.ts'
 import type { AudioId, FragmentId } from '../../domain/fragment.ts'
 import { cellAt, type Cell, type Grid, type GridStep } from '../../domain/grid.ts'
-import type { Transposition } from '../../domain/key.ts'
-import { strainsOf, type CellPlan, type LoopFit, type UnplayableReason } from '../../domain/renderPlan.ts'
+import { gainDbOf, keepsFormants, shiftOf, strainsOf, type CellPlan, type LoopFit, type UnplayableReason } from '../../domain/renderPlan.ts'
 import type { PlayableTiming } from '../../domain/timing.ts'
-import { formatBpm, formatRate, formatSemitones } from '../format.ts'
+import { noLoopTweak, type LoopTweak } from '../../domain/tweak.ts'
+import { formatBpm, formatGain, formatRate, formatSemitones } from '../format.ts'
 import { draggedFragmentId, isDraggingFragment } from '../library/fragmentDrag.ts'
 import { draggedCell, isDraggingCell, startCellDrag } from './cellDrag.ts'
-import { explainFit, explainTimingInCell, explainUnplayable, isRestretched, timingMark } from '../messages.ts'
+import {
+  explainFit,
+  explainTimeFeel,
+  explainTimingInCell,
+  explainUnplayable,
+  isRestretched,
+  timeFeelMark,
+  timingMark,
+} from '../messages.ts'
 import { Menu } from '../shell/Menu.tsx'
 import { fractionAcross, isSeekClick, keepSelectionOnSeek, seekHint } from '../shell/seekGesture.ts'
+import { LoopTweakPanel } from '../tweak/TweakPanels.tsx'
 import { Waveform } from '../waveform/Waveform.tsx'
 import { threadClass } from './thread.ts'
 
@@ -44,6 +54,8 @@ export type CellAction =
   | { readonly type: 'place' }
   /** Another cell of the grid was dropped here. */
   | { readonly type: 'take'; readonly from: GridStep; readonly stays: boolean }
+  /** How it plays what it holds, changed: only what changes. */
+  | { readonly type: 'tweak'; readonly tweak: Partial<LoopTweak> }
 
 type GridCellProps = {
   /** "Drums in Verse": names the cell for assistive technology. */
@@ -73,6 +85,14 @@ export const GridCell = ({ label, at, thread, silenced, cell, plan, clips, targe
   }
   const pick = (stays: boolean) => {
     onAction({ type: 'pick', stays })
+  }
+  const [tweaking, setTweaking] = useState(false)
+  const filled: FilledCellProps = {
+    onClear: clear,
+    onPick: pick,
+    onTweak: () => {
+      setTweaking(!tweaking)
+    },
   }
   const states = `${silenced ? ' is-silenced' : ''}${plan.type === 'unplayable' ? ' is-unplayable' : ''}${droppingHere ? ' is-dropping' : ''}${target.type === 'none' ? '' : ` is-${target.type}`}`
   return (
@@ -123,9 +143,19 @@ export const GridCell = ({ label, at, thread, silenced, cell, plan, clips, targe
           }}
         />
       ) : null}
-      {cell.type === 'loop' ? <LoopCell plan={plan} clips={clips} onClear={clear} onPick={pick} /> : null}
-      {cell.type === 'section' ? (
-        <NestedCell grid={cell.grid} plan={plan} onOpen={onOpen} onClear={clear} onPick={pick} />
+      {cell.type === 'loop' ? <LoopCell plan={plan} tweak={cell.tweak} clips={clips} {...filled} /> : null}
+      {cell.type === 'section' ? <NestedCell grid={cell.grid} tweak={cell.tweak} plan={plan} onOpen={onOpen} {...filled} /> : null}
+      {tweaking && cell.type !== 'empty' ? (
+        <LoopTweakPanel
+          name={cell.type === 'loop' && plan.type === 'loop' && plan.source.type === 'fragment' ? plan.source.name : 'Nested section'}
+          tweak={cell.tweak ?? noLoopTweak}
+          onChange={(tweak) => {
+            onAction({ type: 'tweak', tweak })
+          }}
+          onClose={() => {
+            setTweaking(false)
+          }}
+        />
       ) : null}
       {target.type === 'place' ? (
         <button
@@ -147,9 +177,10 @@ export const GridCell = ({ label, at, thread, silenced, cell, plan, clips, targe
 /** Marks the button of a cell that takes what is being placed: the arrow keys move among them. */
 export const cellTargetAttribute = 'data-cell-target'
 
-// Shift+click seeks from the cell's surface, its waveform and the nested map; its buttons and menu keep the press.
+// Shift+click seeks from the cell's surface, its waveform and the nested map; its buttons, menu and panel keep the press.
 const seeksFrom = (target: EventTarget | null): boolean =>
-  target instanceof Element && (target.closest('.nested') !== null || target.closest('button, input, select, .menu, .cell__explained') === null)
+  target instanceof Element &&
+  (target.closest('.nested') !== null || target.closest('button, input, select, label, .menu, .cell__explained, .cell__tweak') === null)
 
 type DroppedOfInput = { readonly data: DataTransfer; readonly copies: boolean }
 
@@ -188,24 +219,30 @@ type FilledCellProps = {
   readonly onClear: () => void
   /** Picks the content up, to move it, or to copy it when it stays. */
   readonly onPick: (stays: boolean) => void
+  /** Opens or closes its tweak panel. */
+  readonly onTweak: () => void
 }
 
-type LoopCellProps = FilledCellProps & { readonly plan: CellPlan; readonly clips: BrowserClips }
+type LoopCellProps = FilledCellProps & {
+  readonly plan: CellPlan
+  readonly tweak: LoopTweak | undefined
+  readonly clips: BrowserClips
+}
 
-const LoopCell = ({ plan, clips, onClear, onPick }: LoopCellProps) => {
+const LoopCell = ({ plan, tweak, clips, onClear, onPick, onTweak }: LoopCellProps) => {
   if (plan.type !== 'loop' || plan.source.type !== 'fragment')
     return (
       <>
-        <CellTitle name="Loop" onClear={onClear} onPick={onPick} />
+        <CellTitle name="Loop" onClear={onClear} onPick={onPick} onTweak={onTweak} />
         <div class="cell__silence" aria-hidden="true" />
         {plan.type === 'unplayable' ? <CellProblem reason={plan.reason} /> : null}
       </>
     )
   return (
     <>
-      <CellTitle name={plan.source.name} onClear={onClear} onPick={onPick} />
+      <CellTitle name={plan.source.name} onClear={onClear} onPick={onPick} onTweak={onTweak} />
       <Passes fit={plan.fit} audioId={plan.source.audioId} clips={clips} />
-      <FitLine fit={plan.fit} timing={plan.timing} />
+      <FitLine fit={plan.fit} tweak={tweak} timing={plan.timing} />
     </>
   )
 }
@@ -241,13 +278,14 @@ const percent = (ratio: number): string => `${String(Math.round(ratio * 10000) /
 
 type NestedCellProps = FilledCellProps & {
   readonly grid: Grid
+  readonly tweak: LoopTweak | undefined
   readonly plan: CellPlan
   readonly onOpen: () => void
 }
 
-const NestedCell = ({ grid, plan, onOpen, onClear, onPick }: NestedCellProps) => (
+const NestedCell = ({ grid, tweak, plan, onOpen, onClear, onPick, onTweak }: NestedCellProps) => (
   <>
-    <CellTitle name="Nested section" onClear={onClear} onPick={onPick} />
+    <CellTitle name="Nested section" onClear={onClear} onPick={onPick} onTweak={onTweak} />
     <button
       type="button"
       class="nested"
@@ -262,7 +300,7 @@ const NestedCell = ({ grid, plan, onOpen, onClear, onPick }: NestedCellProps) =>
         Open <span aria-hidden="true">›</span>
       </span>
     </button>
-    {plan.type === 'loop' ? <FitLine fit={plan.fit} size={grid} /> : null}
+    {plan.type === 'loop' ? <FitLine fit={plan.fit} tweak={tweak} size={grid} /> : null}
     {plan.type === 'unplayable' ? <CellProblem reason={plan.reason} /> : null}
   </>
 )
@@ -294,15 +332,20 @@ const MiniGrid = ({ grid }: { readonly grid: Grid }) => {
 
 type CellTitleProps = FilledCellProps & { readonly name: string }
 
-// The name, the one press that empties the cell, and a menu to take what it holds elsewhere.
-const CellTitle = ({ name, onClear, onPick }: CellTitleProps) => (
+// The name, the one press that empties the cell, and a menu to take what it holds elsewhere or tweak how it plays.
+const CellTitle = ({ name, onClear, onPick, onTweak }: CellTitleProps) => (
   <div class="cell__title">
     <span class="cell__name" title={name}>
       {name}
     </span>
     <Menu
-      label={`Move or copy ${name}`}
+      label={`Move, copy or tweak ${name}`}
       items={[
+        {
+          label: 'Tweak…',
+          title: 'Semitones, its own key, half or double time, gain: in this cell only',
+          onSelect: onTweak,
+        },
         {
           label: 'Move to…',
           title: 'Then press the cell it goes to',
@@ -337,6 +380,8 @@ const CellProblem = ({ reason }: { readonly reason: UnplayableReason }) => {
 
 type FitLineProps = {
   readonly fit: LoopFit
+  /** How the cell plays it: what it changes is in the line too. */
+  readonly tweak?: LoopTweak | undefined
   /** How a loop's length agrees with its bars: marked when it is off them. */
   readonly timing?: PlayableTiming
   /** For a nested section: the grid inside, whose size leads the line. */
@@ -344,10 +389,18 @@ type FitLineProps = {
 }
 
 // How the loop is fitted, in figures; in amber what was guessed, could not be done, or pushes the loop too far. Pressed, the figures are put into words.
-const FitLine = ({ fit, timing, size }: FitLineProps) => {
+const FitLine = ({ fit, tweak = noLoopTweak, timing, size }: FitLineProps) => {
   const strains = strainsOf(fit)
+  const time = timeFeelMark(tweak.time)
+  const gainDb = gainDbOf(fit)
+  const detail = [
+    size === undefined ? undefined : explainSize(size),
+    explainTimeFeel(tweak.time),
+    explainFit(fit),
+    timing === undefined ? undefined : explainTimingInCell(timing),
+  ]
   return (
-    <CellNote detail={[size === undefined ? undefined : explainSize(size), explainFit(fit), timing === undefined ? undefined : explainTimingInCell(timing)].filter((sentence) => sentence !== undefined).join(' ')}>
+    <CellNote detail={detail.filter((sentence) => sentence !== undefined).join(' ')}>
       {size === undefined ? null : (
         <span class="meta">
           {size.tracks.length} × {size.sections.length}
@@ -356,9 +409,11 @@ const FitLine = ({ fit, timing, size }: FitLineProps) => {
       <span class="meta">
         {fit.periodBars} {fit.periodBars === 1 ? 'bar' : 'bars'}
       </span>
+      {time === undefined ? null : <span class="meta is-tweaked">{time}</span>}
       {isRestretched(fit) ? <span class={strains.includes('stretched_far') ? 'flag' : 'meta'}>{formatRate(fit.rate)}</span> : null}
       {timing === undefined ? null : <TimingFlag timing={timing} />}
-      <TranspositionFlag transposition={fit.transposition} far={strains.includes('shifted_far')} />
+      <TranspositionFlag fit={fit} far={strains.includes('shifted_far')} />
+      {gainDb === 0 ? null : <span class="meta is-tweaked">{formatGain(gainDb)}</span>}
       {fit.tempo.type === 'declared' ? null : <span class="flag">~{formatBpm(fit.tempo.bpm)} BPM</span>}
     </CellNote>
   )
@@ -375,16 +430,40 @@ const TimingFlag = ({ timing }: { readonly timing: PlayableTiming }) => {
 }
 
 type TranspositionFlagProps = {
-  readonly transposition: Transposition
+  readonly fit: LoopFit
   /** Moved further than it sounds like itself. */
   readonly far: boolean
 }
 
-const TranspositionFlag = ({ transposition, far }: TranspositionFlagProps) => {
-  if (transposition.type === 'transpose')
-    return transposition.semitones === 0 ? null : <span class={far ? 'flag' : 'meta'}>{formatSemitones(transposition.semitones)}</span>
+// The whole shift, the cell's semitones included; its own key kept by the cell, and a key unknown, said too.
+const TranspositionFlag = ({ fit, far }: TranspositionFlagProps) => {
+  const { transposition, performance } = fit
+  const shift = shiftOf(fit)
+  const byCell = performance?.semitones !== undefined && performance.semitones !== 0
+  const formants = keepsFormants(fit) && shift !== 0 ? ' ·f' : ''
+  const shifted =
+    shift === 0 ? null : (
+      <span class={far ? 'flag' : byCell ? 'meta is-tweaked' : 'meta'} title={formants === '' ? undefined : 'Formants kept'}>
+        {formatSemitones(shift)}
+        {formants}
+      </span>
+    )
   // Drums have no notes to move, and in a section without a key nothing is transposed: no need to say it on every cell.
-  return transposition.reason === 'loop_key_unknown' ? <span class="flag">key?</span> : null
+  if (transposition.type === 'keep_original' && transposition.reason === 'loop_key_unknown')
+    return (
+      <>
+        <span class="flag">key?</span>
+        {shifted}
+      </>
+    )
+  if (transposition.type === 'keep_original' && transposition.reason === 'kept_by_cell')
+    return (
+      <>
+        <span class="meta is-tweaked">own key</span>
+        {shifted}
+      </>
+    )
+  return shifted
 }
 
 type CellNoteProps = {

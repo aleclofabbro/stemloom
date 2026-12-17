@@ -2184,6 +2184,48 @@ select.input--inline {
   color: var(--color-text-subtle);
 }
 
+/* What the cell or its clip changes on top of the fit: in the accent, to tell it from what the section does. */
+.cell__fit .meta.is-tweaked {
+  color: var(--color-accent);
+}
+
+/* --- tweaks: a cell's and a clip's ---------------------------------------------------------------- */
+
+.tweak-panel {
+  display: grid;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+}
+
+.tweak-panel__field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+}
+
+.tweak-panel__field > span:first-child {
+  min-width: 64px;
+}
+
+/* In a cell, it lies over the cells below, as its menu does. */
+.cell__tweak {
+  position: absolute;
+  top: calc(var(--space-2) + var(--control-height));
+  right: var(--space-2);
+  z-index: 10;
+  min-width: 220px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  box-shadow: var(--shadow-raised);
+}
+
+.cell:has(.cell__tweak) {
+  z-index: 2;
+}
+
 /* What was guessed (an estimated tempo) or could not be done (no key to transpose from). */
 .flag {
   padding: 0 var(--space-2);

@@ -132,6 +132,9 @@ export const GridTable = ({
       case 'take':
         editOnce({ type: action.stays ? 'copy_cell' : 'move_cell', from: action.from, to: at })
         return
+      case 'tweak':
+        editOnce({ type: 'set_cell_tweak', ...at, tweak: action.tweak })
+        return
     }
   }
   const scroller = useRef<HTMLDivElement>(null)
