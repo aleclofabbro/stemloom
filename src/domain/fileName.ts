@@ -3,19 +3,21 @@
 // what is written is read: anything missing, or written twice with different
 // values, stays unknown (a genre named twice is the first one).
 
-import { unknownBpm, type BpmState } from './bpm.ts'
 import type { FragmentMetadata } from './fragment.ts'
-import { genreStateIn } from './genre.ts'
-import { declaredKey, keysIn, unknownKey, type KeyState, type MusicalKey } from './key.ts'
+import { declaredGenreIn } from './genre.ts'
+import { keysIn, type MusicalKey } from './key.ts'
+import { declaredIfAny, unknown } from './known.ts'
 
 export const metadataFromFileName = (fileName: string): FragmentMetadata => {
   const name = fragmentNameOfFile(fileName)
+  const by = 'file_name'
   return {
-    bpm: bpmIn(name),
-    key: keyIn(name),
-    bars: barsIn(name),
-    instrument: instrumentIn(name),
-    genre: genreStateIn({ text: name, source: 'file_name' }),
+    bpm: declaredIfAny({ value: bpmIn(name), by }),
+    bars: declaredIfAny({ value: barsIn(name), by }),
+    meter: unknown,
+    key: declaredIfAny({ value: keyIn(name), by }),
+    instrument: declaredIfAny({ value: instrumentIn(name), by }),
+    genre: declaredGenreIn({ text: name, by }),
   }
 }
 
@@ -27,11 +29,9 @@ export const fragmentNameOfFile = (fileName: string): string => withoutExtension
 const plausibleBpm = { min: 40, max: 300 } as const
 const plausibleBars = { min: 1, max: 64 } as const
 
-const bpmIn = (name: string): BpmState => {
+const bpmIn = (name: string): number | undefined => {
   const bpm = theOnlyValue(numbersBefore({ name, unit: 'bpm' }))
-  return bpm !== undefined && bpm >= plausibleBpm.min && bpm <= plausibleBpm.max
-    ? { type: 'declared', bpm, source: 'file_name' }
-    : unknownBpm
+  return bpm !== undefined && bpm >= plausibleBpm.min && bpm <= plausibleBpm.max ? bpm : undefined
 }
 
 const barsIn = (name: string): number | undefined => {
@@ -51,10 +51,10 @@ const numbersBefore = ({ name, unit }: NumbersBeforeInput): readonly number[] =>
 
 // --- key ---------------------------------------------------------------------------------
 
-const keyIn = (name: string): KeyState => {
+const keyIn = (name: string): MusicalKey | undefined => {
   const keys = keysIn(name)
   const [first] = keys
-  return first !== undefined && keys.every((key) => sameKey({ a: key, b: first })) ? declaredKey(first) : unknownKey
+  return first !== undefined && keys.every((key) => sameKey({ a: key, b: first })) ? first : undefined
 }
 
 const sameKey = ({ a, b }: { readonly a: MusicalKey; readonly b: MusicalKey }): boolean =>

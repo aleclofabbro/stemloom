@@ -32,7 +32,7 @@ describe('importAudioFiles', () => {
     const [sub] = foldFacts(await ports.store.readFacts()).library
     expect(sub?.name).toBe('Drill 90BPM 4Bars Sub Loop Am')
     expect(sub?.origin).toEqual({ type: 'imported', fileName: 'Drill 90BPM 4Bars Sub Loop Am.wav' })
-    expect(sub?.metadata.bpm).toEqual({ type: 'declared', bpm: 90, source: 'file_name' })
+    expect(sub?.metadata.bpm).toEqual({ type: 'declared', value: 90, by: 'file_name' })
     expect(sub?.audio.audibleSeconds).toBe(2)
     expect(sub === undefined ? undefined : await ports.store.readAudio(sub.audio.id)).toEqual({
       format: 'wav',

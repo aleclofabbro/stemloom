@@ -5,11 +5,12 @@
 
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { BrowserClips } from '../../adapters/audio/browserClips.ts'
-import type { BpmState } from '../../domain/bpm.ts'
-import { barsOfFragment, withTempo, type Fragment, type FragmentMetadata, type FragmentOrigin } from '../../domain/fragment.ts'
+import { commonTime, sameMeter } from '../../domain/bars.ts'
+import { barsOfFragment, meterPatch, tempoPatch, type Fragment, type FragmentOrigin, type MetadataPatch } from '../../domain/fragment.ts'
 import type { StemVariant } from '../../domain/generation.ts'
 import { pitchOf } from '../../domain/instrument.ts'
-import type { KeyState } from '../../domain/key.ts'
+import { keyStateOf, type KeyState } from '../../domain/key.ts'
+import { declaredIfAny, valueOf, type Known } from '../../domain/known.ts'
 import { RequestStatus } from '../create/RequestStatus.tsx'
 import type { RequestState } from '../create/requestState.ts'
 import { formatSeconds } from '../format.ts'
@@ -19,6 +20,8 @@ import { BpmControl, BpmCorrections } from './BpmControl.tsx'
 import { startFragmentDrag } from './fragmentDrag.ts'
 import { GenreControl } from './GenreControl.tsx'
 import { KeyPicker } from './KeyPicker.tsx'
+import { BarsControl, EstimateMark, InstrumentControl, MeterPicker } from './MetadataFields.tsx'
+import { provenanceOf } from './provenance.ts'
 import { LoopToggle } from '../shell/LoopToggle.tsx'
 import { Menu, type MenuItem } from '../shell/Menu.tsx'
 import type { PreviewState } from './usePreview.ts'
@@ -61,7 +64,8 @@ type FragmentRowProps = {
   /** Whether its preview goes round until stopped. */
   readonly looping: boolean
   readonly onToggleLoop: () => void
-  readonly onCorrect: (metadata: FragmentMetadata) => void
+  /** Only the fields that change. */
+  readonly onDescribe: (patch: MetadataPatch) => void
   readonly onRename: (name: string) => void
   /** How many cells of the song play it, nested ones included. */
   readonly cellsPlaying: number
@@ -80,7 +84,7 @@ export const FragmentRow = ({
   previewPosition,
   looping,
   onToggleLoop,
-  onCorrect,
+  onDescribe,
   onRename,
   cellsPlaying,
   onRemove,
@@ -92,11 +96,22 @@ export const FragmentRow = ({
   const [panel, setPanel] = useState<RowPanel>(noPanel)
   const previewHere = preview.type !== 'stopped' && preview.fragmentId === fragment.id ? preview.type : 'stopped'
   // A new tempo changes the bars the audio lasts: both are corrected together.
-  const correct = (bpm: BpmState) => {
-    onCorrect(withTempo({ fragment, bpm }))
+  const correct = (bpm: Known<number>) => {
+    onDescribe(tempoPatch({ fragment, bpm }))
   }
   const bars = barsOfFragment(fragment)
-  const unpitched = pitchOf(metadata.instrument) === 'unpitched'
+  const unpitched = pitchOf(valueOf(metadata.instrument)) === 'unpitched'
+  const meter = valueOf(metadata.meter)
+  const meterInLine = meter !== undefined && !sameMeter({ a: meter, b: commonTime })
+  const meterPicker = (
+    <MeterPicker
+      value={metadata.meter}
+      label={`Meter of ${fragment.name}`}
+      onChange={(picked) => {
+        onDescribe(meterPatch({ fragment, meter: picked }))
+      }}
+    />
+  )
   const closePanel = () => {
     setPanel(noPanel)
   }
@@ -135,7 +150,7 @@ export const FragmentRow = ({
           genre={metadata.genre}
           label={`Genre of ${fragment.name}`}
           onChange={(genre) => {
-            onCorrect({ ...metadata, genre })
+            onDescribe({ genre })
           }}
         />
         <OriginBadge origin={fragment.origin} addedAt={fragment.addedAt} />
@@ -163,28 +178,42 @@ export const FragmentRow = ({
         <div class="fragment__meta numeric">
           <BpmControl bpm={metadata.bpm} onChange={correct} />
           {/* Drums and percussion have no key to lack: never transposed, never flagged. */}
-          <KeyPicker
-            value={metadata.key}
-            label={`Key of ${fragment.name}`}
-            noneText={unpitched ? 'No key' : 'Key?'}
-            flagsNone={!unpitched}
-            size="inline"
-            onChange={(key: KeyState) => {
-              onCorrect({ ...metadata, key })
+          <span class="field-inline">
+            <EstimateMark known={metadata.key} />
+            <KeyPicker
+              value={keyStateOf(metadata.key)}
+              label={`Key of ${fragment.name}`}
+              noneText={unpitched ? 'No key' : 'Key?'}
+              flagsNone={!unpitched}
+              size="inline"
+              title={`Key: ${provenanceOf(metadata.key)}`}
+              onChange={(key: KeyState) => {
+                onDescribe({ key: declaredIfAny({ value: key.type === 'declared' ? key.key : undefined, by: 'user' }) })
+              }}
+            />
+          </span>
+          <InstrumentControl
+            value={metadata.instrument}
+            label={`Instrument of ${fragment.name}`}
+            onChange={(instrument) => {
+              onDescribe({ instrument })
             }}
           />
-          {/* Before the figures: where the line runs out of room, whole figures go, never half an instrument. */}
-          {metadata.instrument === undefined ? null : <span class="chip">{metadata.instrument}</span>}
-          {/* At its tempo, as a cell plays it: the row and the grid say the same. */}
-          {bars === undefined ? null : (
-            <span class="meta">
-              {bars} {bars === 1 ? 'bar' : 'bars'}
-            </span>
-          )}
+          <BarsControl
+            value={metadata.bars}
+            fromLength={bars}
+            label={`Bars of ${fragment.name}`}
+            onChange={(declared) => {
+              onDescribe({ bars: declared })
+            }}
+          />
+          {/* A meter other than 4/4 is worth its room in the line; 4/4, said or read, is picked among the actions. */}
+          {meterInLine ? meterPicker : null}
           <span class="meta">{formatSeconds(fragment.audio.audibleSeconds)}</span>
         </div>
         {/* Secondary: shown when the row is pointed at or holds the focus. */}
         <div class="fragment__actions">
+          {meterInLine ? null : meterPicker}
           <BpmCorrections bpm={metadata.bpm} onChange={correct} />
           <Menu
             label={`More for ${fragment.name}`}

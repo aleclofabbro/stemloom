@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { unknownMetadata, type Fragment } from './fragment.ts'
 import type { Grid, Section } from './grid.ts'
 import { declaredKey, unknownKey } from './key.ts'
+import { declaredIfAny } from './known.ts'
 import {
   estimateRenderCredits,
   maxTransitions,
   planSongRender,
   renderLimits,
+  renderedSongMetadataOf,
   songPartsOf,
   type RenderChunk,
   type SongPart,
@@ -152,7 +154,7 @@ describe('songPartsOf', () => {
     name: id,
     origin: { type: 'demo' },
     audio: { id, format: 'wav', audibleSeconds: 2 },
-    metadata: { ...unknownMetadata, genre: genre === undefined ? { type: 'unknown' } : { type: 'declared', genre, source: 'demo' } },
+    metadata: { ...unknownMetadata, genre: declaredIfAny({ value: genre, by: 'demo' }) },
     addedAt: '2026-12-13T10:00:00.000Z',
   })
   const library = [fragment('a', 'house'), fragment('b', 'house'), fragment('c', 'lo-fi'), fragment('d', undefined)]
@@ -197,6 +199,37 @@ describe('songPartsOf', () => {
     const nested: Grid = { tracks: [tracks[0] ?? { id: 't1', name: 'Drums' }], sections: [section({ cells: { t1: { type: 'loop', fragmentId: 'c' } } })] }
     const grid: Grid = { tracks, sections: [section({ cells: { t1: { type: 'section', grid: nested } } })] }
     expect(songPartsOf({ grid, library })[0]?.genre).toBe('lo-fi')
+  })
+})
+
+describe('renderedSongMetadataOf', () => {
+  const section = (over: Partial<Section>): Section => ({
+    id: 's',
+    name: 'Verse',
+    bars: 4,
+    tempo: { bpm: 120 },
+    key: aMinor,
+    cells: {},
+    ...over,
+  })
+  const gridOf = (sections: readonly Section[]): Grid => ({ tracks: [], sections })
+
+  it('declares the tempo, the bars of every pass, 4/4 and the key the sections share', () => {
+    expect(renderedSongMetadataOf(gridOf([section({ id: 'a' }), section({ id: 'b', bars: 8, repeat: 2 })]))).toEqual({
+      ...unknownMetadata,
+      bpm: { type: 'declared', value: 120, by: 'grid' },
+      bars: { type: 'declared', value: 20, by: 'grid' },
+      meter: { type: 'declared', value: { beats: 4, unit: 4 }, by: 'grid' },
+      key: { type: 'declared', value: { tonic: 9, mode: 'minor' }, by: 'grid' },
+    })
+  })
+
+  it('leaves unknown a tempo or a key the sections do not share; a relative key is another key', () => {
+    const metadata = renderedSongMetadataOf(
+      gridOf([section({ id: 'a' }), section({ id: 'b', tempo: { bpm: 90 }, key: cMajor })]),
+    )
+    expect([metadata.bpm, metadata.bars, metadata.key]).toEqual([{ type: 'unknown' }, { type: 'unknown' }, { type: 'unknown' }])
+    expect(renderedSongMetadataOf(gridOf([section({ key: unknownKey })])).key).toEqual({ type: 'unknown' })
   })
 })
 

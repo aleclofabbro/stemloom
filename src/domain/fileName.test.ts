@@ -2,15 +2,17 @@ import { describe, expect, it } from 'vitest'
 import { fragmentNameOfFile, metadataFromFileName } from './fileName.ts'
 import { unknownMetadata } from './fragment.ts'
 import { keyName } from './key.ts'
+import { valueOf } from './known.ts'
 
 // A readable summary: tempo, bars, key and instrument as written in the name.
 const read = (fileName: string) => {
   const { bpm, bars, key, instrument } = metadataFromFileName(fileName)
+  const musicalKey = valueOf(key)
   return {
-    bpm: bpm.type === 'declared' ? bpm.bpm : bpm.type,
-    bars,
-    key: key.type === 'declared' ? keyName(key.key) : key.type,
-    instrument,
+    bpm: valueOf(bpm) ?? bpm.type,
+    bars: valueOf(bars),
+    key: musicalKey === undefined ? key.type : keyName(musicalKey),
+    instrument: valueOf(instrument),
   }
 }
 
@@ -31,15 +33,19 @@ describe('metadataFromFileName', () => {
   it('reads a genre of the vocabulary, as coming from the file name', () => {
     expect(metadataFromFileName('LoFi_Keys_85bpm_Am.wav').genre).toEqual({
       type: 'declared',
-      genre: 'lo-fi',
-      source: 'file_name',
+      value: 'lo-fi',
+      by: 'file_name',
     })
-    expect(metadataFromFileName('Drill 90BPM 4Bars Sub Loop Am.wav').genre).toMatchObject({ genre: 'drill' })
+    expect(metadataFromFileName('Drill 90BPM 4Bars Sub Loop Am.wav').genre).toMatchObject({ value: 'drill' })
     expect(metadataFromFileName('Warehouse Chords 124bpm.wav').genre).toEqual({ type: 'unknown' })
   })
 
-  it('declares the tempo as coming from the file name', () => {
-    expect(metadataFromFileName('Loop 90BPM.wav').bpm).toEqual({ type: 'declared', bpm: 90, source: 'file_name' })
+  it('declares what it reads as coming from the file name', () => {
+    const { bpm, bars, key, instrument } = metadataFromFileName('Drill 90BPM 4Bars Sub Loop Am.wav')
+    expect([bpm, bars, key, instrument].map((known) => known.type === 'declared' && known.by)).toEqual(
+      Array(4).fill('file_name'),
+    )
+    expect(bpm).toEqual({ type: 'declared', value: 90, by: 'file_name' })
   })
 
   it('leaves unknown what is not written', () => {

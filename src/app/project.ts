@@ -5,18 +5,19 @@ import { readProjectFile, writeProjectFile, type ProjectFileProblem } from '../a
 import type { ProjectStore } from '../adapters/storage/indexedDbStore.ts'
 import type { ProjectContents } from '../adapters/storage/projectContents.ts'
 import type { Fact } from '../domain/facts.ts'
-import type { FragmentId, FragmentMetadata } from '../domain/fragment.ts'
+import type { FragmentId, MetadataPatch } from '../domain/fragment.ts'
 import type { Result } from '../domain/result.ts'
 import type { AppPorts } from './ports.ts'
 
-export type CorrectMetadataInput = {
+export type DescribeFragmentInput = {
   readonly ports: AppPorts
   readonly fragmentId: FragmentId
-  readonly metadata: FragmentMetadata
+  /** Only the fields that change. */
+  readonly patch: MetadataPatch
 }
 
-export const correctMetadata = async ({ ports, fragmentId, metadata }: CorrectMetadataInput): Promise<Fact> => {
-  const fact: Fact = { type: 'fragment_metadata_corrected', at: ports.now(), fragmentId, metadata }
+export const describeFragment = async ({ ports, fragmentId, patch }: DescribeFragmentInput): Promise<Fact> => {
+  const fact: Fact = { type: 'fragment_described', at: ports.now(), fragmentId, patch }
   await ports.store.appendFact(fact)
   return fact
 }

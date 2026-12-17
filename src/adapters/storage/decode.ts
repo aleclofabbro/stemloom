@@ -8,7 +8,7 @@ export type DecodeProblem = { readonly path: readonly (string | number)[]; reado
 
 export type Decoder<T> = (value: unknown) => Result<T, DecodeProblem>
 
-type Decoded<D> = D extends Decoder<infer T> ? T : never
+export type Decoded<D> = D extends Decoder<infer T> ? T : never
 
 const expected = (what: string) => failed<DecodeProblem>({ path: [], expected: what })
 
@@ -35,6 +35,30 @@ export const withDefault =
   <T>({ decode, fallback }: { readonly decode: Decoder<T>; readonly fallback: T }): Decoder<T> =>
   (value) =>
     value === undefined || value === null ? ok(fallback) : decode(value)
+
+export type MappedInput<A, B> = { readonly decode: Decoder<A>; readonly to: (value: A) => B }
+
+/** The value decoded, then turned into another: an older shape read into today's. */
+export const mapped =
+  <A, B>({ decode, to }: MappedInput<A, B>): Decoder<B> =>
+  (value) => {
+    const decoded = decode(value)
+    return decoded.type === 'ok' ? ok(to(decoded.value)) : decoded
+  }
+
+/**
+ * The first of the decoders that reads the value: today's shape first, then
+ * older ones. When none does, the problem is the first one's: what is
+ * expected now.
+ */
+export const oneOf =
+  <T>(first: Decoder<T>, ...others: readonly Decoder<T>[]): Decoder<T> =>
+  (value) => {
+    const tried = first(value)
+    if (tried.type === 'ok') return tried
+    const read = others.map((decode) => decode(value)).find((result) => result.type === 'ok')
+    return read ?? tried
+  }
 
 export const array =
   <T>(decodeItem: Decoder<T>): Decoder<readonly T[]> =>

@@ -1,9 +1,10 @@
 // Finding fragments in the library: by text, genre, tempo range, key and instrument.
 
-import { bpmValueOf } from './bpm.ts'
+import { meterName } from './bars.ts'
 import { barsOfFragment, type Fragment, type FragmentOrigin } from './fragment.ts'
-import { genreValueOf, type Genre } from './genre.ts'
+import type { Genre } from './genre.ts'
 import { keyName, shareNotes, type MusicalKey } from './key.ts'
+import { valueOf } from './known.ts'
 
 export type BpmRange = { readonly min: number; readonly max: number }
 
@@ -11,7 +12,7 @@ export type BpmRange = { readonly min: number; readonly max: number }
 export type LibraryFilter = {
   /**
    * Words that must all appear among those a fragment's row shows: name, origin
-   * badge, genre, instrument, key, tempo and bars; and in where it came from
+   * badge, genre, instrument, key, tempo, bars and meter; and in where it came from
    * (file name, brief, stem).
    */
   readonly text?: string
@@ -44,39 +45,42 @@ const matchesText = ({ fragment, text = '' }: MatchInput<{ readonly text: string
 }
 
 const matchesGenre = ({ fragment, genre }: MatchInput<{ readonly genre: Genre | undefined }>): boolean =>
-  genre === undefined || genreValueOf(fragment.metadata.genre) === genre.toLowerCase()
+  genre === undefined || valueOf(fragment.metadata.genre) === genre.toLowerCase()
 
 const matchesBpm = ({ fragment, range }: MatchInput<{ readonly range: BpmRange | undefined }>): boolean => {
   if (range === undefined) return true
-  const bpm = bpmValueOf(fragment.metadata.bpm)
+  const bpm = valueOf(fragment.metadata.bpm)
   return bpm !== undefined && bpm >= range.min && bpm <= range.max
 }
 
 const matchesKey = ({ fragment, key }: MatchInput<{ readonly key: MusicalKey | undefined }>): boolean => {
   if (key === undefined) return true
-  const fragmentKey = fragment.metadata.key
-  return fragmentKey.type === 'declared' && shareNotes({ a: fragmentKey.key, b: key })
+  const fragmentKey = valueOf(fragment.metadata.key)
+  return fragmentKey !== undefined && shareNotes({ a: fragmentKey, b: key })
 }
 
 const matchesInstrument = ({
   fragment,
   instrument,
 }: MatchInput<{ readonly instrument: string | undefined }>): boolean =>
-  instrument === undefined || fragment.metadata.instrument?.toLowerCase() === instrument.toLowerCase()
+  instrument === undefined || valueOf(fragment.metadata.instrument)?.toLowerCase() === instrument.toLowerCase()
 
 const searchableTextOf = (fragment: Fragment): string => {
   const { name, origin, metadata } = fragment
-  const bpm = bpmValueOf(metadata.bpm)
+  const bpm = valueOf(metadata.bpm)
   const bars = barsOfFragment(fragment)
+  const key = valueOf(metadata.key)
+  const meter = valueOf(metadata.meter)
   return [
     name,
     originBadgeWords[origin.type],
     originText(origin),
-    metadata.instrument ?? '',
-    genreValueOf(metadata.genre) ?? '',
-    metadata.key.type === 'declared' ? keyName(metadata.key.key) : '',
+    valueOf(metadata.instrument) ?? '',
+    valueOf(metadata.genre) ?? '',
+    key === undefined ? '' : keyName(key),
     bpm === undefined ? '' : `${String(Math.round(bpm * 10) / 10)} bpm`,
     bars === undefined ? '' : `${String(bars)} ${bars === 1 ? 'bar' : 'bars'}`,
+    meter === undefined ? '' : meterName(meter),
   ]
     .join(' ')
     .toLowerCase()

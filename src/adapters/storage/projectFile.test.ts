@@ -1,4 +1,4 @@
-import { strToU8, unzipSync, zipSync } from 'fflate'
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import { readProjectFile, writeProjectFile } from './projectFile.ts'
 import { sampleProject } from './sampleProject.ts'
@@ -12,6 +12,14 @@ describe('project file', () => {
     expect(read.type === 'ok' && byId(read.value.audio)).toEqual(byId(sampleProject.audio))
   })
 
+  it('writes version 2', () => {
+    const facts = unzipSync(writeProjectFile(sampleProject))['facts.json']
+    expect(facts === undefined ? undefined : (JSON.parse(strFromU8(facts)) as unknown)).toMatchObject({
+      format: 'stemloom-project',
+      version: 2,
+    })
+  })
+
   it('lays the zip out as facts.json and audio/<id>.<format>', () => {
     expect(Object.keys(unzipSync(writeProjectFile(sampleProject))).sort()).toEqual([
       'audio/audio-song-bass.mp3',
@@ -23,7 +31,7 @@ describe('project file', () => {
 })
 
 describe('readProjectFile', () => {
-  const header = { format: 'stemloom-project', version: 1, facts: sampleProject.facts }
+  const header = { format: 'stemloom-project', version: 2, facts: sampleProject.facts }
   const json = (value: unknown) => strToU8(JSON.stringify(value))
 
   it('names each way a file can be wrong', () => {
@@ -35,7 +43,7 @@ describe('readProjectFile', () => {
     expect(readProjectFile(zipSync({ 'facts.json': strToU8('{oops') }))).toMatchObject({
       error: { type: 'unreadable_facts' },
     })
-    expect(readProjectFile(zipSync({ 'facts.json': json({ ...header, version: 2 }) }))).toMatchObject({
+    expect(readProjectFile(zipSync({ 'facts.json': json({ ...header, version: 3 }) }))).toMatchObject({
       error: { type: 'unsupported_format' },
     })
     expect(readProjectFile(zipSync({ 'facts.json': json({ ...header, facts: [{ type: 'oops' }] }) }))).toEqual({

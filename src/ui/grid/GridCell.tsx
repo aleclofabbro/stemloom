@@ -349,7 +349,7 @@ const FitLine = ({ fit, size }: FitLineProps) => (
     </span>
     {isRestretched(fit) ? <span class="meta">{formatRate(fit.rate)}</span> : null}
     <TranspositionFlag transposition={fit.transposition} />
-    {fit.tempo.type === 'estimated_from_duration' ? <span class="flag">~{formatBpm(fit.tempo.bpm)} BPM</span> : null}
+    {fit.tempo.type === 'declared' ? null : <span class="flag">~{formatBpm(fit.tempo.bpm)} BPM</span>}
   </CellNote>
 )
 

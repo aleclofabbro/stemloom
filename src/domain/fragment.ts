@@ -1,11 +1,12 @@
 // The fragments of the library: every piece of audio the user can put in a
 // cell, where it came from, and what is known of it.
 
-import { wholeBarsIn } from './bars.ts'
-import { bpmValueOf, unknownBpm, type BpmState } from './bpm.ts'
+import { wholeBarsIn, type Meter } from './bars.ts'
 import type { AudioFormat } from './generation.ts'
-import { unknownGenre, type GenreState } from './genre.ts'
-import { unknownKey, type KeyState } from './key.ts'
+import type { Genre } from './genre.ts'
+import type { MusicalKey } from './key.ts'
+import { declared, inherited, isDeclaredBy, unknown, valueOf, type Known } from './known.ts'
+import { failed, ok, type Result } from './result.ts'
 
 export type FragmentId = string
 
@@ -45,24 +46,35 @@ export type SongRenderSource = {
   readonly transitions: number
 }
 
+/** What is known of a fragment, each value with who declared or estimated it. */
 export type FragmentMetadata = {
-  readonly bpm: BpmState
-  readonly key: KeyState
-  /** Length in bars, when declared. */
-  readonly bars: number | undefined
-  /** Instrument or stem, when known: "bass", "drums", "vocals". */
-  readonly instrument: string | undefined
+  readonly bpm: Known<number>
+  /** Its length in bars of its meter, as declared; else read from its length at its tempo. */
+  readonly bars: Known<number>
+  /** Unknown is read as 4/4. */
+  readonly meter: Known<Meter>
+  readonly key: Known<MusicalKey>
+  /** Instrument or stem: "bass", "drums", "vocals". */
+  readonly instrument: Known<string>
   /** A tag such as "lo-fi" or "house": what a composition picks its fragments by. */
-  readonly genre: GenreState
+  readonly genre: Known<Genre>
 }
 
 export const unknownMetadata: FragmentMetadata = {
-  bpm: unknownBpm,
-  key: unknownKey,
-  bars: undefined,
-  instrument: undefined,
-  genre: unknownGenre,
+  bpm: unknown,
+  bars: unknown,
+  meter: unknown,
+  key: unknown,
+  instrument: unknown,
+  genre: unknown,
 }
+
+/** Some fields of the metadata: what a description changes, the others staying as they are. */
+export type MetadataPatch = Partial<FragmentMetadata>
+
+export type DescribedWithInput = { readonly metadata: FragmentMetadata; readonly patch: MetadataPatch }
+
+export const describedWith = ({ metadata, patch }: DescribedWithInput): FragmentMetadata => ({ ...metadata, ...patch })
 
 export type Fragment = {
   readonly id: FragmentId
@@ -74,18 +86,70 @@ export type Fragment = {
   readonly addedAt: string
 }
 
-/** How many bars the fragment lasts: at its tempo when one is known, as the grid plays it; else as declared. */
-export const barsOfFragment = ({ metadata, audio }: Pick<Fragment, 'metadata' | 'audio'>): number | undefined => {
-  const bpm = bpmValueOf(metadata.bpm)
-  return bpm === undefined ? metadata.bars : wholeBarsIn({ seconds: audio.audibleSeconds, tempo: { bpm } })
+export type StemMetadataInput = { readonly parent: FragmentMetadata; readonly stemName: string }
+
+/** A stem knows what its parent knows, and plays the instrument the separation names. */
+export const stemMetadataOf = ({ parent, stemName }: StemMetadataInput): FragmentMetadata => ({
+  bpm: inherited(parent.bpm),
+  bars: inherited(parent.bars),
+  meter: inherited(parent.meter),
+  key: inherited(parent.key),
+  instrument: declared({ value: stemName, by: 'separation' }),
+  genre: inherited(parent.genre),
+})
+
+type MetadataAndAudio = Pick<Fragment, 'metadata' | 'audio'>
+
+/** How many bars the fragment lasts: as its metadata says; else at its tempo, as the grid plays it; else unknown. */
+export const barsOfFragment = ({ metadata, audio }: MetadataAndAudio): number | undefined =>
+  valueOf(metadata.bars) ?? barsAtTempo({ metadata, audio })
+
+export type TempoPatchInput = { readonly fragment: MetadataAndAudio; readonly bpm: Known<number> }
+
+/**
+ * Another tempo, and the bars its audio lasts at that tempo: the two never
+ * disagree. Bars the user declared stay as they are.
+ */
+export const tempoPatch = ({ fragment, bpm }: TempoPatchInput): MetadataPatch => {
+  if (isDeclaredBy({ known: fragment.metadata.bars, by: 'user' })) return { bpm }
+  const bars = barsAtTempo({ metadata: { ...fragment.metadata, bpm }, audio: fragment.audio })
+  return {
+    bpm,
+    bars: bars === undefined ? unknown : { type: 'estimated', value: bars, by: 'duration', confidence: 'high' },
+  }
 }
 
-export type WithTempoInput = { readonly fragment: Pick<Fragment, 'metadata' | 'audio'>; readonly bpm: BpmState }
+export type MeterPatchInput = { readonly fragment: MetadataAndAudio; readonly meter: Known<Meter> }
 
-/** The metadata with another tempo, and the bars its audio lasts at that tempo: the two never disagree. */
-export const withTempo = ({ fragment, bpm }: WithTempoInput): FragmentMetadata => {
-  const metadata = { ...fragment.metadata, bpm }
-  return { ...metadata, bars: barsOfFragment({ metadata, audio: fragment.audio }) }
+/** Another meter: bars estimated from the length are read again in it; declared ones stay. */
+export const meterPatch = ({ fragment, meter }: MeterPatchInput): MetadataPatch => {
+  const { bars } = fragment.metadata
+  if (!(bars.type === 'estimated' && bars.by === 'duration')) return { meter }
+  const reread = barsAtTempo({ metadata: { ...fragment.metadata, meter }, audio: fragment.audio })
+  return { meter, bars: reread === undefined ? unknown : { ...bars, value: reread } }
+}
+
+// Whole bars of its meter, at its tempo; none without a tempo.
+const barsAtTempo = ({ metadata, audio }: MetadataAndAudio): number | undefined => {
+  const bpm = valueOf(metadata.bpm)
+  return bpm === undefined
+    ? undefined
+    : wholeBarsIn({ seconds: audio.audibleSeconds, tempo: { bpm }, meter: valueOf(metadata.meter) })
+}
+
+/** The bars a fragment can be declared to last. */
+export const fragmentBarLimits = { min: 1, max: 256 } as const
+
+export type BarsProblem = { readonly type: 'bars_out_of_range'; readonly min: number; readonly max: number }
+
+/** Bars typed by hand: a whole number within the limits, declared by the user; blank clears them. */
+export const typedBars = (typed: string): Result<Known<number>, BarsProblem> => {
+  if (typed.trim() === '') return ok(unknown)
+  const bars = Number(typed)
+  const { min, max } = fragmentBarLimits
+  return Number.isInteger(bars) && bars >= min && bars <= max
+    ? ok(declared({ value: bars, by: 'user' }))
+    : failed({ type: 'bars_out_of_range', min, max })
 }
 
 // Shorter than this, a fragment is a one-shot: nothing to separate.

@@ -27,10 +27,10 @@ const history: readonly Fact[] = [
     ],
   },
   {
-    type: 'fragment_metadata_corrected',
+    type: 'fragment_described',
     at,
     fragmentId: 'hats',
-    metadata: { ...unknownMetadata, bpm: { type: 'declared', bpm: 70, source: 'manual' } },
+    patch: { bpm: { type: 'declared', value: 70, by: 'user' } },
   },
   { type: 'grid_edited', at, edit: { type: 'add_track', path: [], track: { id: 'low', name: 'Low end' } } },
   {
@@ -59,12 +59,22 @@ describe('foldFacts', () => {
     expect(project.library[3]?.origin).toEqual({ type: 'stem_of', parentId: 'song', stemName: 'vocals' })
   })
 
-  it('applies metadata corrections', () => {
-    expect(project.library.find(({ id }) => id === 'hats')?.metadata.bpm).toEqual({
-      type: 'declared',
-      bpm: 70,
-      source: 'manual',
+  it('applies descriptions, changing only the fields they carry', () => {
+    expect(project.library.find(({ id }) => id === 'hats')?.metadata).toEqual({
+      ...unknownMetadata,
+      bpm: { type: 'declared', value: 70, by: 'user' },
     })
+  })
+
+  it('keeps both of two descriptions made in quick succession', () => {
+    const genre = { type: 'declared', value: 'house', by: 'user' } as const
+    const instrument = { type: 'declared', value: 'drums', by: 'user' } as const
+    const described = foldFacts([
+      ...history,
+      { type: 'fragment_described', at: 't8', fragmentId: 'hats', patch: { genre } },
+      { type: 'fragment_described', at: 't9', fragmentId: 'hats', patch: { instrument } },
+    ])
+    expect(described.library.find(({ id }) => id === 'hats')?.metadata).toMatchObject({ genre, instrument })
   })
 
   it('builds the song from the grid edits', () => {

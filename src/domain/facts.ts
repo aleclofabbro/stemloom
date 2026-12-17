@@ -1,7 +1,17 @@
 // The history of a project: an append-only log of facts. The library and the
 // song are not stored, they are what the facts add up to.
 
-import type { AudioId, AudioRef, Fragment, FragmentId, FragmentMetadata, FragmentOrigin, SongRenderSource } from './fragment.ts'
+import {
+  describedWith,
+  type AudioId,
+  type AudioRef,
+  type Fragment,
+  type FragmentId,
+  type FragmentMetadata,
+  type FragmentOrigin,
+  type MetadataPatch,
+  type SongRenderSource,
+} from './fragment.ts'
 import {
   applyGridEdit,
   emptyGrid,
@@ -53,11 +63,15 @@ export type Fact =
       readonly parentId: FragmentId
       readonly stems: readonly StemEntry[]
     }
+  /**
+   * What is known of a fragment, changed: only the fields that change, so that
+   * two changes in quick succession each keep the other's.
+   */
   | {
-      readonly type: 'fragment_metadata_corrected'
+      readonly type: 'fragment_described'
       readonly at: string
       readonly fragmentId: FragmentId
-      readonly metadata: FragmentMetadata
+      readonly patch: MetadataPatch
     }
   /** A new name for a fragment: what the library and the cells show. */
   | { readonly type: 'fragment_renamed'; readonly at: string; readonly fragmentId: FragmentId; readonly name: string }
@@ -181,7 +195,7 @@ const rememberStep = ({ before, after, fact }: RememberStepInput): Project => {
 
 const undoableFacts: ReadonlySet<Fact['type']> = new Set([
   'grid_edited',
-  'fragment_metadata_corrected',
+  'fragment_described',
   'fragment_renamed',
   'fragment_removed',
 ])
@@ -237,8 +251,8 @@ const changeProject = ({ project, fact }: { readonly project: Project; readonly 
       return addFragments({ project, fact, fragments: [fragmentOf(fact)] })
     case 'stems_separated':
       return separateStems({ project, fact })
-    case 'fragment_metadata_corrected':
-      return correctMetadata({ project, fact })
+    case 'fragment_described':
+      return describeFragment({ project, fact })
     case 'fragment_renamed':
       return renameFragment({ project, fact })
     case 'fragment_removed':
@@ -293,15 +307,19 @@ const separateStems = ({ project, fact }: FactInput<'stems_separated'>): Project
   return addFragments({ project, fact, fragments: stems })
 }
 
-const correctMetadata = ({ project, fact }: FactInput<'fragment_metadata_corrected'>): Project =>
-  changeFragment({ project, fact, change: (fragment) => ({ ...fragment, metadata: fact.metadata }) })
+const describeFragment = ({ project, fact }: FactInput<'fragment_described'>): Project =>
+  changeFragment({
+    project,
+    fact,
+    change: (fragment) => ({ ...fragment, metadata: describedWith({ metadata: fragment.metadata, patch: fact.patch }) }),
+  })
 
 const renameFragment = ({ project, fact }: FactInput<'fragment_renamed'>): Project =>
   changeFragment({ project, fact, change: (fragment) => ({ ...fragment, name: fact.name }) })
 
 type ChangeFragmentInput = {
   readonly project: Project
-  readonly fact: FactOf<'fragment_metadata_corrected' | 'fragment_renamed'>
+  readonly fact: FactOf<'fragment_described' | 'fragment_renamed'>
   readonly change: (fragment: Fragment) => Fragment
 }
 
@@ -363,7 +381,7 @@ const fragmentEntriesOf = (fact: Fact): readonly FragmentEntry[] => {
       return [fact.fragment]
     case 'stems_separated':
       return fact.stems
-    case 'fragment_metadata_corrected':
+    case 'fragment_described':
     case 'fragment_renamed':
     case 'fragment_removed':
     case 'grid_edited':

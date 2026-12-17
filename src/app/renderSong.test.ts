@@ -3,7 +3,8 @@ import { createFakeGeneration } from '../adapters/api/fakeGeneration.ts'
 import { createGridRenderer } from '../adapters/audio/gridRenderer.ts'
 import { decodeWav } from '../adapters/audio/wav.ts'
 import { foldFacts } from '../domain/facts.ts'
-import type { SongRenderSource } from '../domain/fragment.ts'
+import { unknownMetadata, type SongRenderSource } from '../domain/fragment.ts'
+import { declared } from '../domain/known.ts'
 import type { GenerationPort } from '../domain/generation.ts'
 import type { CellPlan, GridPlan } from '../domain/renderPlan.ts'
 import { planSongRender } from '../domain/songRender.ts'
@@ -45,6 +46,8 @@ const plan = planned.value
 
 const source: SongRenderSource = { from: 'Song', renderer: 'preview', seed: 42, transitions: plan.transitions }
 
+const metadata = { ...unknownMetadata, bpm: declared({ value: 120, by: 'grid' }) }
+
 const run = async (generation: GenerationPort) => {
   const ports = await testPorts()
   const stages: RenderStage[] = []
@@ -56,6 +59,7 @@ const run = async (generation: GenerationPort) => {
     trackGains: { t: 1 },
     plan,
     name: 'Song · preview render',
+    metadata,
     source,
     onStage: (stage) => stages.push(stage),
   })
@@ -73,6 +77,7 @@ describe('renderSong', () => {
     expect(fragment?.name).toBe('Song · preview render')
     expect(fragment?.origin).toEqual({ type: 'rendered_song', from: 'Song', renderer: 'preview', seed: 42, transitions: 1 })
     expect(fragment?.addedAt).toBe('2026-12-13T10:00:00.000Z')
+    expect(fragment?.metadata).toEqual(metadata)
     expect(fragment?.audio.audibleSeconds).toBe(8)
     expect(await ports.store.readAudio(fragment?.audio.id ?? '')).toBeDefined()
   })

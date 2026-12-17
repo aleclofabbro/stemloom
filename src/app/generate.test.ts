@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createFakeGeneration } from '../adapters/api/fakeGeneration.ts'
 import { planLoop, planSection } from '../domain/brief.ts'
 import { foldFacts } from '../domain/facts.ts'
+import { valueOf } from '../domain/known.ts'
 import { generateLoop, generateSection, separateStemsOf } from './generate.ts'
 import { testPorts } from './testPorts.ts'
 
@@ -38,7 +39,7 @@ describe('generateLoop', () => {
 })
 
 describe('separateStemsOf', () => {
-  it('adds the stems of a section that sound, inheriting its metadata, with the stem as instrument', async () => {
+  it('adds the stems of a section that sound, inheriting its metadata from it, with the stem as instrument', async () => {
     const ports = await testPorts()
     const generation = createFakeGeneration()
     await generateSection({ ports, generation, plan: sectionPlan.value })
@@ -52,8 +53,8 @@ describe('separateStemsOf', () => {
       [
         'Lo-fi · instrumental',
         { type: 'stem_of', parentId: section.id, stemName: 'instrumental' },
-        section.metadata.bpm,
-        'instrumental',
+        { type: 'declared', value: 90, by: 'parent' },
+        { type: 'declared', value: 'instrumental', by: 'separation' },
       ],
     ])
   })
@@ -66,6 +67,6 @@ describe('separateStemsOf', () => {
     if (section === undefined) throw new Error('no section')
     await separateStemsOf({ ports, generation, parent: section, variant: 'six_stems_v1' })
     const stems = foldFacts(await ports.store.readFacts()).library.slice(1)
-    expect(stems.map(({ metadata }) => metadata.instrument)).toEqual(['drums', 'bass', 'guitar', 'piano', 'other'])
+    expect(stems.map(({ metadata }) => valueOf(metadata.instrument))).toEqual(['drums', 'bass', 'guitar', 'piano', 'other'])
   })
 })

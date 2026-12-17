@@ -62,11 +62,13 @@ describe('planSection', () => {
     expect(plan.value.request).toEqual({ prompt: writeSectionPrompt(lofi), durationMs: 10_667, instrumental: true })
     expect(plan.value.name).toBe('Lo-fi hip hop')
     expect(plan.value.metadata).toEqual({
-      bpm: { type: 'declared', bpm: 90, source: 'brief' },
-      key: { type: 'declared', key: am },
-      bars: 4,
-      instrument: undefined,
-      genre: { type: 'declared', genre: 'lo-fi', source: 'brief' },
+      bpm: { type: 'declared', value: 90, by: 'brief' },
+      bars: { type: 'declared', value: 4, by: 'brief' },
+      // The prompt of a section names no meter.
+      meter: { type: 'unknown' },
+      key: { type: 'declared', value: am, by: 'brief' },
+      instrument: { type: 'unknown' },
+      genre: { type: 'declared', value: 'lo-fi', by: 'brief' },
     })
   })
 
@@ -109,9 +111,14 @@ describe('planLoop', () => {
       durationSeconds: 10.67,
       promptInfluence: 0.5,
     })
-    expect(plan.value.metadata.bpm).toEqual({ type: 'declared', bpm: 90, source: 'brief' })
-    expect(plan.value.metadata.bars).toBe(4)
-    expect(plan.value.metadata.genre).toEqual({ type: 'declared', genre: 'boom bap', source: 'brief' })
+    expect(plan.value.metadata).toEqual({
+      bpm: { type: 'declared', value: 90, by: 'brief' },
+      bars: { type: 'declared', value: 4, by: 'brief' },
+      meter: { type: 'declared', value: { beats: 4, unit: 4 }, by: 'brief' },
+      key: { type: 'unknown' },
+      instrument: { type: 'unknown' },
+      genre: { type: 'declared', value: 'boom bap', by: 'brief' },
+    })
   })
 
   it('spells the key out when there is one', () => {

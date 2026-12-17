@@ -3,13 +3,13 @@
 // metadata the new fragment is declared with. Nothing is guessed: what the
 // brief does not say stays unknown; a genre is one its style or description names.
 
-import { barsToSeconds } from './bars.ts'
-import type { BpmState } from './bpm.ts'
+import { barsToSeconds, commonTime, type Meter } from './bars.ts'
 import type { FragmentMetadata } from './fragment.ts'
-import { genreStateIn } from './genre.ts'
+import { declaredGenreIn } from './genre.ts'
 import { loopDurationSeconds, type ComposeSectionRequest, type GenerateLoopRequest } from './generation.ts'
 import { sectionLimits } from './grid.ts'
-import { declaredKey, keySpokenName, unknownKey, type MusicalKey } from './key.ts'
+import { keySpokenName, type MusicalKey } from './key.ts'
+import { declared, declaredIfAny, unknown } from './known.ts'
 import { failed, ok, type Result } from './result.ts'
 
 export type Voice =
@@ -75,7 +75,7 @@ export const planSection = (brief: SectionBrief): PlanOutcome<ComposeSectionRequ
       instrumental: brief.voice.type === 'instrumental',
     },
     name: shortName({ fields: [brief.style, brief.instruments, brief.mood], fallback: 'Section' }),
-    metadata: declaredMetadata({ bpm, key: brief.key, bars: brief.bars, genreText: brief.style }),
+    metadata: declaredMetadata({ bpm, key: brief.key, bars: brief.bars, meter: undefined, genreText: brief.style }),
   })
 }
 
@@ -94,7 +94,7 @@ export const planLoop = (brief: LoopBrief): PlanOutcome<GenerateLoopRequest> => 
       promptInfluence: loopPromptInfluence,
     },
     name: shortName({ fields: [brief.description], fallback: 'Loop' }),
-    metadata: declaredMetadata({ bpm, key: brief.key, bars: brief.bars, genreText: brief.description }),
+    metadata: declaredMetadata({ bpm, key: brief.key, bars: brief.bars, meter: commonTime, genreText: brief.description }),
   })
 }
 
@@ -205,20 +205,24 @@ const loopSecondsOf = ({ bars, bpm }: { readonly bars: number; readonly bpm: num
 type DeclaredInput = {
   readonly bpm: number
   readonly key: MusicalKey | undefined
-  readonly bars: number | undefined
+  readonly bars: number
+  /** Said in the request: the loop description asks for bars of 4/4, the section prompt names no meter. */
+  readonly meter: Meter | undefined
   /** The field a genre is read from: the style of a section, the description of a loop. */
   readonly genreText: string
 }
 
-const declaredMetadata = ({ bpm, key, bars, genreText }: DeclaredInput): FragmentMetadata => ({
-  bpm: briefBpmState(bpm),
-  key: key === undefined ? unknownKey : declaredKey(key),
-  bars,
-  instrument: undefined,
-  genre: genreStateIn({ text: genreText, source: 'brief' }),
-})
-
-const briefBpmState = (bpm: number): BpmState => ({ type: 'declared', bpm, source: 'brief' })
+const declaredMetadata = ({ bpm, key, bars, meter, genreText }: DeclaredInput): FragmentMetadata => {
+  const by = 'brief'
+  return {
+    bpm: declared({ value: bpm, by }),
+    bars: declared({ value: bars, by }),
+    meter: declaredIfAny({ value: meter, by }),
+    key: declaredIfAny({ value: key, by }),
+    instrument: unknown,
+    genre: declaredGenreIn({ text: genreText, by }),
+  }
+}
 
 const nameLength = 40
 

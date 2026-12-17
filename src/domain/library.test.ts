@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { unknownMetadata, type Fragment, type FragmentMetadata } from './fragment.ts'
-import { declaredKey, readKey } from './key.ts'
+import { readKey } from './key.ts'
+import { declared } from './known.ts'
 import { importedTwin, searchLibrary, type LibraryFilter } from './library.ts'
 
 const fragment = (id: string, name: string, metadata: Partial<FragmentMetadata>): Fragment => ({
@@ -17,13 +18,24 @@ const em = readKey('Em')
 const c = readKey('Cmaj')
 if (am === undefined || em === undefined || c === undefined) throw new Error('keys')
 
+const by = 'file_name'
+
 const fragments = [
-  fragment('sub', 'Drill Sub', { bpm: { type: 'declared', bpm: 90, source: 'file_name' }, key: declaredKey(am), instrument: 'sub' }),
-  fragment('keys', 'Warm Keys', { bpm: { type: 'declared', bpm: 120, source: 'brief' }, key: declaredKey(c), instrument: 'keys' }),
+  fragment('sub', 'Drill Sub', {
+    bpm: declared({ value: 90, by }),
+    key: declared({ value: am, by }),
+    instrument: declared({ value: 'sub', by }),
+  }),
+  fragment('keys', 'Warm Keys', {
+    bpm: declared({ value: 120, by: 'brief' }),
+    key: declared({ value: c, by: 'brief' }),
+    instrument: declared({ value: 'keys', by: 'brief' }),
+  }),
   fragment('pad', 'Dark Pad', {
-    key: declaredKey(em),
-    instrument: 'pad',
-    genre: { type: 'declared', genre: 'lo-fi', source: 'manual' },
+    key: declared({ value: em, by }),
+    instrument: declared({ value: 'pad', by }),
+    genre: declared({ value: 'lo-fi', by: 'user' }),
+    meter: declared({ value: { beats: 6, unit: 8 }, by: 'user' }),
   }),
 ]
 
@@ -64,7 +76,7 @@ describe('searchLibrary', () => {
 })
 
 describe('searchLibrary, every word the row shows', () => {
-  const demo: Fragment = { ...fragment('demo', 'Four on the floor', { instrument: 'drums' }), origin: { type: 'demo' } }
+  const demo: Fragment = { ...fragment('demo', 'Four on the floor', { instrument: declared({ value: 'drums', by: 'demo' }) }), origin: { type: 'demo' } }
   const stem: Fragment = { ...fragment('stem', 'Song · vocals', {}), origin: { type: 'stem_of', parentId: 'x', stemName: 'vocals' } }
   const all = [...fragments, demo, stem]
   const found = (text: string) => searchLibrary({ fragments: all, filter: { text } }).map(({ id }) => id)
@@ -79,6 +91,10 @@ describe('searchLibrary, every word the row shows', () => {
     // 4 s: 2 bars at 120 BPM, and 1.5 bars at 90, played as 2.
     expect(found('120 bpm')).toEqual(['keys'])
     expect(found('2 bars')).toEqual(['sub', 'keys'])
+  })
+
+  it('finds a meter when one is known', () => {
+    expect(found('6/8')).toEqual(['pad'])
   })
 })
 
