@@ -1,17 +1,12 @@
-// The Compose panel's fields as set, and what they mean for the composition:
-// the filters, the complexity and the seed.
+// The Compose panel's own fields as set, and what they mean for the
+// composition: the complexity and the seed. What it composes from is the
+// library's filter, whose genre, tempo and key the panel also shows.
 
-import { defaultComplexity, defaultSeed, type Complexity, type CompositionFilter, type NestingDepth } from '../../domain/compose.ts'
+import { defaultComplexity, defaultSeed, type Complexity, type NestingDepth } from '../../domain/compose.ts'
 import type { Seed } from '../../domain/random.ts'
-import { emptyFilterForm, libraryFilterOf } from '../library/filterForm.ts'
+import type { FilterForm } from '../library/filterForm.ts'
 
 export type ComposeForm = {
-  /** Empty for any genre. */
-  readonly genre: string
-  readonly bpmMin: string
-  readonly bpmMax: string
-  /** A short key name, "Am"; empty for any key. */
-  readonly key: string
   readonly tracks: number
   readonly sections: number
   readonly depth: NestingDepth
@@ -22,10 +17,6 @@ export type ComposeForm = {
 }
 
 export const initialComposeForm: ComposeForm = {
-  genre: '',
-  bpmMin: '',
-  bpmMax: '',
-  key: '',
   tracks: defaultComplexity.tracks,
   sections: defaultComplexity.sections,
   depth: defaultComplexity.depth,
@@ -37,21 +28,13 @@ export const initialComposeForm: ComposeForm = {
 /** The seed of the first song made from the demo pack: picked by hand: drums, bass, pad and keys, each with something to play. */
 export const demoStartSeed: Seed = 60
 
-/** Read like the library's filters: blank fields filter nothing. */
-export const compositionFilterOf = ({ genre, bpmMin, bpmMax, key }: ComposeForm): CompositionFilter => {
-  const { genre: genreFilter, bpmRange, key: keyFilter } = libraryFilterOf({ ...emptyFilterForm, genre, bpmMin, bpmMax, key })
-  return {
-    ...(genreFilter === undefined ? {} : { genre: genreFilter }),
-    ...(bpmRange === undefined ? {} : { bpmRange }),
-    ...(keyFilter === undefined ? {} : { key: keyFilter }),
-  }
-}
+export type ShapedByMoreInput = { readonly form: ComposeForm; readonly filter: FilterForm }
 
-/** True when a field kept under "More" is not at its default: the panel then opens with them in sight. */
-export const isShapedByMore = (form: ComposeForm): boolean =>
-  form.bpmMin !== initialComposeForm.bpmMin ||
-  form.bpmMax !== initialComposeForm.bpmMax ||
-  form.key !== initialComposeForm.key ||
+/** True when a field kept under "More", the filter's tempo and key among them, is set: the panel then opens with them in sight. */
+export const isShapedByMore = ({ form, filter }: ShapedByMoreInput): boolean =>
+  filter.bpmMin !== '' ||
+  filter.bpmMax !== '' ||
+  filter.key !== '' ||
   form.depth !== initialComposeForm.depth ||
   form.densityPercent !== initialComposeForm.densityPercent ||
   form.varietyPercent !== initialComposeForm.varietyPercent

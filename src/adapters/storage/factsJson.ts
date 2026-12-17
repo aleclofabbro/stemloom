@@ -45,6 +45,20 @@ const currentMetadata = object({ ...metadataFields, conform: withDefault<Conform
 // Facts written by the first version carry metadata in its own shape: read into today's.
 const metadata: Decoder<FragmentMetadata> = oneOf(currentMetadata, metadataV1)
 
+// A tempo range open at the top is written with an infinite top, which JSON writes as null.
+const bpmRange = object({ min: number, max: withDefault({ decode: number, fallback: Number.POSITIVE_INFINITY }) })
+
+const libraryFilter = partial({
+  text: string,
+  genre: string,
+  bpmRange,
+  key: musicalKey,
+  instrument: string,
+  tags: object({ all: array(string), any: array(string), none: array(string) }),
+  meter,
+  kind: literal('loop', 'one_shot', 'long'),
+})
+
 const fragmentFields = {
   id: string,
   name: string,
@@ -110,6 +124,8 @@ const factShapes = tagged({
   fragment_metadata_corrected: object({ at: string, fragmentId: string, metadata }),
   fragment_tags_changed: object({ at: string, fragmentIds: array(string), add: array(string), remove: array(string) }),
   tag_styled: object({ at: string, tag: string, color: literal(1, 2, 3, 4, 5, 6, 7, 8) }),
+  filter_saved: object({ at: string, name: string, filter: libraryFilter }),
+  filter_removed: object({ at: string, name: string }),
   fragment_renamed: object({ at: string, fragmentId: string, name: string }),
   fragment_removed: object({ at: string, fragmentId: string }),
   grid_edited: object({ at: string, edit: gridEdit }),

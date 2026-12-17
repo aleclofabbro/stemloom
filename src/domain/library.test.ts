@@ -81,6 +81,54 @@ describe('searchLibrary', () => {
   })
 })
 
+describe('searchLibrary, by tags, meter and kind', () => {
+  const tagged = (id: string, tags: readonly string[], seconds = 4): Fragment => ({
+    ...fragment(id, id, {}),
+    audio: { id: `audio-${id}`, format: 'wav', audibleSeconds: seconds },
+    tags,
+  })
+  const pool = [
+    tagged('a', ['dark', 'pack/one']),
+    tagged('b', ['dark', 'pack/two']),
+    tagged('c', ['bright', 'pack/one']),
+    tagged('d', []),
+  ]
+  const found = (filter: LibraryFilter, from: readonly Fragment[] = pool) => searchLibrary({ fragments: from, filter }).map(({ id }) => id)
+
+  it('keeps fragments with all the tags asked', () => {
+    expect(found({ tags: { all: ['dark'], any: [], none: [] } })).toEqual(['a', 'b'])
+    expect(found({ tags: { all: ['dark', 'pack/one'], any: [], none: [] } })).toEqual(['a'])
+  })
+
+  it('keeps fragments with one of the tags asked', () => {
+    expect(found({ tags: { all: [], any: ['pack/two', 'bright'], none: [] } })).toEqual(['b', 'c'])
+  })
+
+  it('leaves out fragments with a tag excluded, untagged ones kept', () => {
+    expect(found({ tags: { all: [], any: [], none: ['dark'] } })).toEqual(['c', 'd'])
+  })
+
+  it('combines the three', () => {
+    expect(found({ tags: { all: ['pack/one'], any: ['dark', 'bright'], none: ['bright'] } })).toEqual(['a'])
+  })
+
+  it('lets everything through with empty tag lists', () => {
+    expect(found({ tags: { all: [], any: [], none: [] } })).toEqual(['a', 'b', 'c', 'd'])
+  })
+
+  it('filters by meter, an unknown one read as 4/4', () => {
+    expect(ids({ meter: { beats: 6, unit: 8 } })).toEqual(['pad'])
+    expect(ids({ meter: { beats: 4, unit: 4 } })).toEqual(['sub', 'keys'])
+  })
+
+  it('filters by kind, read from the length', () => {
+    const lengths = [tagged('hit', [], 0.3), tagged('loop', [], 4), tagged('song', [], 180)]
+    expect(found({ kind: 'loop' }, lengths)).toEqual(['loop'])
+    expect(found({ kind: 'one_shot' }, lengths)).toEqual(['hit'])
+    expect(found({ kind: 'long' }, lengths)).toEqual(['song'])
+  })
+})
+
 describe('searchLibrary, every word the row shows', () => {
   const demo: Fragment = { ...fragment('demo', 'Four on the floor', { instrument: declared({ value: 'drums', by: 'demo' }) }), origin: { type: 'demo' } }
   const stem: Fragment = { ...fragment('stem', 'Song · vocals', {}), origin: { type: 'stem_of', parentId: 'x', stemName: 'vocals' } }

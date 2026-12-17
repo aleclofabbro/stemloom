@@ -257,3 +257,34 @@ describe('section params, changed in quick succession', () => {
     expect(section).toMatchObject({ bars: 8, tempo: { bpm: 100 } })
   })
 })
+
+describe('collections', () => {
+  const dark: Fact = { type: 'filter_saved', at: 't1', name: 'Dark', filter: { tags: { all: ['dark'], any: [], none: [] } } }
+  const slow: Fact = { type: 'filter_saved', at: 't2', name: 'Slow', filter: { bpmRange: { min: 60, max: 90 } } }
+  const names = (facts: readonly Fact[]) => foldFacts(facts).collections.map(({ name }) => name)
+
+  it('has none in facts written before them', () => {
+    expect(foldFacts(history).collections).toEqual([])
+  })
+
+  it('keeps filters saved under a name, in order, one saved again under its name in its place', () => {
+    const again: Fact = { type: 'filter_saved', at: 't3', name: 'Dark', filter: { genre: 'lo-fi' } }
+    expect(names([dark, slow])).toEqual(['Dark', 'Slow'])
+    expect(foldFacts([dark, slow, again]).collections).toEqual([
+      { name: 'Dark', filter: { genre: 'lo-fi' } },
+      { name: 'Slow', filter: { bpmRange: { min: 60, max: 90 } } },
+    ])
+  })
+
+  it('removes a collection, and puts it back with Undo', () => {
+    const removed: Fact = { type: 'filter_removed', at: 't3', name: 'Dark' }
+    expect(names([dark, slow, removed])).toEqual(['Slow'])
+    expect(names([dark, slow, removed, { type: 'step_undone', at: 't4' }])).toEqual(['Dark', 'Slow'])
+    expect(names([dark, slow, { type: 'step_undone', at: 't4' }])).toEqual(['Dark'])
+  })
+
+  it('refuses to remove a collection that is not there', () => {
+    const { rejected } = foldFacts([{ type: 'filter_removed', at, name: 'Ghost' }])
+    expect(rejected.map(({ reason }) => reason)).toEqual([{ type: 'unknown_collection', name: 'Ghost' }])
+  })
+})

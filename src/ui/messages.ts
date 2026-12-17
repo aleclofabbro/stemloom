@@ -253,7 +253,9 @@ export const explainComposeProblem = ({ problem, libraryIsEmpty }: ComposeProble
     case 'no_matching_fragments':
       return libraryIsEmpty
         ? 'The library is empty: import loops, generate some, or start from the demo loops.'
-        : 'No fragment matches these filters: widen the genre, tempo or key.'
+        : 'No fragment matches these filters: widen the genre, tempo, key or tags.'
+    case 'no_matching_loops':
+      return `None of the ${String(problem.fragments)} ${problem.fragments === 1 ? 'fragment' : 'fragments'} these filters keep is a loop: a song is made of loops.`
     case 'complexity_out_of_range':
       return `${capitalized(problem.field)} goes from ${String(problem.min)} to ${String(problem.max)}.`
   }

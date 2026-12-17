@@ -72,6 +72,22 @@ describe('decodeFacts', () => {
     expect(decodeFacts([{ ...tags[1], color: 9 }]).type).toBe('failed')
   })
 
+  it('reads collections saved and removed, a tempo range open at the top included', () => {
+    const filter = {
+      genre: 'lo-fi',
+      bpmRange: { min: 80, max: Number.POSITIVE_INFINITY },
+      tags: { all: ['dark'], any: [], none: ['vocals'] },
+      meter: { beats: 6, unit: 8 },
+      kind: 'loop',
+    }
+    const facts = [
+      { type: 'filter_saved', at: 't', name: 'Dark lo-fi', filter },
+      { type: 'filter_removed', at: 't', name: 'Dark lo-fi' },
+    ]
+    expect(decodeFacts(roundTrip(facts))).toEqual({ type: 'ok', value: facts })
+    expect(decodeFacts([{ ...facts[0], filter: { kind: 'song' } }]).type).toBe('failed')
+  })
+
   it('reads an import written before tags as one without, and one after with its own', () => {
     const imported = {
       type: 'fragment_imported',
