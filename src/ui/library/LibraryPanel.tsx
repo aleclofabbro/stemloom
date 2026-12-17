@@ -311,6 +311,10 @@ export const LibraryPanel = ({ session, generator, placing, onPlacing, onNotice,
                 onTogglePreview={() => {
                   preview.toggle(fragment)
                 }}
+                onSeekPreview={(seconds) => {
+                  preview.seek(fragment, seconds)
+                }}
+                previewPosition={preview.positionSeconds}
                 looping={preview.looped.has(fragment.id)}
                 onToggleLoop={() => {
                   preview.toggleLoop(fragment.id)

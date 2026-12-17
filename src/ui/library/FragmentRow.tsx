@@ -14,7 +14,7 @@ import { RequestStatus } from '../create/RequestStatus.tsx'
 import type { RequestState } from '../create/requestState.ts'
 import { formatSeconds } from '../format.ts'
 import { explainRenderSource } from '../messages.ts'
-import { Waveform } from '../waveform/Waveform.tsx'
+import { SeekableWaveform } from '../waveform/SeekableWaveform.tsx'
 import { BpmControl, BpmCorrections } from './BpmControl.tsx'
 import { startFragmentDrag } from './fragmentDrag.ts'
 import { GenreControl } from './GenreControl.tsx'
@@ -54,6 +54,10 @@ type FragmentRowProps = {
   readonly clips: BrowserClips
   readonly preview: PreviewState
   readonly onTogglePreview: () => void
+  /** Plays it from this point, in seconds of its audio. */
+  readonly onSeekPreview: (seconds: number) => void
+  /** Where the preview is in its audio, when it plays. */
+  readonly previewPosition: () => number | undefined
   /** Whether its preview goes round until stopped. */
   readonly looping: boolean
   readonly onToggleLoop: () => void
@@ -72,6 +76,8 @@ export const FragmentRow = ({
   clips,
   preview,
   onTogglePreview,
+  onSeekPreview,
+  previewPosition,
   looping,
   onToggleLoop,
   onCorrect,
@@ -144,7 +150,13 @@ export const FragmentRow = ({
           <span class={previewHere === 'stopped' ? 'icon-play' : 'icon-stop'} aria-hidden="true" />
         </button>
         <LoopToggle looping={looping} name={fragment.name} onToggle={onToggleLoop} />
-        <Waveform audioId={fragment.audio.id} clips={clips} playing={previewHere === 'playing'} />
+        <SeekableWaveform
+          audioId={fragment.audio.id}
+          clips={clips}
+          playing={previewHere === 'playing'}
+          positionSeconds={previewPosition}
+          onSeek={onSeekPreview}
+        />
         <ToGridButton name={fragment.name} toGrid={toGrid} />
       </div>
       <div class="fragment__foot">

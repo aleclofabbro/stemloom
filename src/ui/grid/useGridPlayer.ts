@@ -3,6 +3,11 @@
 // audio clock or written to a WAV file. An edit made while it plays is heard
 // from where the song is: the new plan is rendered, then takes over. A
 // section can loop; the song plays once.
+//
+// A cursor marks where play starts: shift+click puts it somewhere in the
+// grid. While the grid plays, the sound jumps there; stopped, it waits there
+// for the next play. A section playing on its own, pressed in another
+// section, gives way to that section played the same way, from the place.
 
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { tryit } from 'radashi'
@@ -11,6 +16,7 @@ import { createSongPlayer } from '../../adapters/audio/songPlayer.ts'
 import { exportMix } from '../../app/exportMix.ts'
 import type { SectionId } from '../../domain/grid.ts'
 import type { TrackGains } from '../../domain/mix.ts'
+import { secondsOfPlace, type CursorPlace } from '../../domain/cursor.ts'
 import { positionAfterChange } from '../../domain/playPosition.ts'
 import {
   sectionsInScope,
@@ -39,6 +45,12 @@ export type GridPlayer = {
   readonly exporting: ExportState
   readonly play: (scope: PlayScope) => void
   readonly stop: () => void
+  /** Where play starts, when put somewhere; undefined for the start of what plays. */
+  readonly cursor: CursorPlace | undefined
+  /** Moves the cursor there, and the sound with it while the grid plays. */
+  readonly seek: (place: CursorPlace) => void
+  /** The cursor back to the start; while the grid plays, the sound too. */
+  readonly rewind: () => void
   readonly exportWav: (input: ExportWavInput) => void
   /** Seconds played so far; undefined when nothing plays. */
   readonly positionSeconds: () => number | undefined
@@ -79,6 +91,13 @@ export const useGridPlayer = ({ renderer, plan, trackGains, loopedSections, onNo
   // The latest edit followed: an older render that ends late is dropped.
   const latestFollow = useRef(0)
   const playing = useRef<Playing | undefined>(undefined)
+  // Read when a slow render ends: a place pressed meanwhile is where it starts.
+  const cursorAt = useRef<CursorPlace | undefined>(undefined)
+  const [cursor, setCursor] = useState<CursorPlace | undefined>(undefined)
+  const moveCursor = (place: CursorPlace | undefined) => {
+    cursorAt.current = place
+    setCursor(place)
+  }
   // Volume, mute and solo as they are when a render ends, not when it was asked.
   const gains = useRef(trackGains)
   gains.current = trackGains
@@ -110,7 +129,7 @@ export const useGridPlayer = ({ renderer, plan, trackGains, loopedSections, onNo
       onNotice(renderFailure(error))
       return
     }
-    player.play({ grid, trackGains: gains.current, loop, onEnded: stop })
+    player.play({ grid, trackGains: gains.current, loop, fromSeconds: startOf({ sections, cursor: cursorAt.current }), onEnded: stop })
     playing.current = { scope, sections, loop, asked: askedOf({ sections, loop }) }
     setState({ type: 'playing', scope, timeline: timelineOf(sections) })
     noticeLeftOut(grid)
@@ -143,6 +162,21 @@ export const useGridPlayer = ({ renderer, plan, trackGains, loopedSections, onNo
     playing.current = { ...now, sections: next, loop }
     setState({ type: 'playing', scope: now.scope, timeline: timelineOf(next) })
     noticeLeftOut(grid)
+  }
+
+  const seek = (place: CursorPlace) => {
+    moveCursor(place)
+    const now = playing.current
+    // Stopped, or still rendering: the play to come starts there.
+    if (now === undefined) return
+    const at = secondsOfPlace({ timeline: timelineOf(now.sections), place })
+    if (at.type === 'at') player.seek(at.seconds)
+    else if (now.scope.type === 'section') void play({ type: 'section', sectionId: place.sectionId })
+  }
+
+  const rewind = () => {
+    moveCursor(undefined)
+    if (playing.current !== undefined) player.seek(0)
   }
 
   // An edit while the song plays: rendered, then heard from where the song is.
@@ -196,11 +230,22 @@ export const useGridPlayer = ({ renderer, plan, trackGains, loopedSections, onNo
       void play(scope)
     },
     stop,
+    cursor,
+    seek,
+    rewind,
     exportWav: (input) => {
       void exportWav(input)
     },
     positionSeconds: player.positionSeconds,
   }
+}
+
+type StartOfInput = { readonly sections: GridPlan; readonly cursor: CursorPlace | undefined }
+
+// Where the cursor is in what is about to play; its start, without a cursor or when its section is not part of it.
+const startOf = ({ sections, cursor }: StartOfInput): number => {
+  const at = cursor === undefined ? undefined : secondsOfPlace({ timeline: timelineOf(sections), place: cursor })
+  return at?.type === 'at' ? at.seconds : 0
 }
 
 const askedOf = ({ sections, loop }: Pick<Playing, 'sections' | 'loop'>): string =>

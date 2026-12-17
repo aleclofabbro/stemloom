@@ -6,7 +6,8 @@
 import type { Ref } from 'preact'
 import { useRef } from 'preact/hooks'
 import type { Breadcrumb, GridPath } from '../../domain/grid.ts'
-import { planSeconds, playsAnything, type GridPlan } from '../../domain/renderPlan.ts'
+import { secondsOfPlace } from '../../domain/cursor.ts'
+import { planSeconds, playsAnything, timelineOf, type GridPlan } from '../../domain/renderPlan.ts'
 import { formatClock } from '../format.ts'
 import { useAnimationFrame } from '../shell/useAnimationFrame.ts'
 import type { GridPlayer } from './useGridPlayer.ts'
@@ -54,7 +55,7 @@ export const GridToolbar = ({
         <span class={`caret${composing ? ' is-open' : ''}`} aria-hidden="true" />
       </button>
       <div class="transport">
-        <TransportStatus player={player} seconds={planSeconds(plan)} />
+        <TransportStatus player={player} plan={plan} />
         <button
           ref={playRef}
           type="button"
@@ -151,9 +152,10 @@ const Breadcrumbs = ({ crumbs, onNavigate }: BreadcrumbsProps) => {
   )
 }
 
-type TransportStatusProps = { readonly player: GridPlayer; readonly seconds: number }
+type TransportStatusProps = { readonly player: GridPlayer; readonly plan: GridPlan }
 
-const TransportStatus = ({ player, seconds }: TransportStatusProps) => {
+const TransportStatus = ({ player, plan }: TransportStatusProps) => {
+  const seconds = planSeconds(plan)
   if (player.state.type === 'rendering' || player.exporting.type === 'rendering')
     return (
       <span class="status status--running" role="status">
@@ -166,6 +168,21 @@ const TransportStatus = ({ player, seconds }: TransportStatusProps) => {
       positionSeconds={player.positionSeconds}
       seconds={player.state.timeline.reduce((total, entry) => total + entry.seconds, 0)}
     />
+  ) : (
+    <IdleClock player={player} plan={plan} seconds={seconds} />
+  )
+}
+
+type IdleClockProps = TransportStatusProps & { readonly seconds: number }
+
+// The length of the song; with the cursor put somewhere, where the song would start from, too.
+const IdleClock = ({ player, plan, seconds }: IdleClockProps) => {
+  const at = player.cursor === undefined ? undefined : secondsOfPlace({ timeline: timelineOf(plan), place: player.cursor })
+  return at?.type === 'at' ? (
+    <span class="transport__clock transport__clock--idle numeric" title="Where play starts (Home: the start), of the length of every section">
+      <span class="transport__elapsed">{formatClock(Math.floor(at.seconds))}</span>
+      <span class="transport__total"> / {formatClock(seconds)}</span>
+    </span>
   ) : (
     <span class="transport__clock transport__clock--idle numeric" title="Length of every section, in order">
       {formatClock(seconds)}

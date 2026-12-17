@@ -20,13 +20,14 @@ import {
   type Track,
   type TrackId,
 } from '../../domain/grid.ts'
+import { placeInColumn } from '../../domain/cursor.ts'
 import type { TrackMix } from '../../domain/mix.ts'
 import { playsAnything, type CellPlan, type GridPlan, type SectionPlan, type TimelineEntry } from '../../domain/renderPlan.ts'
 import { stickyColumnAttribute, useFollowPlayhead } from './followPlayhead.ts'
 import type { Placing } from '../placing.ts'
 import { cellTargetAttribute, GridCell, type CellAction, type CellTarget } from './GridCell.tsx'
 import { cellLabelOf, editsToNest, type GridEditHere } from './gridEdits.ts'
-import { Playhead } from './Playhead.tsx'
+import { ParkedPlayhead, Playhead } from './Playhead.tsx'
 import { SectionHeader, type SectionActivity } from './SectionHeader.tsx'
 import { useSectionsInView } from './sectionsInView.ts'
 import { SongOverview } from './SongOverview.tsx'
@@ -138,6 +139,9 @@ export const GridTable = ({
   const timeline = player.state.type === 'playing' ? player.state.timeline : noTimeline
   useFollowPlayhead({ scroller, playing: timeline.length > 0 })
   const sectionsInView = useSectionsInView({ scroller, sectionIds: grid.sections.map(({ id }) => id) })
+  // The cursor waits in a column while nothing plays.
+  const parked = player.state.type === 'stopped' ? player.cursor : undefined
+  const parkedColumn = parked === undefined ? -1 : grid.sections.findIndex(({ id }) => id === parked.sectionId)
   return (
     <>
       {grid.sections.length > 0 && grid.tracks.length > 0 ? (
@@ -147,7 +151,12 @@ export const GridTable = ({
           inView={sectionsInView.inView}
           timeline={timeline}
           positionSeconds={player.positionSeconds}
+          parked={parked}
           onShow={sectionsInView.show}
+          onSeek={(place) => {
+            player.seek(place)
+            sectionsInView.show(place.sectionId)
+          }}
         />
       ) : null}
       <div ref={scroller} class="grid-scroll">
@@ -254,6 +263,9 @@ export const GridTable = ({
                   onOpen={() => {
                     onOpen({ sectionId: section.id, trackId: track.id })
                   }}
+                  onSeek={(fraction) => {
+                    player.seek(placeInColumn({ timeline, now: player.positionSeconds(), sectionId: section.id, fraction }))
+                  }}
                 />
               ))}
             </Fragment>
@@ -282,6 +294,9 @@ export const GridTable = ({
                   />,
                 ]
           })}
+          {parked === undefined || parkedColumn < 0 ? null : (
+            <ParkedPlayhead fraction={parked.fraction} column={firstSectionColumn + parkedColumn} rows={grid.tracks.length} />
+          )}
         </div>
         <GridHint grid={grid} />
       </div>

@@ -1,5 +1,6 @@
 // Listening to the library, one fragment at a time, through the app's one
-// transport: a preview stops the song, and the song a preview.
+// transport: a preview stops the song, and the song a preview. Shift+click on
+// a waveform plays from there: the preview that plays jumps, another starts.
 
 import { useMemo, useRef, useState } from 'preact/hooks'
 import type { BrowserClips } from '../../adapters/audio/browserClips.ts'
@@ -19,6 +20,10 @@ export type Preview = {
   /** The fragments whose preview goes round until stopped. */
   readonly looped: ReadonlySet<FragmentId>
   readonly toggleLoop: (fragmentId: FragmentId) => void
+  /** Plays the fragment from this point, in seconds of its audio. */
+  readonly seek: (fragment: Fragment, seconds: number) => void
+  /** Where the preview is in its fragment's audio; undefined when nothing plays. */
+  readonly positionSeconds: () => number | undefined
 }
 
 export type UsePreviewInput = {
@@ -45,7 +50,7 @@ export const usePreview = ({ clips, library }: UsePreviewInput): Preview => {
     release.current()
   }
 
-  const play = async (fragment: Fragment) => {
+  const play = async (fragment: Fragment, fromSeconds?: number) => {
     // First: stopping what played (this preview included) clears the fragment asked for.
     release.current = transport.begin({ scope: { type: 'clip', fragmentId: fragment.id }, stop })
     latest.current = fragment.id
@@ -57,7 +62,12 @@ export const usePreview = ({ clips, library }: UsePreviewInput): Preview => {
       return
     }
     playingSpan.current = loopSpanOf(clip.clip)
-    player.play({ buffer: clip.clip.buffer, loop: looped.has(fragment.id) ? playingSpan.current : undefined, onEnded: stop })
+    player.play({
+      buffer: clip.clip.buffer,
+      loop: looped.has(fragment.id) ? playingSpan.current : undefined,
+      fromSeconds,
+      onEnded: stop,
+    })
     setState({ type: 'playing', fragmentId: fragment.id })
   }
 
@@ -81,6 +91,11 @@ export const usePreview = ({ clips, library }: UsePreviewInput): Preview => {
       setLooped(new Set(loops ? [...looped, fragmentId] : [...looped].filter((id) => id !== fragmentId)))
       if (state.type === 'playing' && state.fragmentId === fragmentId) player.setLoop(loops ? playingSpan.current : undefined)
     },
+    seek: (fragment, seconds) => {
+      const jumps = state.type === 'playing' && state.fragmentId === fragment.id && player.seek(seconds).type === 'seeking'
+      if (!jumps) void play(fragment, seconds)
+    },
+    positionSeconds: player.positionSeconds,
   }
 }
 

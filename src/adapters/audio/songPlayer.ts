@@ -6,7 +6,9 @@
 //
 // When the grid changes while it plays, the new rendering takes over from the
 // same point: it starts there on the audio clock while the old one fades out,
-// a short crossfade between the two faders. A single section can loop: every
+// a short crossfade between the two faders. A seek is the same crossfade, to
+// another point of the same rendering: its buffers are made once and shared
+// by every take of it, only the nodes are new. A single section can loop: every
 // track's buffer repeats in step, until it is stopped. The audio context is
 // created on the first play, from the user's click, as browsers require.
 
@@ -22,6 +24,8 @@ export type PlayGridInput = {
   readonly trackGains: TrackGains
   /** Over and over, for a grid of one section (rendered with `renderLoop`); else once. */
   readonly loop: boolean
+  /** Where in the grid it starts; for a loop, where in the loop. */
+  readonly fromSeconds: number
   /** Called when the last section ends by itself, not on stop. */
   readonly onEnded: () => void
 }
@@ -38,10 +42,15 @@ export type FollowInput = {
 /** What became of a follow: the new grid plays on, or it had nothing left to play, or nothing was playing. */
 export type FollowOutcome = { readonly type: 'following' } | { readonly type: 'ended' } | { readonly type: 'stopped' }
 
+/** What became of a seek: the grid plays on from there, or nothing was playing. */
+export type SeekOutcome = { readonly type: 'seeking' } | { readonly type: 'stopped' }
+
 export type SongPlayer = {
   readonly play: (input: PlayGridInput) => void
   /** Swaps the grid that plays for a new rendering of it, from where it is. */
   readonly follow: (input: FollowInput) => FollowOutcome
+  /** Jumps to a point of the grid that plays, without a click; in a loop, to a point of the loop. */
+  readonly seek: (seconds: number) => SeekOutcome
   /** Volume, mute and solo, also while playing. */
   readonly setTrackGains: (gains: TrackGains) => void
   readonly stop: () => void
@@ -54,6 +63,7 @@ const leadSeconds = 0.06
 // Short enough to feel instant, long enough not to click.
 const gainSmoothingSeconds = 0.01
 // One rendering into the next: they hold the same audio where nothing changed, so a linear fade keeps the level.
+// A seek joins two points of the same audio: as short, it is heard as a cut without the click.
 const crossfadeSeconds = 0.03
 // A stop fades out this fast rather than cut the waveform.
 const stopFadeSeconds = 0.015
@@ -64,6 +74,8 @@ export const createSongPlayer = (): SongPlayer => {
   // Takes fading out, until the audio clock passes `until`.
   let leaving: readonly { readonly take: Take; readonly until: number }[] = []
   let onEnded = (): void => undefined
+  // Volume, mute and solo as last set: a seek's new take starts with them.
+  let gainsNow: TrackGains = {}
 
   const live = (): readonly Take[] => [...leaving.map(({ take }) => take), ...(current === undefined ? [] : [current])]
 
@@ -89,8 +101,8 @@ export const createSongPlayer = (): SongPlayer => {
     return context
   }
 
-  const begin = ({ prepared, at, fromSeconds, fadeIn }: BeginInput): Take => {
-    const take = startTake({ prepared, startTime: at, fromSeconds })
+  const begin = ({ audio, trackGains, at, fromSeconds, fadeIn }: BeginInput): Take => {
+    const take = startTake({ nodes: wireTake({ audio, trackGains }), startTime: at, fromSeconds })
     if (fadeIn) {
       take.fader.gain.setValueAtTime(0, at)
       take.fader.gain.linearRampToValueAtTime(1, at + crossfadeSeconds)
@@ -105,26 +117,37 @@ export const createSongPlayer = (): SongPlayer => {
   }
 
   return {
-    play: ({ grid, trackGains, loop, onEnded: ended }) => {
+    play: ({ grid, trackGains, loop, fromSeconds, onEnded: ended }) => {
       stop()
       onEnded = ended
-      const audio = contextFor(grid)
-      const prepared = prepareTake({ context: audio, grid, trackGains, loop })
+      gainsNow = trackGains
+      const output = contextFor(grid)
+      const audio = prepareAudio({ context: output, grid, loop })
       // Read last: what is above takes time, and the lead must still be ahead.
-      current = begin({ prepared, at: audio.currentTime + leadSeconds, fromSeconds: 0, fadeIn: false })
+      current = begin({ audio, trackGains, at: output.currentTime + leadSeconds, fromSeconds, fadeIn: false })
     },
     follow: ({ grid, trackGains, loop, positionAfter }) => {
       if (context === undefined || current === undefined) return { type: 'stopped' }
-      const prepared = prepareTake({ context, grid, trackGains, loop })
+      gainsNow = trackGains
+      const audio = prepareAudio({ context, grid, loop })
       const at = context.currentTime + leadSeconds
       const position = positionAfter(positionOf({ take: current, time: at }))
       retire({ take: current, at, seconds: position.type === 'ended' ? stopFadeSeconds : crossfadeSeconds })
       current = undefined
       if (position.type === 'ended') return position
-      current = begin({ prepared, at, fromSeconds: position.seconds, fadeIn: true })
+      current = begin({ audio, trackGains, at, fromSeconds: position.seconds, fadeIn: true })
       return { type: 'following' }
     },
+    seek: (seconds) => {
+      if (context === undefined || current === undefined) return { type: 'stopped' }
+      const at = context.currentTime + leadSeconds
+      const { audio } = current
+      retire({ take: current, at, seconds: crossfadeSeconds })
+      current = begin({ audio, trackGains: gainsNow, at, fromSeconds: seconds, fadeIn: true })
+      return { type: 'seeking' }
+    },
     setTrackGains: (trackGains) => {
+      gainsNow = trackGains
       if (context === undefined) return
       const now = context.currentTime
       live().forEach(({ gains }) => {
@@ -141,20 +164,26 @@ export const createSongPlayer = (): SongPlayer => {
 
 // --- one level down: takes ------------------------------------------------------------------
 
-/** A rendering of the grid ready on the audio graph: its buffers made, nothing started. */
-type PreparedTake = {
+/** A rendering of the grid as audio buffers, made once: every take of it, seeks included, plays them. */
+type PreparedAudio = {
   readonly context: AudioContext
   readonly grid: RenderedGrid
   readonly buffers: readonly (readonly SectionBuffer[])[]
+  readonly loop: boolean
+}
+
+/** The nodes of one take: they fade out with it, so each take has its own. */
+type TakeNodes = {
+  readonly audio: PreparedAudio
   readonly gains: ReadonlyMap<TrackId, GainNode>
   readonly fader: GainNode
-  readonly loop: boolean
 }
 
 type SectionBuffer = { readonly trackId: TrackId; readonly buffer: AudioBuffer }
 
 /** A rendering of the grid started on the audio clock. */
 type Take = {
+  readonly audio: PreparedAudio
   /** When `fromSeconds` of the grid plays, on the audio clock. */
   readonly startTime: number
   readonly fromSeconds: number
@@ -168,45 +197,49 @@ type Take = {
 }
 
 type BeginInput = {
-  readonly prepared: PreparedTake
+  readonly audio: PreparedAudio
+  readonly trackGains: TrackGains
   readonly at: number
   readonly fromSeconds: number
   readonly fadeIn: boolean
 }
 
-type PrepareTakeInput = {
-  readonly context: AudioContext
-  readonly grid: RenderedGrid
-  readonly trackGains: TrackGains
-  readonly loop: boolean
-}
+type PrepareAudioInput = { readonly context: AudioContext; readonly grid: RenderedGrid; readonly loop: boolean }
 
 // The slow part, done before the start time is read: copying every buffer.
-const prepareTake = ({ context, grid, trackGains, loop }: PrepareTakeInput): PreparedTake => {
-  const fader = new GainNode(context, { gain: 1 })
-  fader.connect(context.destination)
-  const master = new GainNode(context, { gain: mixGain(fullMixOf(grid)) })
-  master.connect(fader)
+const prepareAudio = ({ context, grid, loop }: PrepareAudioInput): PreparedAudio => {
   const buffers = grid.sections.map(({ tracks }) =>
     tracks.flatMap(({ trackId, audio }) =>
       audio.type === 'silent' ? [] : [{ trackId, buffer: bufferOf({ context, channels: audio.channels, sampleRate: grid.sampleRate }) }],
     ),
   )
   // Buffers loop in step only when there is one section: each of its tracks is as long as it.
-  const loops = loop && grid.sections.length === 1
-  return { context, grid, buffers, gains: trackGainNodes({ grid, trackGains, master }), fader, loop: loops }
+  return { context, grid, buffers, loop: loop && grid.sections.length === 1 }
 }
 
-type StartTakeInput = { readonly prepared: PreparedTake; readonly startTime: number; readonly fromSeconds: number }
+type WireTakeInput = { readonly audio: PreparedAudio; readonly trackGains: TrackGains }
 
-const startTake = ({ prepared, startTime, fromSeconds }: StartTakeInput): Take => {
-  const { context, grid, gains, fader, loop } = prepared
+// Quick: a gain per track, the master gain, the fader.
+const wireTake = ({ audio, trackGains }: WireTakeInput): TakeNodes => {
+  const { context, grid } = audio
+  const fader = new GainNode(context, { gain: 1 })
+  fader.connect(context.destination)
+  const master = new GainNode(context, { gain: mixGain(fullMixOf(grid)) })
+  master.connect(fader)
+  return { audio, gains: trackGainNodes({ grid, trackGains, master }), fader }
+}
+
+type StartTakeInput = { readonly nodes: TakeNodes; readonly startTime: number; readonly fromSeconds: number }
+
+const startTake = ({ nodes, startTime, fromSeconds }: StartTakeInput): Take => {
+  const { audio, gains, fader } = nodes
+  const { context, grid, loop } = audio
   const length = lengthOf(grid.sections)
-  const from = Math.round(fromSeconds * grid.sampleRate) % Math.max(1, length)
-  const sources = scheduleSections({ prepared, startTime, from })
+  const from = Math.round(Math.max(0, fromSeconds) * grid.sampleRate) % Math.max(1, length)
+  const sources = scheduleSections({ nodes, startTime, from })
   const end = loop ? undefined : endMarker({ context, time: startTime + (length - from) / grid.sampleRate })
   const loopSeconds = loop ? length / grid.sampleRate : undefined
-  return { startTime, fromSeconds: from / grid.sampleRate, sources, end, loopSeconds, gains, fader }
+  return { audio, startTime, fromSeconds: from / grid.sampleRate, sources, end, loopSeconds, gains, fader }
 }
 
 type PositionOfInput = { readonly take: Take; readonly time: number }
@@ -262,7 +295,7 @@ const trackGainNodes = ({ grid, trackGains, master }: TrackGainNodesInput): Read
 }
 
 type ScheduleInput = {
-  readonly prepared: PreparedTake
+  readonly nodes: TakeNodes
   readonly startTime: number
   /** The sample of the grid that plays at the start time. */
   readonly from: number
@@ -271,8 +304,9 @@ type ScheduleInput = {
 // Section starts are counted in samples from the start: no rounding piles up
 // along the song. A section already over is skipped, the one under way starts
 // part way in.
-const scheduleSections = ({ prepared, startTime, from }: ScheduleInput): readonly AudioScheduledSourceNode[] => {
-  const { context, grid, buffers, gains, loop } = prepared
+const scheduleSections = ({ nodes, startTime, from }: ScheduleInput): readonly AudioScheduledSourceNode[] => {
+  const { audio, gains } = nodes
+  const { context, grid, buffers, loop } = audio
   return grid.sections.flatMap(({ length }, index) => {
     const sectionStart = lengthOf(grid.sections.slice(0, index))
     if (sectionStart + length <= from) return []
