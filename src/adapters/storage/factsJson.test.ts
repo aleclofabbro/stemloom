@@ -155,6 +155,37 @@ describe('decodeFacts', () => {
     expect(decodeFacts(roundTrip(facts))).toEqual({ type: 'ok', value: facts })
   })
 
+  it('reads the tempo and key of a section written before they were inherited as its own', () => {
+    const am = { type: 'declared', key: { tonic: 9, mode: 'minor' } }
+    const added = { type: 'add_section', path: [], sectionId: 's', params: { name: 'Verse', bars: 4, tempo: { bpm: 84 }, key: am } }
+    const changed = { type: 'set_section_params', path: [], sectionId: 's', params: { tempo: { bpm: 90 }, key: { type: 'unknown' } } }
+    const decoded = decodeFacts([
+      { type: 'grid_edited', at: 't1', edit: added },
+      { type: 'grid_edited', at: 't2', edit: changed },
+    ])
+    expect(decoded.type === 'ok' && decoded.value.map((fact) => fact.type === 'grid_edited' && fact.edit)).toEqual([
+      { ...added, params: { name: 'Verse', bars: 4, tempo: { type: 'own', value: { bpm: 84 } }, key: { type: 'own', value: am } } },
+      { ...changed, params: { tempo: { type: 'own', value: { bpm: 90 } }, key: { type: 'own', value: { type: 'unknown' } } } },
+    ])
+  })
+
+  it('reads tempo and key, own or inherited, of sections and grids', () => {
+    const facts = [
+      {
+        type: 'grid_edited',
+        at: 't1',
+        edit: { type: 'set_grid_params', path: [], params: { tempo: { type: 'own', value: { bpm: 96 } }, key: { type: 'own', value: { type: 'unknown' } } } },
+      },
+      { type: 'grid_edited', at: 't2', edit: { type: 'set_grid_params', path: [{ sectionId: 's', trackId: 't' }], params: { key: { type: 'inherited' } } } },
+      {
+        type: 'grid_edited',
+        at: 't3',
+        edit: { type: 'add_section', path: [], sectionId: 's', params: { name: 'A', bars: 4, tempo: { type: 'inherited' }, key: { type: 'inherited' } } },
+      },
+    ]
+    expect(decodeFacts(roundTrip(facts))).toEqual({ type: 'ok', value: facts })
+  })
+
   it('refuses unknown kinds of fact', () => {
     const decoded = decodeFacts([{ type: 'song_deleted', at: 'now' }])
     expect(decoded.type === 'failed' && describePath(decoded.error.path)).toBe('[0].type')

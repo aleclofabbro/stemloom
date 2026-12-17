@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { composeSong, defaultComplexity } from './compose.ts'
 import { unknownMetadata, type Fragment } from './fragment.ts'
-import { applyGridEdit, emptyGrid, gridAt, type Grid, type GridEdit } from './grid.ts'
+import { applyGridEdit, emptyGrid, gridAt, inheritedParams, own, type Grid, type GridEdit } from './grid.ts'
 import { unknownKey } from './key.ts'
 import { editsToReplace } from './replaceGrid.ts'
 
@@ -32,7 +32,7 @@ const handMade = applyAll({
   grid: emptyGrid,
   edits: [
     { type: 'add_track', path: [], track: { id: 't', name: 'Mine' } },
-    { type: 'add_section', path: [], sectionId: 's', params: { name: 'Hook', bars: 8, tempo: { bpm: 100 }, key: unknownKey } },
+    { type: 'add_section', path: [], sectionId: 's', params: { name: 'Hook', bars: 8, tempo: own({ bpm: 100 }), key: own(unknownKey) } },
     { type: 'set_cell', path: [], sectionId: 's', trackId: 't', content: { type: 'loop', fragmentId: 'a' } },
   ],
 })
@@ -65,12 +65,23 @@ describe('editsToReplace', () => {
         { type: 'set_cell', path: [], sectionId: 's', trackId: 'u', content: { type: 'loop', fragmentId: 'b' } },
         { type: 'set_cell', path: [], sectionId: 's', trackId: 't', content: { type: 'section' } },
         { type: 'add_track', path, track: { id: 'old', name: 'Old' } },
+        { type: 'set_grid_params', path, params: { tempo: own({ bpm: 70 }) } },
       ],
     })
-    const next = composedGrid()
+    // Composed for the cell, it follows the section that holds it: what the grid it replaces had set goes.
+    const next = { ...composedGrid(), params: inheritedParams }
     const replaced = applyAll({ grid: nesting, edits: editsToReplace({ current: nesting, path, next }) })
     expect(gridAt({ grid: replaced, path })).toEqual(next)
     expect(replaced.tracks).toEqual(nesting.tracks)
     expect(replaced.sections[0]?.cells['u']).toEqual({ type: 'loop', fragmentId: 'b' })
+  })
+
+  it('sets the tempo and key of the song, which its sections follow', () => {
+    const next = composedGrid()
+    expect(next.params.tempo.type).toBe('own')
+    const edits = editsToReplace({ current: handMade, next })
+    const firstSection = edits.findIndex(({ type }) => type === 'add_section')
+    expect(edits.findIndex(({ type }) => type === 'set_grid_params')).toBeLessThan(firstSection)
+    expect(applyAll({ grid: handMade, edits }).params).toEqual(next.params)
   })
 })

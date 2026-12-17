@@ -11,7 +11,7 @@ import type { RequestError } from '../../app/generate.ts'
 import { renderSong, type RenderStage } from '../../app/renderSong.ts'
 import type { FragmentEntry } from '../../domain/facts.ts'
 import type { SongRenderer } from '../../domain/fragment.ts'
-import type { Grid } from '../../domain/grid.ts'
+import type { Grid, TempoAndKey } from '../../domain/grid.ts'
 import type { TrackGains } from '../../domain/mix.ts'
 import type { GridPlan } from '../../domain/renderPlan.ts'
 import type { Result } from '../../domain/result.ts'
@@ -82,6 +82,8 @@ export type UseSongRenderInput = {
   readonly generator: Generator
   /** The grid in view, and where it is. */
   readonly grid: Grid
+  /** What the grid in view sits in: the tempo and key it inherits. */
+  readonly within: TempoAndKey
   readonly from: string
   readonly gridPlan: GridPlan
   readonly trackGains: TrackGains
@@ -90,7 +92,7 @@ export type UseSongRenderInput = {
 
 const closed: SongRenderState = { type: 'closed' }
 
-export const useSongRender = ({ session, generator, grid, from, gridPlan, trackGains, onNotice }: UseSongRenderInput): SongRender => {
+export const useSongRender = ({ session, generator, grid, within, from, gridPlan, trackGains, onNotice }: UseSongRenderInput): SongRender => {
   const [state, setState] = useState<SongRenderState>(closed)
   const player = useMemo(createPreviewPlayer, [])
   const transport = useTransport()
@@ -129,7 +131,7 @@ export const useSongRender = ({ session, generator, grid, from, gridPlan, trackG
       trackGains,
       plan,
       name: `${offer.from} · ${renderer === 'elevenmusic' ? 'ElevenMusic render' : 'preview render'}`,
-      metadata: renderedSongMetadataOf(grid),
+      metadata: renderedSongMetadataOf({ grid, within }),
       source: { from: offer.from, renderer, seed, transitions: plan.transitions },
       onStage: (next) => {
         stage = next
@@ -175,7 +177,7 @@ export const useSongRender = ({ session, generator, grid, from, gridPlan, trackG
     state,
     open: () => {
       const { renderer } = songRenderingOf(generator)
-      const plan = planSongRender(songPartsOf({ grid, library: session.project.library }))
+      const plan = planSongRender(songPartsOf({ grid, within, library: session.project.library }))
       setState({
         type: 'offering',
         offer: {

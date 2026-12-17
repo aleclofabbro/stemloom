@@ -10,7 +10,7 @@ import {
   type Composition,
 } from './compose.ts'
 import { unknownMetadata, type Fragment, type FragmentMetadata } from './fragment.ts'
-import { cellAt, type Cell, type Grid } from './grid.ts'
+import { cellAt, inheritedParams, own, type Cell, type Grid, type SectionParams } from './grid.ts'
 import { declaredKey, readKey } from './key.ts'
 import { declared, valueOf } from './known.ts'
 import { planGrid } from './renderPlan.ts'
@@ -131,12 +131,23 @@ describe('composeSong', () => {
 
   it('sets the song tempo to the median of the fragments, and the key to the filter or the commonest', () => {
     const { grid } = composed(compose())
-    expect(grid.sections.every(({ tempo }) => tempo.bpm === 88)).toBe(true)
-    expect(grid.sections.every(({ key }) => key.type === 'declared' && key.key === am)).toBe(true)
+    expect(grid.params).toEqual({ tempo: own({ bpm: 88 }), key: own(declaredKey(am)) })
     const c = readKey('Cmaj')
     if (c === undefined) throw new Error('key')
     const inC = composed(compose({ filter: { genre: 'lo-fi', key: c } }))
-    expect(inC.grid.sections[0]?.key).toEqual({ type: 'declared', key: { tonic: 0, mode: 'major' } })
+    expect(inC.grid.params.key).toEqual(own({ type: 'declared', key: { tonic: 0, mode: 'major' } }))
+  })
+
+  it('leaves every section, nested ones included, following the song', () => {
+    const { grid } = composed(compose({}, { depth: 2, density: 1 }))
+    const everySection = (each: Grid): readonly SectionParams[] => [
+      ...each.sections,
+      ...each.sections.flatMap(({ cells }) => Object.values(cells).flatMap((cell) => (cell.type === 'section' ? everySection(cell.grid) : []))),
+    ]
+    const nestedGrids = grid.sections.flatMap(({ cells }) => Object.values(cells).flatMap((cell) => (cell.type === 'section' ? [cell.grid] : [])))
+    expect(nestedGrids.length).toBeGreaterThan(0)
+    expect(nestedGrids.map(({ params }) => params)).toEqual(nestedGrids.map(() => inheritedParams))
+    expect(everySection(grid).every(({ tempo, key }) => tempo.type === 'inherited' && key.type === 'inherited')).toBe(true)
   })
 
   it('says when the fragments are fewer than the loop cells, and repeats them', () => {
@@ -171,10 +182,10 @@ describe('composing a nested section', () => {
     return outcome.value.grid.sections
   }
 
-  it('takes the tempo and key of the section its cell is in, and lasts one pass of it', () => {
+  it('follows the tempo and key of the section its cell is in, and lasts one pass of it', () => {
     const sections = nested(4)
     expect(sections.map(({ name, bars, tempo, key }) => ({ name, bars, tempo, key }))).toEqual(
-      ['A', 'B', 'C', 'D'].map((name) => ({ name, bars: 2, tempo: enclosing.tempo, key: enclosing.key })),
+      ['A', 'B', 'C', 'D'].map((name) => ({ name, bars: 2, ...inheritedParams })),
     )
   })
 

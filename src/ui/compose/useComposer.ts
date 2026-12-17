@@ -18,10 +18,11 @@ import {
   loopsToCompose,
   type Composition,
   type ComposeProblem,
+  type EnclosingSection,
   type FragmentSupply,
 } from '../../domain/compose.ts'
 import { demoStartGenre } from '../../domain/demoPack.ts'
-import { blankGrid, emptyGrid, gridAt, isEmptyGrid, type Grid, type GridPath, type SectionParams } from '../../domain/grid.ts'
+import { blankGrid, emptyGrid, gridAt, isEmptyGrid, type Grid, type GridPath } from '../../domain/grid.ts'
 import { searchLibrary, type LibraryFilter } from '../../domain/library.ts'
 import { nextSeed, type Seed } from '../../domain/random.ts'
 import { explainDemoStart } from '../messages.ts'
@@ -73,8 +74,8 @@ export type UseComposerInput = {
   readonly session: ProjectSession
   /** The grid in view, which a composition replaces: empty for the song, else the way to a nested section. */
   readonly path: GridPath
-  /** For a nested section, the section its cell is in. */
-  readonly enclosing: SectionParams | undefined
+  /** For a nested section, the section its cell is in, as it plays. */
+  readonly enclosing: EnclosingSection | undefined
   /** After the grid was replaced. */
   readonly onComposed: () => void
   readonly onNotice: (notice: Notice) => void

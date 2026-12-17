@@ -4,6 +4,7 @@
 
 import type { Fact } from '../../domain/facts.ts'
 import type { Conform, FragmentMetadata } from '../../domain/fragment.ts'
+import { own, type Inherited } from '../../domain/grid.ts'
 import type { Known } from '../../domain/known.ts'
 import { array, literal, mapped, number, object, oneOf, optional, partial, string, tagged, withDefault, type Decoded, type Decoder } from './decode.ts'
 import { metadataV1 } from './metadataV1.ts'
@@ -70,7 +71,13 @@ const fragmentEntry = object(fragmentFields)
 
 const tempo = object({ bpm: number })
 
-const sectionFields = { name: string, bars: number, tempo, key: keyState }
+// Written before tempo and key were inherited, a section's were its own: it plays as it did.
+const inheritedOr = <T>(value: Decoder<T>): Decoder<Inherited<T>> =>
+  oneOf<Inherited<T>>(tagged({ inherited: object({}), own: object({ value }) }), mapped({ decode: value, to: own }))
+
+const gridParamsFields = { tempo: inheritedOr(tempo), key: inheritedOr(keyState) }
+
+const sectionFields = { name: string, bars: number, ...gridParamsFields }
 
 const sectionParams = object(sectionFields)
 
@@ -95,6 +102,7 @@ const gridEdit = tagged({
   }),
   // Older facts carry every field; newer ones only what changed.
   set_section_params: object({ path, sectionId: string, params: partial(sectionFields) }),
+  set_grid_params: object({ path, params: partial(gridParamsFields) }),
   set_track_volume: object({ path, trackId: string, volume: number }),
   set_section_repeat: object({ path, sectionId: string, repeat: number }),
   duplicate_section: object({ path, sectionId: string, copyId: string, name: string }),

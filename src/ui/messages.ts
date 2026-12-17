@@ -9,7 +9,7 @@ import type { BriefProblem } from '../domain/brief.ts'
 import type { ComposeProblem, FragmentSupply } from '../domain/compose.ts'
 import type { SongRenderSource } from '../domain/fragment.ts'
 import type { StemVariant } from '../domain/generation.ts'
-import type { Grid, GridEditProblem, SectionParams } from '../domain/grid.ts'
+import type { Grid, GridEditProblem, PlayedSection } from '../domain/grid.ts'
 import { keyName } from '../domain/key.ts'
 import type { LoopFit, UnplayableReason } from '../domain/renderPlan.ts'
 import type { LeftJoint, RenderProblem } from '../domain/songRender.ts'
@@ -343,7 +343,7 @@ export const stemsRequestError = ({ error, variant }: { readonly error: RequestE
 
 type NestedContextInput = {
   /** The section whose cell holds the grid in view. */
-  readonly enclosing: SectionParams
+  readonly enclosing: Pick<PlayedSection, 'name' | 'bars' | 'tempo' | 'key'>
   /** The bars of the grid in view, every pass of its sections. */
   readonly bars: number
 }

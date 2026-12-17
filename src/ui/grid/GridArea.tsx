@@ -13,7 +13,9 @@ import {
   breadcrumbsOf,
   enclosingSectionAt,
   gridAt,
+  gridTempoAndKeyOf,
   isEmptyGrid,
+  surroundingsAt,
   type GridEdit,
   type GridPath,
   type GridStep,
@@ -72,7 +74,9 @@ export const GridArea = ({ session, generator, steps, placing, onPlacing, onNoti
   const nested = gridAt({ grid: song, path: askedPath })
   const path = nested === undefined ? songPath : askedPath
   const grid = nested ?? song
-  const plan = useMemo(() => planGrid({ grid, library }), [grid, library])
+  // What the grid in view inherits its tempo and key from: the section that holds it, or nothing for the song.
+  const within = useMemo(() => surroundingsAt({ grid: song, path }), [song, path])
+  const plan = useMemo(() => planGrid({ grid, within, library }), [grid, within, library])
   const [mix, setMix] = useState(openMix)
   // A volume being dragged: heard at once, recorded when it is let go.
   const [draftVolumes, setDraftVolumes] = useState<Readonly<Record<TrackId, number>>>({})
@@ -94,6 +98,7 @@ export const GridArea = ({ session, generator, steps, placing, onPlacing, onNoti
     session,
     generator,
     grid,
+    within,
     from: crumbs.at(-1)?.label ?? 'Song',
     gridPlan: plan,
     trackGains,
@@ -262,6 +267,7 @@ export const GridArea = ({ session, generator, steps, placing, onPlacing, onNoti
           grid={grid}
           plan={plan}
           enclosing={enclosing}
+          gridTempoAndKey={gridTempoAndKeyOf({ grid, within })}
           clips={session.clips}
           ids={session.ports.newId}
           tracks={tracks}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { foldFacts, type Fact } from '../domain/facts.ts'
-import { emptyGrid, type Grid } from '../domain/grid.ts'
+import { emptyGrid, inheritedParams, own, type Grid } from '../domain/grid.ts'
 import { unknownMetadata } from '../domain/fragment.ts'
 import { unknownKey } from '../domain/key.ts'
 import { replaceSong } from './replaceSong.ts'
@@ -21,21 +21,23 @@ const next: Grid = {
       id: 's',
       name: 'Verse',
       bars: 8,
-      tempo: { bpm: 90 },
-      key: unknownKey,
+      tempo: own({ bpm: 90 }),
+      key: own(unknownKey),
       cells: {
         t: {
           type: 'section',
           grid: {
             tracks: [{ id: 'u', name: 'Inner' }],
             sections: [
-              { id: 'v', name: 'A', bars: 4, tempo: { bpm: 90 }, key: unknownKey, cells: { u: { type: 'loop', fragmentId: 'a' } } },
+              { id: 'v', name: 'A', bars: 4, tempo: own({ bpm: 90 }), key: own(unknownKey), cells: { u: { type: 'loop', fragmentId: 'a' } } },
             ],
+            params: inheritedParams,
           },
         },
       },
     },
   ],
+  params: { tempo: own({ bpm: 90 }), key: own(unknownKey) },
 }
 
 describe('replaceSong', () => {

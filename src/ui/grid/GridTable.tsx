@@ -17,6 +17,7 @@ import {
   type Section,
   type SectionId,
   type SectionParams,
+  type TempoAndKey,
   type Track,
   type TrackId,
 } from '../../domain/grid.ts'
@@ -41,7 +42,9 @@ type GridTableProps = {
   readonly grid: Grid
   readonly plan: GridPlan
   /** For a nested grid, the section it sits in. */
-  readonly enclosing: SectionParams | undefined
+  readonly enclosing: Pick<SectionParams, 'bars'> | undefined
+  /** The tempo and key of the grid in view: what its sections follow unless they have their own. */
+  readonly gridTempoAndKey: TempoAndKey
   readonly clips: BrowserClips
   /** Fresh ids for new tracks and sections. */
   readonly ids: () => string
@@ -84,6 +87,7 @@ export const GridTable = ({
   grid,
   plan,
   enclosing,
+  gridTempoAndKey,
   clips,
   ids,
   tracks,
@@ -172,6 +176,7 @@ export const GridTable = ({
             <SectionHeader
               key={section.id}
               section={section}
+              follows={gridTempoAndKey}
               place={{ index: sectionIndex, count: grid.sections.length }}
               activity={activityOf({ state: player.state, section })}
               playable={playsAnything(plan.filter(({ sectionId }) => sectionId === section.id))}

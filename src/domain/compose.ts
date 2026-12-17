@@ -7,7 +7,18 @@
 import type { Tempo } from './bars.ts'
 import type { Fragment, FragmentId } from './fragment.ts'
 import { kindOf } from './fragmentKind.ts'
-import { sectionLimits, type Cell, type Grid, type Section, type SectionParams, type Track } from './grid.ts'
+import {
+  inheritedParams,
+  sectionLimits,
+  songParamsOf,
+  type Cell,
+  type Grid,
+  type GridParams,
+  type Section,
+  type SectionParams,
+  type TempoAndKey,
+  type Track,
+} from './grid.ts'
 import { declaredKey, keyName, unknownKey, type KeyState } from './key.ts'
 import { valueOf } from './known.ts'
 import { searchLibrary, type LibraryFilter } from './library.ts'
@@ -51,12 +62,15 @@ export type ComposeSongInput = {
   readonly complexity: Complexity
   readonly seed: Seed
   /**
-   * For a grid nested in a cell, the section the cell is in: the grid then
-   * takes its tempo and key, and its sections together last one pass of it,
-   * so that it plays there unchanged. None composes a song.
+   * For a grid nested in a cell, the section the cell is in, as it plays: the
+   * grid then follows its tempo and key, and its sections together last one
+   * pass of it, so that it plays there unchanged. None composes a song.
    */
-  readonly enclosing?: SectionParams | undefined
+  readonly enclosing?: EnclosingSection | undefined
 }
+
+/** The bars of the section a nested grid sits in, and the tempo and key it plays in. */
+export type EnclosingSection = TempoAndKey & { readonly bars: number }
 
 // --- the outcome -------------------------------------------------------------------------------
 
@@ -90,7 +104,7 @@ export const composeSong = ({
   const fragments = searchLibrary({ fragments: library, filter })
   if (fragments.length === 0) return failed({ type: 'no_matching_fragments' })
   const loops = fragments.filter((fragment) => kindOf(fragment) === 'loop')
-  // Every section of the song, nested ones included, has the same tempo: the song's, or the enclosing section's.
+  // Every section of the song, nested ones included, plays in the same tempo: the song's, or the enclosing section's.
   const tempo = enclosing?.tempo ?? { bpm: songBpm(loops) }
   const [first, ...rest] = loops.filter((fragment) => loopsAt({ fragment, tempo }))
   if (first === undefined) return failed({ type: 'no_matching_loops', fragments: fragments.length })
@@ -100,8 +114,9 @@ export const composeSong = ({
     tracks: complexity.tracks,
     sections:
       enclosing === undefined
-        ? songSections({ composer, filter, tempo, count: complexity.sections })
+        ? songSections({ composer, count: complexity.sections })
         : nestedSections({ enclosing, count: complexity.sections }),
+    params: enclosing === undefined ? songParamsOf({ tempo, key: songKey({ composer, filter }) }) : inheritedParams,
     depth: complexity.depth,
   })
   return ok({ grid, supply: supplyOf({ fragments: composer.pool.length, grid }) })
@@ -136,11 +151,13 @@ type ComposeGridInput = {
   readonly composer: Composer
   readonly tracks: number
   readonly sections: readonly SectionParams[]
+  /** The song's own tempo and key; a nested grid follows the section that holds it. */
+  readonly params: GridParams
   readonly depth: number
 }
 
 /** Tracks with their fragments, then the sections: which cells sound, and which of those hold a nested grid. */
-const composeGrid = ({ composer, tracks, sections, depth }: ComposeGridInput): Grid => {
+const composeGrid = ({ composer, tracks, sections, params, depth }: ComposeGridInput): Grid => {
   const lanes = lanesOf({ composer, count: tracks, sections: sections.length })
   const layout = layoutOf({ composer, tracks, sections: sections.length, depth })
   return {
@@ -148,6 +165,7 @@ const composeGrid = ({ composer, tracks, sections, depth }: ComposeGridInput): G
     sections: sections.map((params, sectionIndex) =>
       composeSection({ composer, params, sectionIndex, lanes, layout, depth }),
     ),
+    params,
   }
 }
 
@@ -198,36 +216,36 @@ const composeCell = ({ composer, kind, fragmentId, enclosing }: ComposeCellInput
 }
 
 /** The section a nested grid sits in, the tracks around it, and how deep it may still go. */
-type Enclosing = { readonly params: SectionParams; readonly tracks: number; readonly depth: number }
+type Enclosing = { readonly params: Pick<SectionParams, 'bars'>; readonly tracks: number; readonly depth: number }
 
 type ComposeNestedGridInput = { readonly composer: Composer; readonly enclosing: Enclosing }
 
 /**
  * About half the tracks of the grid around it, and two sections that together
- * last as long as the cell, at its tempo and key: it plays there unchanged.
+ * last as long as the cell, following its tempo and key: it plays there unchanged.
  */
 const composeNestedGrid = ({ composer, enclosing: { params, tracks, depth } }: ComposeNestedGridInput): Grid =>
   composeGrid({
     composer,
     tracks: Math.min(3, Math.ceil(tracks / 2)),
     sections: nestedSections({ enclosing: params, count: 2 }),
+    params: inheritedParams,
     depth: depth - 1,
   })
 
-type NestedSectionsInput = { readonly enclosing: SectionParams; readonly count: number }
+type NestedSectionsInput = { readonly enclosing: Pick<SectionParams, 'bars'>; readonly count: number }
 
 /**
- * "A", "B", …: sections of equal bars at the tempo and key of the section
- * around them, as many as asked, or fewer when that one has fewer bars to
- * share: together they never outlast it.
+ * "A", "B", …: sections of equal bars following the tempo and key of the
+ * section around them, as many as asked, or fewer when that one has fewer bars
+ * to share: together they never outlast it.
  */
-const nestedSections = ({ enclosing: { bars, tempo, key }, count }: NestedSectionsInput): readonly SectionParams[] => {
+const nestedSections = ({ enclosing: { bars }, count }: NestedSectionsInput): readonly SectionParams[] => {
   const sections = Math.max(1, Math.min(count, bars))
   return Array.from({ length: sections }, (_, index) => ({
     name: String.fromCharCode(firstLetter + index),
     bars: Math.max(1, Math.floor(bars / sections)),
-    tempo,
-    key,
+    ...inheritedParams,
   }))
 }
 
@@ -341,23 +359,21 @@ const includes = ({ cells, at }: { readonly cells: readonly CellPosition[]; read
 
 // --- the sections of the song --------------------------------------------------------------------
 
-type SongSectionsInput = {
-  readonly composer: Composer
-  readonly filter: LibraryFilter
-  readonly tempo: Tempo
-  readonly count: number
-}
+type SongSectionsInput = { readonly composer: Composer; readonly count: number }
 
-/** One tempo and key for the whole song, read from the fragments; bars vary from section to section. */
-const songSections = ({ composer, filter, tempo, count }: SongSectionsInput): readonly SectionParams[] => {
-  const key = filter.key === undefined ? commonestKey(composer.pool) : declaredKey(filter.key)
-  return sectionNames(count).map((name) => ({
+/** Bars that vary from section to section; tempo and key, the song's. */
+const songSections = ({ composer, count }: SongSectionsInput): readonly SectionParams[] =>
+  sectionNames(count).map((name) => ({
     name,
     bars: pickOne({ random: composer.random, items: sectionBarChoices }),
-    tempo,
-    key,
+    ...inheritedParams,
   }))
-}
+
+type SongKeyInput = { readonly composer: Composer; readonly filter: LibraryFilter }
+
+/** The key of the filter, else the one most fragments declare. */
+const songKey = ({ composer, filter }: SongKeyInput): KeyState =>
+  filter.key === undefined ? commonestKey(composer.pool) : declaredKey(filter.key)
 
 const sectionBarChoices = [4, 8, 8, 16] as const
 

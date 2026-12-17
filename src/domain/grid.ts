@@ -1,7 +1,9 @@
 // The song as a grid: tracks are rows, sections are columns. A cell is empty,
 // holds a loop, or holds a whole nested grid that plays as one composed loop.
-// Every change is a GridEdit value: the fact log records them, and the grid is
-// what they add up to.
+// Tempo and key go down the song: a section plays in the song's unless it has
+// its own, a nested grid in the section that holds it unless it has its own,
+// and so on down. Every change is a GridEdit value: the fact log records them,
+// and the grid is what they add up to.
 
 import { barsToSeconds, type Tempo } from './bars.ts'
 import { bpmLimits } from './bpm.ts'
@@ -30,12 +32,30 @@ export type Cell =
   | { readonly type: 'loop'; readonly fragmentId: FragmentId }
   | { readonly type: 'section'; readonly grid: Grid }
 
-export type SectionParams = {
+/** A value set here, or the one of what it sits in, whatever that becomes. */
+export type Inherited<T> = { readonly type: 'inherited' } | { readonly type: 'own'; readonly value: T }
+
+export const inherited: { readonly type: 'inherited' } = { type: 'inherited' }
+
+export const own = <T>(value: T): Inherited<T> => ({ type: 'own', value })
+
+/** What the loops are fitted to. A key unknown: they play in their own. */
+export type TempoAndKey = { readonly tempo: Tempo; readonly key: KeyState }
+
+/**
+ * The tempo and key of a grid or of a section, each its own or inherited: a
+ * section inherits its grid's, a nested grid the section that holds it. An own
+ * one holds, whatever happens above: a section in D stays in D when the song
+ * moves to E.
+ */
+export type GridParams = { readonly tempo: Inherited<Tempo>; readonly key: Inherited<KeyState> }
+
+/** Everything inherited: a new nested grid, which plays in the section that holds it. */
+export const inheritedParams: GridParams = { tempo: inherited, key: inherited }
+
+export type SectionParams = GridParams & {
   readonly name: string
   readonly bars: number
-  readonly tempo: Tempo
-  /** Unknown: the loops play in their own key. */
-  readonly key: KeyState
 }
 
 export type Section = SectionParams & {
@@ -49,27 +69,85 @@ export type Section = SectionParams & {
   readonly cells: Readonly<Record<TrackId, Cell>>
 }
 
-export type Grid = { readonly tracks: readonly Track[]; readonly sections: readonly Section[] }
+export type Grid = {
+  readonly tracks: readonly Track[]
+  readonly sections: readonly Section[]
+  /** The song's are its own; a nested grid's follow the section that holds it until set. */
+  readonly params: GridParams
+}
 
-export const emptyGrid: Grid = { tracks: [], sections: [] }
+/**
+ * No track, no section, nothing set: a nested grid as it is made, and a song
+ * before it is started.
+ */
+export const emptyGrid: Grid = { tracks: [], sections: [], params: inheritedParams }
 
 /** No track and no section: a song not started yet. */
 export const isEmptyGrid = (grid: Grid): boolean => grid.tracks.length === 0 && grid.sections.length === 0
 
 export const emptyCell: Cell = { type: 'empty' }
 
-export type CellAtInput = { readonly section: Section; readonly trackId: TrackId }
+export type CellAtInput = { readonly section: Pick<Section, 'cells'>; readonly trackId: TrackId }
 
 export const cellAt = ({ section, trackId }: CellAtInput): Cell => section.cells[trackId] ?? emptyCell
 
 /** One pass of the section, however many times it repeats. */
-export const sectionSeconds = (section: SectionParams): number =>
-  barsToSeconds({ bars: section.bars, tempo: section.tempo })
+export const sectionSeconds = ({ bars, tempo }: { readonly bars: number; readonly tempo: Tempo }): number =>
+  barsToSeconds({ bars, tempo })
 
 /** The repeat of a section that has none. */
 export const playedOnce = 1
 
 export const repeatOf = (section: Pick<Section, 'repeat'>): number => section.repeat ?? playedOnce
+
+// --- the tempo and key things play in -------------------------------------------------------------
+
+/**
+ * What a song plays in where it sets nothing: 120 BPM, no key. Every song
+ * started sets its own; one begun before songs had them takes those of its
+ * first section (see `addSection`).
+ */
+export const songSurroundings: TempoAndKey = { tempo: { bpm: 120 }, key: unknownKey }
+
+export type TempoAndKeyInput = {
+  readonly params: GridParams
+  /** What it sits in, as that plays. */
+  readonly within: TempoAndKey
+}
+
+/** Its own tempo and key where it has them, else those of what it sits in. */
+export const tempoAndKeyOf = ({ params, within }: TempoAndKeyInput): TempoAndKey => ({
+  tempo: params.tempo.type === 'own' ? params.tempo.value : within.tempo,
+  key: params.key.type === 'own' ? params.key.value : within.key,
+})
+
+/** A section with the tempo and key it plays in, its own or inherited. */
+export type PlayedSection = Omit<Section, 'tempo' | 'key'> & TempoAndKey
+
+export type GridWithinInput = {
+  readonly grid: Grid
+  /** What the grid sits in: none for the song itself. */
+  readonly within?: TempoAndKey | undefined
+}
+
+/** The tempo and key the grid plays in: its own, or those of what it sits in. */
+export const gridTempoAndKeyOf = ({ grid, within = songSurroundings }: GridWithinInput): TempoAndKey =>
+  tempoAndKeyOf({ params: grid.params, within })
+
+/** Its sections, each with the tempo and key it plays in. */
+export const playedSectionsOf = ({ grid, within }: GridWithinInput): readonly PlayedSection[] => {
+  const ofGrid = gridTempoAndKeyOf({ grid, within })
+  return grid.sections.map((section) => ({ ...section, ...tempoAndKeyOf({ params: section, within: ofGrid }) }))
+}
+
+/**
+ * What the grid at the end of the path sits in: the song's surroundings for
+ * the song, the section that holds it, as that plays, for a nested grid.
+ */
+export const surroundingsAt = ({ grid, path }: GridAtInput): TempoAndKey => {
+  const enclosing = enclosingSectionAt({ grid, path })
+  return enclosing === undefined ? songSurroundings : { tempo: enclosing.tempo, key: enclosing.key }
+}
 
 // --- the fragments a grid plays --------------------------------------------------------------
 
@@ -160,11 +238,22 @@ const crumbsBelow = ({ grid, path, walked }: CrumbsBelowInput): readonly Breadcr
 
 type StepInput = { readonly grid: Grid; readonly step: GridStep }
 
-/** The section whose cell holds the grid at the end of the path; undefined for the song itself. */
-export const enclosingSectionAt = ({ grid, path }: GridAtInput): Section | undefined => {
-  const last = path.at(-1)
-  const parent = last === undefined ? undefined : gridAt({ grid, path: path.slice(0, -1) })
-  return parent?.sections.find(({ id }) => id === last?.sectionId)
+/**
+ * The section whose cell holds the grid at the end of the path, with the
+ * tempo and key it plays in; undefined for the song itself, or where the path
+ * breaks.
+ */
+export const enclosingSectionAt = ({ grid, path }: GridAtInput): PlayedSection | undefined =>
+  enclosingBelow({ grid, path, within: songSurroundings })
+
+type EnclosingBelowInput = GridAtInput & { readonly within: TempoAndKey }
+
+const enclosingBelow = ({ grid, path, within }: EnclosingBelowInput): PlayedSection | undefined => {
+  const [step, ...rest] = path
+  const section = playedSectionsOf({ grid, within }).find(({ id }) => id === step?.sectionId)
+  const nested = step === undefined ? undefined : nestedGridAt({ grid, step })
+  if (section === undefined || nested === undefined) return undefined
+  return rest.length === 0 ? section : enclosingBelow({ grid: nested, path: rest, within: section })
 }
 
 const nestedGridAt = ({ grid, step }: StepInput): Grid | undefined => {
@@ -216,6 +305,11 @@ export type GridEdit =
        */
       readonly params: Partial<SectionParams>
     }
+  /**
+   * The tempo and key of the grid at the path, what its sections follow: only
+   * what changes. Inherited, a nested grid follows the section that holds it again.
+   */
+  | { readonly type: 'set_grid_params'; readonly path: GridPath; readonly params: Partial<GridParams> }
   | { readonly type: 'set_track_volume'; readonly path: GridPath; readonly trackId: TrackId; readonly volume: number }
   | { readonly type: 'set_section_repeat'; readonly path: GridPath; readonly sectionId: SectionId; readonly repeat: number }
   /** A copy of its own right after the section: same cells, nested grids included, under a new id and name. */
@@ -259,13 +353,15 @@ const editOf = ({ grid, edit }: ApplyGridEditInput): GridEditResult => {
     case 'remove_track':
       return removeTrack({ grid, trackId: edit.trackId })
     case 'add_section':
-      return addSection({ grid, sectionId: edit.sectionId, params: edit.params })
+      return addSection({ grid, sectionId: edit.sectionId, params: edit.params, isSong: edit.path.length === 0 })
     case 'remove_section':
       return removeSection({ grid, sectionId: edit.sectionId })
     case 'set_cell':
       return setCell({ grid, sectionId: edit.sectionId, trackId: edit.trackId, content: edit.content })
     case 'set_section_params':
       return setSectionParams({ grid, sectionId: edit.sectionId, params: edit.params })
+    case 'set_grid_params':
+      return setGridParams({ grid, params: edit.params })
     case 'set_track_volume':
       return setTrackVolume({ grid, trackId: edit.trackId, volume: edit.volume })
     case 'set_section_repeat':
@@ -308,6 +404,7 @@ const setTrackVolume = ({ grid, trackId, volume }: SetTrackVolumeInput): GridEdi
 const removeTrack = ({ grid, trackId }: { readonly grid: Grid; readonly trackId: TrackId }): GridEditResult => {
   if (!hasTrack({ grid, trackId })) return failed({ type: 'track_not_found', trackId })
   return ok({
+    ...grid,
     tracks: grid.tracks.filter(({ id }) => id !== trackId),
     sections: grid.sections.map((section) => ({
       ...section,
@@ -316,14 +413,37 @@ const removeTrack = ({ grid, trackId }: { readonly grid: Grid; readonly trackId:
   })
 }
 
-type AddSectionInput = { readonly grid: Grid; readonly sectionId: SectionId; readonly params: SectionParams }
+type AddSectionInput = {
+  readonly grid: Grid
+  readonly sectionId: SectionId
+  readonly params: SectionParams
+  /** Whether the grid is the song. */
+  readonly isSong: boolean
+}
 
-const addSection = ({ grid, sectionId, params }: AddSectionInput): GridEditResult => {
+const addSection = ({ grid, sectionId, params, isSong }: AddSectionInput): GridEditResult => {
   if (hasSection({ grid, sectionId })) return failed({ type: 'duplicate_id', id: sectionId })
   const checked = checkSectionParams(params)
   if (checked.type === 'failed') return checked
-  return ok({ ...grid, sections: [...grid.sections, { ...checked.value, id: sectionId, cells: {} }] })
+  return ok({
+    ...grid,
+    params: isSong ? songParamsAfter({ song: grid.params, section: params }) : grid.params,
+    sections: [...grid.sections, { ...checked.value, id: sectionId, cells: {} }],
+  })
 }
+
+type SongParamsAfterInput = { readonly song: GridParams; readonly section: GridParams }
+
+/**
+ * A song without a tempo or a key of its own, one begun before songs had
+ * them, takes those of the first section that brings its own: that is what its
+ * sections played in, and what a section added later goes on in. Its sections
+ * keep their own: nothing that played changes.
+ */
+const songParamsAfter = ({ song, section }: SongParamsAfterInput): GridParams => ({
+  tempo: song.tempo.type === 'own' ? song.tempo : section.tempo,
+  key: song.key.type === 'own' ? song.key : section.key,
+})
 
 const removeSection = ({ grid, sectionId }: { readonly grid: Grid; readonly sectionId: SectionId }): GridEditResult =>
   hasSection({ grid, sectionId })
@@ -357,6 +477,13 @@ const setSectionParams = ({ grid, sectionId, params }: SetSectionParamsInput): G
       return checked.type === 'failed' ? checked : ok({ ...section, ...params })
     },
   })
+
+type SetGridParamsInput = { readonly grid: Grid; readonly params: Partial<GridParams> }
+
+const setGridParams = ({ grid, params }: SetGridParamsInput): GridEditResult => {
+  const checked = checkTempo({ ...grid.params, ...params }.tempo)
+  return checked.type === 'failed' ? checked : ok({ ...grid, params: { ...grid.params, ...params } })
+}
 
 type SetSectionRepeatInput = { readonly grid: Grid; readonly sectionId: SectionId; readonly repeat: number }
 
@@ -450,12 +577,19 @@ export const repeatLimits = { min: 1, max: 16 } as const
 export const sectionLimits = { bars: { min: 1, max: 256 }, bpm: bpmLimits } as const
 
 const checkSectionParams = (params: SectionParams): Result<SectionParams, GridEditProblem> => {
-  const { bars, bpm } = sectionLimits
+  const { bars } = sectionLimits
   if (!Number.isInteger(params.bars) || params.bars < bars.min || params.bars > bars.max)
     return invalidParams(`Bars go from ${String(bars.min)} to ${String(bars.max)}, in whole bars.`)
-  if (!(params.tempo.bpm >= bpm.min && params.tempo.bpm <= bpm.max))
+  const checked = checkTempo(params.tempo)
+  return checked.type === 'failed' ? checked : ok(params)
+}
+
+// An inherited tempo was checked where it is set.
+const checkTempo = (tempo: Inherited<Tempo>): Result<Inherited<Tempo>, GridEditProblem> => {
+  const { bpm } = sectionLimits
+  if (tempo.type === 'own' && !(tempo.value.bpm >= bpm.min && tempo.value.bpm <= bpm.max))
     return invalidParams(`BPM go from ${String(bpm.min)} to ${String(bpm.max)}.`)
-  return ok(params)
+  return ok(tempo)
 }
 
 const invalidParams = (message: string) => failed<GridEditProblem>({ type: 'invalid_section_params', message })
@@ -464,23 +598,25 @@ const invalidParams = (message: string) => failed<GridEditProblem>({ type: 'inva
 
 export const newTrackName = (grid: Grid): string => `Track ${String(grid.tracks.length + 1)}`
 
-const firstSectionParams: Omit<SectionParams, 'name'> = { bars: 8, tempo: { bpm: 120 }, key: unknownKey }
+const firstSectionBars = 8
 
 export type NewSectionParamsInput = {
   readonly grid: Grid
   /** For a nested grid, the section it sits in. */
-  readonly enclosing: SectionParams | undefined
+  readonly enclosing: Pick<SectionParams, 'bars'> | undefined
 }
 
 /**
- * A new section continues the song: the bars, tempo and key of the last
- * section of its grid; in a nested grid still without sections, those of the
- * section it sits in, so that it plays there unchanged.
+ * A new section continues the song: the bars of the last section of its grid;
+ * in a nested grid still without sections, those of the section it sits in,
+ * so that it plays there unchanged. Its tempo and key are its grid's, and
+ * follow them.
  */
-export const newSectionParams = ({ grid, enclosing }: NewSectionParamsInput): SectionParams => {
-  const { bars, tempo, key } = grid.sections.at(-1) ?? enclosing ?? firstSectionParams
-  return { name: `Section ${String(grid.sections.length + 1)}`, bars, tempo, key }
-}
+export const newSectionParams = ({ grid, enclosing }: NewSectionParamsInput): SectionParams => ({
+  name: `Section ${String(grid.sections.length + 1)}`,
+  bars: grid.sections.at(-1)?.bars ?? enclosing?.bars ?? firstSectionBars,
+  ...inheritedParams,
+})
 
 /** "Verse copy", then "Verse copy 2": a name no other section of the grid has. */
 export const copyNameOf = ({ grid, name }: { readonly grid: Grid; readonly name: string }): string => {
@@ -490,11 +626,15 @@ export const copyNameOf = ({ grid, name }: { readonly grid: Grid; readonly name:
   return candidates.find((candidate) => !taken.has(candidate)) ?? first
 }
 
-/** A grid to start by hand: one track and one section, with nothing in the cell. */
+/** A grid to start by hand: one track and one section, with nothing in the cell, at 120 BPM and no key. */
 export const blankGrid = ({ newId }: { readonly newId: () => string }): Grid => ({
   tracks: [{ id: newId(), name: newTrackName(emptyGrid), thread: 0 }],
   sections: [{ ...newSectionParams({ grid: emptyGrid, enclosing: undefined }), id: newId(), cells: {} }],
+  params: songParamsOf(songSurroundings),
 })
+
+/** A song's tempo and key, its own. */
+export const songParamsOf = ({ tempo, key }: TempoAndKey): GridParams => ({ tempo: own(tempo), key: own(key) })
 
 // --- walking the grid ----------------------------------------------------------------------
 

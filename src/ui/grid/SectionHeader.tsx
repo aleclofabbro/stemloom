@@ -3,7 +3,7 @@
 // times it plays in the song when that is more than once, and a menu for what
 // is done seldom: duplicate, repeat, move, export, remove.
 
-import { repeatLimits, repeatOf, sectionLimits, type Section, type SectionParams } from '../../domain/grid.ts'
+import { own, repeatLimits, repeatOf, sectionLimits, tempoAndKeyOf, type Section, type SectionParams, type TempoAndKey } from '../../domain/grid.ts'
 import { KeyPicker } from '../library/KeyPicker.tsx'
 import { LoopToggle } from '../shell/LoopToggle.tsx'
 import { Menu, type MenuItem } from '../shell/Menu.tsx'
@@ -18,6 +18,8 @@ export type SectionPlace = { readonly index: number; readonly count: number }
 
 type SectionHeaderProps = {
   readonly section: Section
+  /** The tempo and key of its grid: what it plays in where it has none of its own. */
+  readonly follows: TempoAndKey
   readonly place: SectionPlace
   readonly activity: SectionActivity
   /** False when no cell of the section has a loop to play. */
@@ -43,6 +45,7 @@ type SectionHeaderProps = {
 
 export const SectionHeader = ({
   section,
+  follows,
   place,
   activity,
   playable,
@@ -58,7 +61,8 @@ export const SectionHeader = ({
   onStop,
   onExport,
 }: SectionHeaderProps) => {
-  const { name, bars, tempo, key } = section
+  const { name, bars } = section
+  const { tempo, key } = tempoAndKeyOf({ params: section, within: follows })
   const idle = activity === 'idle'
   const repeat = repeatOf(section)
   return (
@@ -135,7 +139,7 @@ export const SectionHeader = ({
             max={sectionLimits.bpm.max}
             step={1}
             onCommit={(bpm) => {
-              onParams({ tempo: { bpm } })
+              onParams({ tempo: own({ bpm }) })
             }}
           />
           <span class="param__unit">BPM</span>
@@ -146,7 +150,7 @@ export const SectionHeader = ({
           noneText="No key"
           size="inline"
           onChange={(changed) => {
-            onParams({ key: changed })
+            onParams({ key: own(changed) })
           }}
         />
       </div>

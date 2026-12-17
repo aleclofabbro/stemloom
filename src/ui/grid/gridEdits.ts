@@ -22,8 +22,8 @@ export type GridEditHere = WithoutPath<GridEdit> & {
 }
 
 export type EditsToNestInput = {
-  /** The section the cell is in: the nested grid starts at its bars, tempo and key. */
-  readonly section: Section
+  /** The section the cell is in: the nested grid starts at its bars, and follows its tempo and key. */
+  readonly section: Pick<Section, 'bars'>
   readonly at: GridStep
   readonly newId: () => string
 }
