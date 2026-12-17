@@ -400,9 +400,12 @@ type RenameFieldProps = {
 }
 
 const RenameField = ({ name, onDone }: RenameFieldProps) => {
-  // Escape leaves the field: the blur that follows must not rename.
-  const [cancelled, setCancelled] = useState(false)
+  // Done once: Enter or Escape closes the field, and the blur of its leaving
+  // the page must not rename again (nor rename after an Escape).
+  const finished = useRef(false)
   const done = (typed: string) => {
+    if (finished.current) return
+    finished.current = true
     const trimmed = typed.trim()
     onDone(trimmed === '' || trimmed === name ? undefined : trimmed)
   }
@@ -416,14 +419,15 @@ const RenameField = ({ name, onDone }: RenameFieldProps) => {
         if (input !== null && document.activeElement !== input) input.select()
       }}
       onBlur={(event) => {
-        if (!cancelled) done(event.currentTarget.value)
+        done(event.currentTarget.value)
       }}
       onKeyDown={(event) => {
         if (event.key === 'Enter') done(event.currentTarget.value)
         if (event.key !== 'Escape') return
         event.preventDefault()
         event.stopPropagation()
-        setCancelled(true)
+        if (finished.current) return
+        finished.current = true
         onDone(undefined)
       }}
     />

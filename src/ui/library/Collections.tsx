@@ -3,7 +3,7 @@
 // pressed. A filter not saved yet can be saved under a name typed here, and a
 // collection removed: both are steps, which Undo takes back.
 
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { isEqual } from 'radashi'
 import { collectionNamed, type Collection } from '../../domain/collections.ts'
 import type { LibraryFilter } from '../../domain/library.ts'
@@ -89,9 +89,10 @@ type CollectionNameFieldProps = {
 
 const CollectionNameField = ({ taken, onName, onCancel }: CollectionNameFieldProps) => {
   const [text, setText] = useState('')
-  // Typed straight away: the button that opened it is gone.
+  // Typed straight away: the button that opened it is gone. Focused as it is
+  // put on the page, not after the next paint: keys pressed meanwhile would be lost.
   const input = useRef<HTMLInputElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     input.current?.focus()
   }, [])
   const name = collectionNamed(text)

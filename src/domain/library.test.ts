@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { unknownMetadata, type Fragment, type FragmentMetadata } from './fragment.ts'
 import { readKey } from './key.ts'
 import { declared } from './known.ts'
-import { importedTwin, searchLibrary, type LibraryFilter } from './library.ts'
+import { importedTwin, noFilter, searchLibrary, tagRenamedInFilter, type LibraryFilter } from './library.ts'
 
 const fragment = (id: string, name: string, metadata: Partial<FragmentMetadata>): Fragment => ({
   id,
@@ -167,5 +167,21 @@ describe('importedTwin', () => {
     expect(importedTwin({ library: fragments, fileName: 'Drill Sub.wav', audibleSeconds: 4.0004 })?.id).toBe('sub')
     expect(importedTwin({ library: fragments, fileName: 'Drill Sub.wav', audibleSeconds: 5 })).toBeUndefined()
     expect(importedTwin({ library: fragments, fileName: 'Other.wav', audibleSeconds: 4 })).toBeUndefined()
+  })
+})
+
+describe('tagRenamedInFilter', () => {
+  it('asks for the new name under the rule of the old, each tag once', () => {
+    const filter: LibraryFilter = { genre: 'lo-fi', tags: { all: ['drums', 'beats'], any: ['dark'], none: [] } }
+    expect(tagRenamedInFilter({ filter, from: 'drums', to: 'beats' })).toEqual({
+      genre: 'lo-fi',
+      tags: { all: ['beats'], any: ['dark'], none: [] },
+    })
+  })
+
+  it('gives back the same filter when it does not name the tag', () => {
+    const filter: LibraryFilter = { tags: { all: ['dark'], any: [], none: [] } }
+    expect(tagRenamedInFilter({ filter, from: 'drums', to: 'beats' })).toBe(filter)
+    expect(tagRenamedInFilter({ filter: noFilter, from: 'drums', to: 'beats' })).toBe(noFilter)
   })
 })
