@@ -177,6 +177,7 @@ export const GridTable = ({
               key={section.id}
               section={section}
               follows={gridTempoAndKey}
+              gridName={enclosing === undefined ? 'the song' : 'the nested grid'}
               place={{ index: sectionIndex, count: grid.sections.length }}
               activity={activityOf({ state: player.state, section })}
               playable={playsAnything(plan.filter(({ sectionId }) => sectionId === section.id))}

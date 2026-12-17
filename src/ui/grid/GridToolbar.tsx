@@ -1,20 +1,34 @@
 // Above the grid, on one line (two on a phone: the transport gets its own): where the view is (breadcrumbs out
 // of nested sections), the Compose panel's switch, and the transport for the
-// whole grid in view: the clock, play or stop, export, and the render of the
-// song by ElevenMusic.
+// whole grid in view: its tempo and key (the song's, or a nested grid's, which
+// follows the section that holds it until set), the clock, play or stop,
+// export, and the render of the song by ElevenMusic.
 
 import type { Ref } from 'preact'
 import { useRef } from 'preact/hooks'
-import type { Breadcrumb, GridPath } from '../../domain/grid.ts'
+import { inheritedParams, type Breadcrumb, type GridParams, type GridPath, type TempoAndKey } from '../../domain/grid.ts'
 import { secondsOfPlace } from '../../domain/cursor.ts'
 import { planSeconds, playsAnything, timelineOf, type GridPlan } from '../../domain/renderPlan.ts'
 import { formatClock } from '../format.ts'
 import { useAnimationFrame } from '../shell/useAnimationFrame.ts'
 import type { GridPlayer } from './useGridPlayer.ts'
+import { setsItsOwn, TempoKeyFields } from './TempoKeyFields.tsx'
 import { wavFileName } from './wavFileName.ts'
+
+/** The tempo and key of the grid in view, what its sections follow. */
+export type GridParamsHere = {
+  readonly params: GridParams
+  /** What the grid follows where it sets nothing, as that plays. */
+  readonly within: TempoAndKey
+  /** For a nested grid, the name of the section that holds it; none for the song. */
+  readonly enclosingName: string | undefined
+  /** Only what changed. */
+  readonly onParams: (params: Partial<GridParams>) => void
+}
 
 type GridToolbarProps = {
   readonly crumbs: readonly Breadcrumb[]
+  readonly gridParams: GridParamsHere
   readonly plan: GridPlan
   readonly player: GridPlayer
   /** Opens "Render with ElevenMusic" for the grid in view. */
@@ -29,6 +43,7 @@ type GridToolbarProps = {
 
 export const GridToolbar = ({
   crumbs,
+  gridParams,
   plan,
   player,
   onRender,
@@ -55,6 +70,7 @@ export const GridToolbar = ({
         <span class={`caret${composing ? ' is-open' : ''}`} aria-hidden="true" />
       </button>
       <div class="transport">
+        <GridParamsFields {...gridParams} />
         <TransportStatus player={player} plan={plan} />
         <button
           ref={playRef}
@@ -108,6 +124,31 @@ export const GridToolbar = ({
     </div>
   )
 }
+
+// The song sets its own; a nested grid follows the section that holds it, until set, and can go back to it.
+const GridParamsFields = ({ params, within, enclosingName, onParams }: GridParamsHere) => (
+  <div class="grid-params numeric" role="group" aria-label={enclosingName === undefined ? 'Tempo and key of the song' : 'Tempo and key of this grid'}>
+    <TempoKeyFields
+      params={params}
+      within={within}
+      from={enclosingName ?? 'the default'}
+      of={enclosingName === undefined ? 'the song' : 'this grid'}
+      onParams={onParams}
+    />
+    {enclosingName !== undefined && setsItsOwn(params) ? (
+      <button
+        type="button"
+        class="button button--soft button--small"
+        title={`Its tempo and key go back to those of ${enclosingName}, and change with them`}
+        onClick={() => {
+          onParams(inheritedParams)
+        }}
+      >
+        Follow {enclosingName}
+      </button>
+    ) : null}
+  </div>
+)
 
 type BreadcrumbsProps = Pick<GridToolbarProps, 'crumbs' | 'onNavigate'>
 

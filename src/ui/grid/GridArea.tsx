@@ -217,6 +217,14 @@ export const GridArea = ({ session, generator, steps, placing, onPlacing, onNoti
     <section id={songRegionId} class="grid-area" aria-label="Song" tabIndex={-1}>
       <GridToolbar
         crumbs={crumbs}
+        gridParams={{
+          params: grid.params,
+          within,
+          enclosingName: enclosing?.name,
+          onParams: (params) => {
+            void edit([{ type: 'set_grid_params', params }])
+          },
+        }}
         plan={plan}
         player={player}
         onRender={() => {
