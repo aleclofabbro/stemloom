@@ -676,11 +676,13 @@ select.input--inline {
   cursor: pointer;
 }
 
-.menu__item:hover:not(:disabled) {
+.menu__item:hover:not([aria-disabled='true']),
+.menu__item:focus-visible {
   background: var(--color-field-hover);
 }
 
-.menu__item:disabled {
+/* Disabled items stay in the arrows' way, so the reason on their tooltip can be reached. */
+.menu__item[aria-disabled='true'] {
   color: var(--color-text-subtle);
   cursor: not-allowed;
 }
